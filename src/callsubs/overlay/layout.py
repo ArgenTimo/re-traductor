@@ -1,0 +1,179 @@
+"""Toolkit-agnostic subtitle layout (OVERLAY §3). Backends only measure and paint.
+
+Top → bottom: optional label ("EN ⟵ RU"), previous final (1 line, elided on the left, 70 %
+opacity), current translation (word-wrapped, last ``max_lines`` lines, unstable tail in
+italics, bold for 400 ms after the final), source line (1 line, elided on the left, grey).
+When the translation failed (``untranslated``) the source text takes the main slot with a marker.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+Measure = Callable[[str, int, bool, bool], float]  # (text, px, bold, italic) -> width in logical px
+
+PAD_X = 12
+PAD_Y = 8
+LINE_GAP = 1.22
+BOLD_FINAL_SEC = 0.4
+UNTRANSLATED_MARK = "⚠ "
+
+
+@dataclass(slots=True)
+class Segment:
+    text: str
+    italic: bool = False
+
+
+@dataclass(slots=True)
+class Line:
+    segments: list[Segment]
+    width: float
+
+
+@dataclass(slots=True)
+class Block:
+    kind: str  # label | prev | main | src
+    lines: list[Line]
+    px: int
+    bold: bool
+    color: str
+    opacity: float = 1.0
+
+    @property
+    def height(self) -> float:
+        return len(self.lines) * self.px * LINE_GAP
+
+
+@dataclass(slots=True)
+class Layout:
+    blocks: list[Block] = field(default_factory=list)
+    width: float = 0.0
+    height: float = 0.0
+
+    @property
+    def empty(self) -> bool:
+        return not self.blocks
+
+
+@dataclass(slots=True)
+class LaneState:
+    text: str = ""
+    src: str = ""
+    final: bool = False
+    unstable_from: int | None = None
+    prev: str | None = None
+    untranslated: bool = False
+    label: str | None = None
+    final_since: float | None = None  # monotonic time the translation became final
+
+
+def _words_with_offsets(text: str) -> list[tuple[str, int]]:
+    return [(m.group(), m.start()) for m in re.finditer(r"\S+", text)]
+
+
+def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
+         unstable_from: int | None = None) -> list[Line]:
+    """Greedy word wrap; words starting at/after ``unstable_from`` are italic."""
+    lines: list[Line] = []
+    cur: list[tuple[str, bool]] = []
+    cur_w = 0.0
+    space = measure(" ", px, bold, False)
+    for word, off in _words_with_offsets(text):
+        italic = unstable_from is not None and off >= unstable_from
+        w = measure(word, px, bold, italic)
+        add = w if not cur else space + w
+        if cur and cur_w + add > max_w:
+            lines.append(_mk_line(cur, cur_w))
+            cur, cur_w = [], 0.0
+            add = w
+        cur.append((word, italic))
+        cur_w += add
+    if cur:
+        lines.append(_mk_line(cur, cur_w))
+    return lines
+
+
+def _mk_line(words: list[tuple[str, bool]], width: float) -> Line:
+    segs: list[Segment] = []
+    for i, (w, it) in enumerate(words):
+        piece = w if i == 0 else " " + w
+        if segs and segs[-1].italic == it:
+            segs[-1].text += piece
+        else:
+            segs.append(Segment(piece, it))
+    return Line(segs, width)
+
+
+def elide_left(text: str, max_w: float, px: int, measure: Measure) -> str:
+    """Keep the END of the text (the freshest words): "…как прошли выходные"."""
+    if measure(text, px, False, False) <= max_w:
+        return text
+    words = text.split()
+    for i in range(1, len(words)):
+        cand = "…" + " ".join(words[i:])
+        if measure(cand, px, False, False) <= max_w:
+            return cand
+    last = words[-1] if words else ""
+    while last and measure("…" + last, px, False, False) > max_w:
+        last = last[1:]
+    return "…" + last
+
+
+def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: Measure,
+            now: float | None = None) -> Layout:
+    max_text_w = max(50.0, screen_w * float(style.get("max_width_pct", 70)) / 100 - 2 * PAD_X)
+    px = int(style.get("font_px", 30))
+    src_px = int(style.get("source_font_px", 18))
+    color = str(style.get("color", "#FFFFFF"))
+    show_source = bool(style.get("show_source", False))
+    show_prev = bool(style.get("show_previous", False))
+    max_lines = int(style.get("max_lines", 2))
+    blocks: list[Block] = []
+
+    main_text, main_unstable, main_color = state.text, state.unstable_from, color
+    src_text = state.src if show_source else ""
+    if state.untranslated and state.src:
+        main_text, main_unstable, main_color = UNTRANSLATED_MARK + state.src, None, "#D0D0D0"
+        src_text = ""
+    if not main_text and not src_text:
+        return Layout()
+
+    if state.label:
+        lpx = max(10, int(px * 0.45))
+        blocks.append(Block("label", [Line([Segment(state.label)], measure(state.label, lpx, True, False))],
+                            lpx, True, "#BBBBBB", 0.9))
+    if show_prev and state.prev:
+        ppx = max(10, int(px * 0.8))
+        t = elide_left(state.prev, max_text_w, ppx, measure)
+        blocks.append(Block("prev", [Line([Segment(t)], measure(t, ppx, False, False))], ppx, False, color, 0.7))
+    if main_text:
+        bold = bool(state.final and state.final_since is not None and now is not None
+                    and now - state.final_since < BOLD_FINAL_SEC)
+        lines = wrap(main_text, max_text_w, px, bold, measure, main_unstable)
+        blocks.append(Block("main", lines[-max_lines:], px, bold, main_color))
+    if src_text:
+        t = elide_left(src_text, max_text_w, src_px, measure)
+        blocks.append(Block("src", [Line([Segment(t)], measure(t, src_px, False, False))], src_px, False,
+                            "#C8C8C8", 0.85))
+    width = max((ln.width for b in blocks for ln in b.lines), default=0.0) + 2 * PAD_X
+    height = sum(b.height for b in blocks) + 2 * PAD_Y
+    return Layout(blocks, min(width, max_text_w + 2 * PAD_X), height)
+
+
+def parse_rgba(value: str) -> tuple[float, float, float, float]:
+    """"#RRGGBB", "#RRGGBBAA" or "rgba(r,g,b,a)" → floats 0..1."""
+    v = value.strip()
+    m = re.fullmatch(r"rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)", v)
+    if m:
+        r, g, b = (float(m.group(i)) / 255 for i in (1, 2, 3))
+        a = float(m.group(4)) if m.group(4) is not None else 1.0
+        return r, g, b, a
+    if v.startswith("#") and len(v) in (7, 9):
+        r, g, b = (int(v[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        a = int(v[7:9], 16) / 255 if len(v) == 9 else 1.0
+        return r, g, b, a
+    return 1.0, 1.0, 1.0, 1.0

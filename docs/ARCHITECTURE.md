@@ -77,7 +77,9 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 // core → overlay
 {"t":"hello","v":1,"lanes":{"incoming":{...style...},"outgoing":{...}}}
 {"t":"sub","lane":"incoming","id":42,"rev":7,"text":"Привет, как прошла...","src":"Hi, how was your","final":false,"unstable_from":18}
-{"t":"sub","lane":"incoming","id":42,"rev":9,"text":"Привет, как прошли выходные?","src":"Hi, how was your weekend?","final":true}
+{"t":"sub","lane":"incoming","id":42,"rev":9,"text":"Привет, как прошли выходные?","src":"Hi, how was your weekend?","final":true,
+ "prev":"предыдущая финальная фраза или null","untranslated":false,"label":null}   // prev/untranslated/label — расширение v1
+{"t":"quit"}
 {"t":"clear","lane":"incoming"}
 {"t":"visibility","lane":"incoming","visible":false}
 {"t":"placement","lane":"incoming","monitor":"DP-2","anchor":"bottom","margin_pct":8}
@@ -88,7 +90,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"error","msg":"..."}
 ```
 
-Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`.
+Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
 
 Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент.
 
@@ -152,11 +154,12 @@ callsubs/
     subtitles.py            # SubtitleStore, правила отображения и затухания
     ipc.py                  # overlay/control сокеты
     health.py               # метрики, backlog, деградация
-    tray.py                 # StatusNotifierItem (через overlay-процесс Qt или отдельно)
+    tray.py                 # QSystemTrayIcon — отдельный процесс `python -m callsubs.tray`, ходит в control.sock
     hotkeys.py              # XDG GlobalShortcuts portal + fallback
     overlay/
       __main__.py           # выбор бэкенда
-      protocol.py
+      protocol.py           # сообщения + OverlayClient (поток-читатель, переподключение ≤ 2 с)
+      layout.py             # раскладка без GUI: перенос, max_lines, курсив хвоста, «…» слева
       layershell_gtk.py     # GTK4 + gtk4-layer-shell (PyGObject)
       x11_qt.py             # PySide6, xcb
     gui/launcher.py         # PySide6 окно перед стартом

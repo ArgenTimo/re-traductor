@@ -66,6 +66,12 @@ outgoing = "keep"
 2. X11-сессия без портала: `python-xlib` `XGrabKey` на root-окне.
 3. Иначе: `doctor` печатает команды `callsubs ctl toggle incoming` и т. п. для ручной привязки в настройках DE.
 
+## 5a. Состояние реализации
+
+- `x11` (PySide6): проверен на GNOME 46 X11 — тип окна NOTIFICATION, `_NET_WM_STATE_ABOVE/SKIP_*`, пустая input shape, фокус не меняется (`tests/unit/test_overlay.py::test_x11_window_is_click_through_and_does_not_steal_focus`, `@gui`); рендер проверяется и без дисплея на платформе Qt `offscreen`.
+- `layershell` (GTK4 + gtk4-layer-shell): написан, **не запускался** — на машине разработки нет layer-shell-композитора. Чек-лист ниже обязателен на KDE/Sway.
+- Трей — отдельный процесс (работает с обоими бэкендами).
+
 ## 6. Проверка вручную (чек-лист для каждого окружения)
 
 - Текст виден поверх браузера в обычном и развёрнутом режиме; поверх полноэкранного видео (желательно).

@@ -1,0 +1,313 @@
+"""``layershell`` overlay backend: GTK4 + gtk4-layer-shell via PyGObject (OVERLAY §2.1).
+
+For KDE Plasma 6 Wayland and wlroots compositors (Sway, Hyprland, niri, labwc, ...).
+``overlay/__main__.py`` re-executes the process with ``LD_PRELOAD=libgtk4-layer-shell.so``
+before this module imports Gtk (the library must load before libwayland-client).
+
+Status: written against the gtk4-layer-shell 1.x API; NOT run on the development machine
+(GNOME on X11 has no layer-shell). See PROGRESS.md for the manual checklist.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+from typing import Any
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("PangoCairo", "1.0")
+import cairo  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+from callsubs.overlay.layout import PAD_Y, LaneState, Layout, compose, parse_rgba  # noqa: E402
+from callsubs.overlay.protocol import Message, OverlayClient  # noqa: E402
+
+LANES = ("incoming", "outgoing")
+OUTLINE_PX = 2
+FADE_MS = 400
+ANIM_MS = 120
+
+CSS = b"window.callsubs, window.callsubs > * { background: transparent; }"
+
+
+def supported() -> bool:
+    return bool(LayerShell.is_supported())
+
+
+class LaneWindow:
+    def __init__(self, lane: str, owner: GtkOverlay) -> None:
+        self.lane = lane
+        self.owner = owner
+        self.state = LaneState()
+        self.style: dict[str, Any] = {}
+        self.placement: dict[str, Any] = {"monitor": "focused", "anchor": "bottom", "margin_pct": 8}
+        self.lane_visible = True
+        self.layout = Layout()
+        self.opacity = 1.0
+        self._fade_id = 0
+        self._anim_id = 0
+        self._size = (1, 1)
+        self.win = Gtk.Window(application=owner.app)
+        self.win.add_css_class("callsubs")
+        self.win.set_decorated(False)
+        self.win.set_focusable(False)
+        self.win.set_can_target(False)
+        LayerShell.init_for_window(self.win)
+        LayerShell.set_layer(self.win, LayerShell.Layer.OVERLAY)
+        LayerShell.set_keyboard_mode(self.win, LayerShell.KeyboardMode.NONE)
+        LayerShell.set_namespace(self.win, f"callsubs-{lane}")
+        LayerShell.set_exclusive_zone(self.win, -1)
+        self.area = Gtk.DrawingArea()
+        self.area.set_draw_func(self._draw)
+        self.win.set_child(self.area)
+        self.win.connect("realize", self._on_realize)
+
+    def _on_realize(self, *_a: Any) -> None:
+        surface = self.win.get_surface()
+        if surface is not None:
+            surface.set_input_region(cairo.Region())  # click-through
+
+    # ------------------------------------------------------------ geometry
+
+    def monitor(self) -> Any:
+        display = Gdk.Display.get_default()
+        mons = display.get_monitors()
+        want = str(self.placement.get("monitor") or "focused")
+        items = [mons.get_item(i) for i in range(mons.get_n_items())]
+        for m in items:
+            if m.get_connector() == want:
+                return m
+        return items[0] if items else None  # "focused"/"primary": compositor decides for unset monitor
+
+    def measure(self, text: str, px: int, bold: bool, italic: bool) -> float:
+        lay = self.owner.pango_layout(px, bold, italic)
+        lay.set_text(text, -1)
+        w, _h = lay.get_pixel_size()
+        return float(w)
+
+    def relayout(self) -> None:
+        mon = self.monitor()
+        screen_w = mon.get_geometry().width if mon is not None else 1920
+        screen_h = mon.get_geometry().height if mon is not None else 1080
+        self.layout = compose(self.state, self.style, screen_w, self.measure, time.monotonic())
+        if self.layout.empty or not self.lane_visible:
+            self.win.set_visible(False)
+            return
+        w = int(self.layout.width) + 2 * OUTLINE_PX
+        h = int(self.layout.height) + 2 * OUTLINE_PX
+        anchor_bottom = self.placement.get("anchor", "bottom") == "bottom"
+        edge = LayerShell.Edge.BOTTOM if anchor_bottom else LayerShell.Edge.TOP
+        for e in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(self.win, e, e == edge)  # no left/right anchor → centred
+        LayerShell.set_margin(self.win, edge, int(screen_h * float(self.placement.get("margin_pct", 8)) / 100))
+        if mon is not None and self.placement.get("monitor") not in ("focused", "primary"):
+            LayerShell.set_monitor(self.win, mon)
+        self._animate_to(w, h)
+        self.opacity = 1.0
+        self.win.set_opacity(1.0)
+        if self._fade_id:
+            GLib.source_remove(self._fade_id)
+            self._fade_id = 0
+        self.win.set_visible(True)
+        self.area.queue_draw()
+
+    def _animate_to(self, w: int, h: int) -> None:
+        if self._anim_id:
+            GLib.source_remove(self._anim_id)
+        w0, h0 = self._size
+        if not self.win.get_visible():
+            w0, h0 = w, h
+        t0 = time.monotonic()
+
+        def step() -> bool:
+            k = min(1.0, (time.monotonic() - t0) * 1000 / ANIM_MS)
+            e = 1 - (1 - k) ** 3
+            cw, ch = int(w0 + (w - w0) * e), int(h0 + (h - h0) * e)
+            self.area.set_content_width(cw)
+            self.area.set_content_height(ch)
+            self.win.set_default_size(cw, ch)
+            self._size = (cw, ch)
+            if k >= 1.0:
+                self._anim_id = 0
+                return False
+            return True
+
+        step()
+        self._anim_id = GLib.timeout_add(16, step)
+
+    def fade_out(self) -> None:
+        self.state = LaneState(label=self.state.label)
+        if not self.win.get_visible() or self._fade_id:
+            return
+        t0 = time.monotonic()
+
+        def step() -> bool:
+            k = min(1.0, (time.monotonic() - t0) * 1000 / FADE_MS)
+            self.win.set_opacity(1.0 - k)
+            if k >= 1.0:
+                self.win.set_visible(False)
+                self.win.set_opacity(1.0)
+                self._fade_id = 0
+                return False
+            return True
+
+        self._fade_id = GLib.timeout_add(16, step)
+
+    # ------------------------------------------------------------ painting
+
+    def _draw(self, _area: Any, cr: Any, _w: int, _h: int) -> None:
+        lay = self.layout
+        if lay.empty:
+            return
+        r, g, b, a = parse_rgba(str(self.style.get("background", "rgba(0,0,0,0.55)")))
+        _rounded(cr, OUTLINE_PX, OUTLINE_PX, lay.width, lay.height, 10)
+        cr.set_source_rgba(r, g, b, a)
+        cr.fill()
+        y: float = OUTLINE_PX + PAD_Y
+        for block in lay.blocks:
+            for line in block.lines:
+                x = OUTLINE_PX + (lay.width - line.width) / 2
+                cr.save()
+                cr.push_group()
+                cx = x
+                for seg in line.segments:
+                    pl = self.owner.pango_layout(block.px, block.bold, seg.italic)
+                    pl.set_text(seg.text, -1)
+                    cr.move_to(cx, y)
+                    PangoCairo.layout_path(cr, pl)
+                    cx += pl.get_pixel_size()[0]
+                path = cr.copy_path()
+                cr.set_source_rgba(0, 0, 0, 0.9)
+                cr.set_line_width(OUTLINE_PX * 2)
+                cr.set_line_join(cairo.LINE_JOIN_ROUND)
+                cr.stroke()
+                cr.append_path(path)
+                cr.set_source_rgba(*parse_rgba(block.color))
+                cr.fill()
+                cr.pop_group_to_source()
+                cr.paint_with_alpha(block.opacity)
+                cr.restore()
+                y += block.px * 1.22
+
+    def _unbold(self) -> bool:
+        self.relayout()
+        return False
+
+    def apply_sub(self, m: Message) -> None:
+        was_final = self.state.final
+        final = bool(m.get("final"))
+        self.state = LaneState(
+            text=str(m.get("text") or ""), src=str(m.get("src") or ""), final=final,
+            unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
+            label=m.get("label"),
+            final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
+        )
+        if final and not was_final:
+            GLib.timeout_add(420, self._unbold)
+        self.relayout()
+
+
+def _rounded(cr: Any, x: float, y: float, w: float, h: float, r: float) -> None:
+    import math
+
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class GtkOverlay:
+    def __init__(self, socket_path: Path) -> None:
+        self.app = Gtk.Application(application_id="io.callsubs.Overlay")
+        self.families = "Inter, Noto Sans, sans-serif"
+        self.windows: dict[str, LaneWindow] = {}
+        self.styles: dict[str, dict[str, Any]] = {}
+        self.client = OverlayClient(socket_path, lambda m: GLib.idle_add(self._handle, m), self.ready_msg)
+        self._pango: dict[tuple[int, bool, bool], Any] = {}
+        self._ctx: Any = None
+        self.app.connect("activate", self._activate)
+
+    def pango_layout(self, px: int, bold: bool, italic: bool) -> Any:
+        key = (px, bold, italic)
+        if key not in self._pango:
+            if self._ctx is None:
+                self._ctx = PangoCairo.FontMap.get_default().create_context()
+            lay = Pango.Layout.new(self._ctx)
+            desc = Pango.FontDescription()
+            desc.set_family(self.families)  # Pango accepts a comma-separated fallback list
+            desc.set_absolute_size(px * Pango.SCALE)
+            desc.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.SEMIBOLD)
+            desc.set_style(Pango.Style.ITALIC if italic else Pango.Style.NORMAL)
+            lay.set_font_description(desc)
+            self._pango[key] = lay
+        return self._pango[key]
+
+    def _activate(self, *_a: Any) -> None:
+        prov = Gtk.CssProvider()
+        prov.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), prov,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.app.hold()
+        self.client.start()
+
+    def ready_msg(self) -> Message:
+        mons = []
+        display = Gdk.Display.get_default()
+        lst = display.get_monitors()
+        for i in range(lst.get_n_items()):
+            m = lst.get_item(i)
+            g = m.get_geometry()
+            mons.append({"name": m.get_connector(), "w": g.width, "h": g.height, "scale": m.get_scale_factor(),
+                         "primary": i == 0, "x": g.x, "y": g.y})
+        return {"t": "ready", "backend": "layershell", "monitors": mons, "pid": os.getpid()}
+
+    def win(self, lane: str) -> LaneWindow:
+        if lane not in self.windows:
+            self.windows[lane] = LaneWindow(lane, self)
+            self.windows[lane].style = self.styles.get(lane, {})
+        return self.windows[lane]
+
+    def _handle(self, m: Message) -> bool:
+        t = m.get("t")
+        lane = str(m.get("lane", ""))
+        if t == "hello":
+            self.families = str(m.get("font_family") or self.families)
+            self._pango.clear()
+            self.styles = {k: dict(v) for k, v in (m.get("lanes") or {}).items()}
+            for ln, w in self.windows.items():
+                w.style = self.styles.get(ln, {})
+        elif t == "quit":
+            self.app.quit()
+        elif t == "disconnected":
+            for w in self.windows.values():
+                w.fade_out()
+        elif lane in LANES:
+            w = self.win(lane)
+            if t == "sub":
+                w.apply_sub(m)
+            elif t == "clear":
+                w.fade_out()
+            elif t == "visibility":
+                w.lane_visible = bool(m.get("visible"))
+                w.relayout()
+            elif t == "placement":
+                w.placement = {k: m.get(k) for k in ("monitor", "anchor", "margin_pct")}
+                w.relayout()
+            elif t == "style":
+                w.style = dict(m.get("style") or {})
+                w.relayout()
+        return False
+
+
+def run(socket_path: Path) -> int:
+    ov = GtkOverlay(socket_path)
+    code = ov.app.run([])
+    ov.client.stop()
+    return int(code)
