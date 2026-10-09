@@ -34,6 +34,7 @@ class ASRUpdate:
 - Поддерживаемые «готовые» языки (по карточке/обзорам): en, es, fr, it, pt, nl, de, tr, ru, uk, ar, hi, ja, ko, vi и др. Для остальных — fallback.
 
 ### 2.2 `nemo-gpu` (NVIDIA GPU)
+- **Статус:** реализован по API NeMo cache-aware streaming (`conformer_stream_step`, язык через `prompt_index` из `prompt_dictionary` модели), но **не проверен** на машине разработки — драйвер NVIDIA в рассинхроне (см. PROGRESS). Любая ошибка воркера → исключение, `auto` его выбирает только при рабочем CUDA и установленном NeMo.
 - Отдельный процесс `python -m callsubs.asr.nemo_gpu` (extra `gpu`: `nemo_toolkit[asr]`, torch CUDA). IPC — `multiprocessing` Pipe с numpy-буферами.
 - Cache-aware streaming через `conformer_stream_step`, `att_context_size` из пресетов модели (80/160/320/560/1120 мс). Оба потока (incoming/outgoing) — батч из двух.
 - Выбирается `auto`, если `torch.cuda.is_available()` и VRAM ≥ 3 ГБ свободно.
@@ -45,6 +46,15 @@ class ASRUpdate:
 
 ### 2.4 Опционально: `parakeet-en` для incoming при `their=en`
 - Nemotron Speech Streaming EN / Parakeet-unified-en — англоязычные, быстрее и точнее на английском. `asr.incoming_model = "auto"` выбирает их, если язык собеседника `en` и модель скачана.
+
+### Замеры (`callsubs bench asr`, Ryzen 9 5900HX, load ≈ 1, фикстуры без фраз с цифрами — DL-20)
+
+| Конфигурация | WER en | WER ru | RTF (2 дорожки) | первый partial p50 en/ru | финал после конца речи p50 |
+|---|---|---|---|---|---|
+| Nemotron 320 мс, общая модель (по умолчанию) | 7.4 % | 15.2 % | 0.28 / 0.28 | 0.94 / 0.74 с | 0.62 с |
+| Nemotron 160 мс | 7.6 % | 16.6 % | 0.52 / 0.52 | 0.77 / 0.67 с | 0.62 с |
+
+`modified_beam_search` для NeMo-трансдьюсеров sherpa-onnx не поддерживает (`Unsupported decoding method`).
 
 ### Выбор `auto`
 ```

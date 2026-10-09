@@ -20,6 +20,7 @@ import argparse
 import csv
 import json
 import random
+import re
 import tarfile
 import wave
 from pathlib import Path
@@ -94,8 +95,8 @@ def build(items: list[tuple[str, np.ndarray]], target_sec: float, rng: random.Ra
     while t < target_sec and items:
         text, pcm = items.pop()
         dur = len(pcm) / SR
-        if dur > 14.0:
-            continue
+        if dur > 14.0 or re.search(r"\d", text):
+            continue  # digits: ASR spells numbers out, WER would measure normalisation, not recognition
         segs.append({"start": round(t, 3), "end": round(t + dur, 3), "text": text})
         chunks.append(pcm)
         t += dur

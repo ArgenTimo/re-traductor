@@ -73,13 +73,20 @@ class AsrConfig(_Section):
     backend: ASRName = "auto"
     incoming_model: str = "auto"
     outgoing_model: str = "auto"
-    incoming_chunk_ms: Literal[80, 160, 320, 560, 1120] = 320
-    outgoing_chunk_ms: Literal[80, 160, 320, 560, 1120] = 320
+    incoming_chunk_ms: int = 320
+    outgoing_chunk_ms: int = 320
     threads_incoming: int = Field(4, ge=1, le=64)
     threads_outgoing: int = Field(2, ge=1, le=64)
     late_tail_ms: int = Field(1000, ge=0, le=5000)
     reset_after_silence_sec: float = Field(3.0, gt=0.0)
     reset_min_stream_sec: float = Field(60.0, ge=0.0)
+
+    @field_validator("incoming_chunk_ms", "outgoing_chunk_ms")
+    @classmethod
+    def _chunk(cls, v: int) -> int:
+        if v not in (80, 160, 320, 560, 1120):
+            raise ValueError("chunk must be one of 80, 160, 320, 560, 1120 ms (Nemotron presets)")
+        return v
 
 
 class MtLocalConfig(_Section):

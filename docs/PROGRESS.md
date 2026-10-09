@@ -56,3 +56,16 @@
 - `segment.py`: `Segmenter` по ARCHITECTURE §5 с непрерывным стримом и смещением (DL-4), поздним хвостом (DL-5), принудительным разрезом по `.?!…` → запятая → граница слова (только в стабильном префиксе); `SpeechPipeline` — VAD → подача → ASR → сегментатор одной дорожки (синхронно, для потока дорожки, тестов и бенчмарков).
 - Тесты: 44 unit/integration без моделей (сегментатор, VAD-гистерезис, pre-roll, захват с фейковым процессом и отбросом, watcher, pw-dump, WAV-всплески → события); `@models`: Silero на фикстурах — все границы с паузой ≥ 1 с найдены (начало ±0.35 с, конец ±0.6 с); `@pipewire`: null-sink + `pw-play` → захват `parec` и `pw-record` (уровень > −40 dBFS).
 - Фикстуры перегенерированы (DL-14).
+
+## Фаза 3 — ASR (2026-10-09)
+
+- `asr/base.py` (протокол ASR.md §1 + `continuous`, `RtfMeter`), `asr/sherpa_nemotron.py` (язык per-stream, общий recognizer, таблица языков из `prompt_dictionary`), `asr/whisper_chunked.py` (faster-whisper, local agreement, буфер ≤ 15 с с «закреплённым» префиксом), `asr/nemo_gpu.py` (процесс-воркер; **не проверен** — CUDA недоступна), `asr/__init__.py` (`auto`: nemo-gpu → sherpa-nemotron → whisper-chunked; общие треды при общей модели).
+- `callsubs bench asr` (одиночные и две дорожки параллельно, ускоренно или `--realtime`), результаты в `bench-results/`. Load ≈ 1: Nemotron 320 мс — WER en **7.4 %**, ru **15.2 %**, RTF двух дорожек **0.28/0.28**, первый partial p50 en 0.94 с / ru 0.74 с, финал после конца речи p50 0.62 с. 160 мс: RTF 0.52 при выигрыше ~0.15 с — не по умолчанию.
+- Контрактные тесты: fake (всегда), sherpa и whisper (`@models`, 7 passed), выбор `auto`.
+- Отложено: проверка `nemo-gpu` после перезагрузки (драйвер NVIDIA); ru WER на 0.2 п.п. выше критерия 15 % (ошибки окончаний и имён собственных, beam search в sherpa для NeMo недоступен).
+
+## Фаза 4 — перевод (2026-10-09)
+
+- `mt/base.py`, `mt/languages.py`, `mt/glossary.py`, `mt/llamacpp.py` (супервизор llama-server с health-check и перезапуском, шаблоны карточки Hy-MT2), `mt/claude_cli.py` (persistent stream-json на дорожку, рецикл по счётчику/времени с прогревом запасного процесса, брошенный ход → процесс убивается), `mt/claude_api.py` (AsyncAnthropic stream), `mt/hybrid.py` (режимы и `auto`), `mt/scheduler.py` (TRANSLATION §4 + DL-8/DL-15), `proc.py` (DL-17).
+- `callsubs bench mt` (local на Vulkan iGPU vs claude-cli): local en→ru первый токен p50 136 мс, разговорная фраза целиком p50 659 мс; claude-cli en→ru 1.23 с. Таблица — TRANSLATION §6.
+- Тесты: планировщик (15: single-flight, дебаунс, кэш финала, ожидание текущего partial, контекст и поздний хвост, гибрид, таймаут уточнения, отказ бэкенда → оригинал → fallback, passthrough, приоритет incoming, глоссарий), бэкенды на фейковом `claude` и mock-HTTP; `@models`: реальный llama-server переводит и перезапускается после `kill`; `@claude`: реальный CLI переводит.

@@ -146,6 +146,9 @@ callsubs/
     mt/claude_api.py        # anthropic SDK, streaming
     mt/hybrid.py            # быстрые промежуточные + качественные финалы
     mt/glossary.py          # словарь терминов/имён
+    mt/scheduler.py         # LaneTranslator: дебаунс, single-flight, стрим, кэш финала, гибрид, fallback
+    mt/languages.py         # полные имена языков для промптов
+    proc.py                 # запуск дочерних процессов (argv, PR_SET_PDEATHSIG)
     subtitles.py            # SubtitleStore, правила отображения и затухания
     ipc.py                  # overlay/control сокеты
     health.py               # метрики, backlog, деградация

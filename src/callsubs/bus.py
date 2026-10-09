@@ -86,6 +86,10 @@ class MtResult:
     final: bool
     translator: TranslatorTag
     streaming: bool = False
+    src_text: str = ""
+    src_stable_len: int = 0
+    unstable_from: int | None = None  # char index in ``text`` where the not-yet-stable tail begins
+    untranslated: bool = False  # backend failed: ``text`` is the source text
 
 
 @dataclass(frozen=True, slots=True)

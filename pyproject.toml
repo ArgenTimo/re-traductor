@@ -58,8 +58,9 @@ markers = [
     "models: requires downloaded models (callsubs models download)",
     "pipewire: requires a running PipeWire session",
     "gui: requires a display server (Xvfb / headless sway)",
+    "claude: calls the real claude CLI (uses the subscription)",
 ]
-addopts = "-m 'not models and not pipewire and not gui'"
+addopts = "-m 'not models and not pipewire and not gui and not claude'"
 
 [tool.ruff]
 line-length = 120
@@ -68,7 +69,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
-ignore = ["RUF001", "RUF002", "RUF003"]
+ignore = ["RUF001", "RUF002", "RUF003", "ASYNC109"]
 
 [tool.ruff.lint.per-file-ignores]
 "spikes/*" = ["RUF005", "RUF007", "RUF046", "E501", "SIM"]
@@ -81,5 +82,5 @@ mypy_path = "src"
 packages = ["callsubs"]
 
 [[tool.mypy.overrides]]
-module = ["sherpa_onnx.*", "onnxruntime.*", "Xlib.*", "gi.*", "cairo.*", "faster_whisper.*", "nemo.*", "torch.*", "jiwer.*"]
+module = ["sherpa_onnx.*", "onnxruntime.*", "Xlib.*", "gi.*", "cairo.*", "faster_whisper.*", "ctranslate2.*", "nemo.*", "torch.*", "jiwer.*"]
 ignore_missing_imports = true

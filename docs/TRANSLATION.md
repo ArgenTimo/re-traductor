@@ -6,7 +6,7 @@
 class Translator(Protocol):
     name: str
     async def start(self) -> None: ...
-    async def translate(self, req: MTRequest) -> AsyncIterator[str]: ...   # стрим частей; финальная строка — полный текст
+    def translate(self, req: MTRequest) -> AsyncIterator[str]: ...   # каждое значение — ПОЛНЫЙ перевод на текущий момент; последнее — итог
     async def close(self) -> None: ...
     def supports(self, src: str, dst: str) -> bool: ...
 
@@ -22,24 +22,24 @@ class MTRequest:
     glossary: dict[str, str]
 ```
 
-Отмена: каждое новое задание по той же дорожке отменяет предыдущее незавершённое промежуточное (`asyncio.Task.cancel()` → закрыть HTTP-стрим). Финальное задание не отменяется промежуточными.
+Планирование (DL-15): не «новое задание отменяет старое», а **одно промежуточное задание в полёте на дорожку, побеждает последний текст**: следующее стартует после завершения текущего (полный перевод фразы занимает 0.4–1.2 с, дольше дебаунса — при отмене промежуточные не завершались бы никогда). Отмена (`Task.cancel()` → закрытие HTTP-стрима / убийство хода `claude`) — только когда пришёл финал с другим текстом. Финальное задание не отменяется промежуточными. Реализация — `mt/scheduler.py` (`LaneTranslator`).
 
 ## 2. Бэкенды
 
 ### 2.1 `local` — Hy-MT2 через llama.cpp
 - Процесс `llama-server` запускается и контролируется CallSubs (`mt.local.manage_server=true`), либо используется внешний URL.
   ```bash
-  llama-server -m ~/.local/share/callsubs/models/Hy-MT2-1.8B-Q4_K_M.gguf \
-    --host 127.0.0.1 --port 18731 -c 2048 -np 2 --cont-batching -ngl 99 --no-webui
+  llama-server -m ~/.local/share/callsubs/models/hy-mt2-1.8b-q4/Hy-MT2-1.8B-Q4_K_M.gguf \
+    --host 127.0.0.1 --port 18731 -c 4096 -np 4 --cont-batching -ngl 99 --no-webui -t 4 --log-disable
   ```
-  `-ngl 99` только при наличии GPU-сборки; `-np 2` — два параллельных слота (две дорожки).
+  `-ngl 99` только при наличии GPU-сборки; `-np 4` (DL-16) — по два слота на дорожку (промежуточный + финальный одновременно), по 1024 токена контекста на слот. Один процесс на обе дорожки; супервизор перезапускает его с бэкоффом 0.5→5 с, health — `GET /health`.
 - Запрос: OpenAI-compatible `/v1/chat/completions`, `stream=true`, **без system prompt** (у модели его нет), шаблон из карточки модели:
   ```
   Translate the following text into {target_lang_full_name}. Note that you should only output the translated result without any additional explanation:
 
   {source_text}
   ```
-  Для контекста/глоссария — шаблоны «Terminology» и «Structured Data 2 (Background Information)» из карточки: в background кладём 1–2 предыдущие финальные фразы оригинала.
+  Для контекста/глоссария — шаблоны «Terminology» и «Structured Data 2 (Background Information)» из карточки: в background кладём 1–2 предыдущие финальные фразы оригинала, **только для финалов** (промежуточные — без контекста: каждый токен prompt'а — задержка; DL-16). Глоссарий имеет приоритет над background.
 - Параметры: карточка рекомендует `temperature 0.7, top_p 0.6, top_k 20, repetition_penalty 1.05`. Для субтитров стабильность важнее разнообразия → по умолчанию `temperature 0.2`, остальное как в карточке; `max_tokens = 2.5 × длина источника в токенах + 16`. **[Фаза 0]** сравнить 0.2 vs 0.7 на фикстурах (стабильность промежуточных переводов + качество).
 - Имена языков — полные английские названия (`Russian`, `English`, `Ukrainian`, `Spanish`, …), таблица в `mt/languages.py` по списку из карточки.
 - Варианты моделей (`mt.local.model`): `hy-mt2-1.8b-q4` (по умолчанию, ~1.1 ГБ), `hy-mt2-7b-q4` (GPU ≥ 8 ГБ), `translategemma-4b-q4` (альтернатива), `hy-mt2-1.8b-2bit` (только со сборкой llama.cpp с STQ-kernel, DL-7).
@@ -64,10 +64,10 @@ class MTRequest:
   ```
 - Каждое сообщение пользователя: `<context>…предыдущие 2 фразы…</context>\n<utt>текст</utt>`. Контекст разговора в сессии копится сам, поэтому процесс перезапускается каждые `claude_cli.restart_every` (по умолчанию 40) сообщений или 20 минут, чтобы не раздувать контекст и задержку.
 - Ответ: собрать text-дельты событий `assistant`/`stream_event`, завершить на `result`. Таймаут финального перевода 6 с → fallback на `local`, пометка в health.
-- Проверка доступности в `doctor`: `claude --version`, пробный вызов `claude -p "ok" --model haiku` ≤ 15 с.
+- Проверка доступности (`auto`, `doctor`): `claude auth status` → JSON `loggedIn` (DL-19; это официальная команда CLI, токены приложение не читает, email/org из ответа не сохраняет). `doctor` дополнительно делает пробный вызов ≤ 15 с.
 
 ### 2.3 `claude-api` — Anthropic API
-- `anthropic` SDK, `messages.stream`, модель `claude-haiku-5-5` (настраивается), `max_tokens` как выше, system — тот же текст с `cache_control` (prompt caching). Ключ из `ANTHROPIC_API_KEY` или `mt.claude_api.key_file`. На плане Max ежемесячные API-кредиты покрывают такие вызовы — `doctor` упоминает это одной строкой.
+- `anthropic` SDK (`AsyncAnthropic`), `messages.stream` → `text_stream`, модель `claude-haiku-5-5` (настраивается), `max_tokens` как выше + 64, system — тот же текст с `cache_control` (ниже минимальной длины кэширования модель просто не кэширует). Ради задержки: `thinking: {type: "disabled"}` + `output_config.effort = "low"` (Haiku 5.5 разрешает disabled при effort ≤ high; если модель отвергнет — повтор без `thinking`), **без** temperature/top_p (на Haiku 5.5 не-дефолтные значения дают 400). `stop_reason == "refusal"` → ошибка перевода (показ оригинала). Ключ из `ANTHROPIC_API_KEY` или `mt.claude_api.key_file`. На плане Max ежемесячные API-кредиты покрывают такие вызовы — `doctor` упоминает это одной строкой.
 
 ### 2.4 `hybrid` и `auto`
 - `hybrid`: промежуточные — `local`; финальные — `claude-cli` (или `claude-api`, если ключ задан и `mt.hybrid.final = "claude-api"`). Пока Claude думает, на экране уже финальный локальный перевод; ответ Claude подменяет его тихо (без «вспышки»), только если отличается по нормализованному тексту.
@@ -90,6 +90,17 @@ class MTRequest:
 
 `~/.config/callsubs/glossary.toml`: пары «термин → перевод» по языковым парам (имена людей, компании, техническая лексика). Передаётся локальной модели шаблоном Terminology (только термины, встретившиеся в тексте), Claude — блоком `<glossary>`.
 
-## 6. Метрики
+## 6. Замеры (`callsubs bench mt --n 40`, load ≈ 2–12, local на Vulkan iGPU)
+
+| Бэкенд, направление | первый токен p50 | полный p50 / p95 | разговорные фразы, полный p50 |
+|---|---|---|---|
+| local en→ru | 136 мс | 992 / 2102 мс | 659 мс |
+| local ru→en | 139 мс | 510 / 1479 мс | 409 мс |
+| claude-cli en→ru | 1018 мс | 1357 / 2111 мс | 1230 мс |
+| claude-cli ru→en | 632 мс | 921 / 1053 мс | 866 мс |
+
+Доля финалов, где Claude дал другой текст, чем local: 95–97 % (сравнение нормализованных слов; перефразирование — почти всегда, это не оценка качества).
+
+## 7. Метрики
 
 Время от постановки задания до первого и последнего токена, доля отменённых промежуточных, доля финалов, где Claude изменил локальный перевод (полезно для оценки ценности гибрида).
