@@ -24,6 +24,9 @@ from callsubs.config import LANES, Lane
 log = logs.get("health")
 
 DEGRADE_MS = 1500.0
+MT_SLOW_MS = 1500.0  # p50 of the last incoming translations above this → outgoing partials off (DL-37)
+MT_OK_MS = 700.0
+MT_WINDOW = 8
 RECOVER_MS = 500.0
 RECOVER_HOLD_SEC = 10.0
 
@@ -72,6 +75,7 @@ class Health:
         self.degraded: dict[Lane, bool] = {ln: False for ln in LANES}
         self._calm_since: dict[Lane, float | None] = {ln: None for ln in LANES}
         self.errors: dict[str, str] = {}
+        self.mt_slow = False
         self.state = ("ok", "")
 
     # ---------------------------------------------------------------- latency marks (wall clock)
@@ -123,6 +127,25 @@ class Health:
             self.series[(lane, "mt_first_token_ms")].add(v)
         for v in last_ms:
             self.series[(lane, "mt_last_token_ms")].add(v)
+        if lane == "incoming" and last_ms:
+            self._check_mt_speed()
+
+    def _check_mt_speed(self) -> None:
+        """A slow translator (battery, busy CPU) is shared by both lanes: give it to incoming."""
+        recent = list(self.series[("incoming", "mt_last_token_ms")].values)[-MT_WINDOW:]
+        if len(recent) < 3:
+            return
+        p50 = float(np.median(recent))
+        if not self.mt_slow and p50 > MT_SLOW_MS:
+            self.mt_slow = True
+            log.warning("translation is slow: outgoing partial translations off", p50_ms=round(p50))
+            self.set_partials("outgoing", False)
+        elif self.mt_slow and p50 < MT_OK_MS:
+            self.mt_slow = False
+            log.info("translation fast again")
+            if not self.degraded["outgoing"]:
+                self.set_partials("outgoing", True)
+        self._publish()
 
     # ---------------------------------------------------------------- load / backends
 
@@ -145,7 +168,7 @@ class Health:
                 elif now - since >= RECOVER_HOLD_SEC:
                     self.degraded[lane] = False
                     log.info("lane recovered", lane=lane)
-                    if lane == "outgoing":
+                    if lane == "outgoing" and not self.mt_slow:
                         self.set_partials("outgoing", True)
             else:
                 self._calm_since[lane] = None
@@ -169,6 +192,8 @@ class Health:
                                  "restart with --no-outgoing)")
         elif self.degraded["outgoing"]:
             state = ("degraded", "outgoing lane behind real time: outgoing shows finals only")
+        elif self.mt_slow:
+            state = ("degraded", "translation is slow (battery or busy CPU?): outgoing shows finals only")
         else:
             state = ("ok", "")
         if state != self.state:
