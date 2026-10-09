@@ -71,6 +71,39 @@ def _nvidia_ok() -> bool:
         return False
 
 
+def list_devices(binary: Path) -> list[tuple[str, str]]:
+    """[(id, description)] from ``llama-server --list-devices`` (e.g. ("Vulkan1", "NVIDIA GeForce ..."))."""
+    import subprocess
+
+    try:
+        out = subprocess.run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    devs = []
+    for line in (out.stdout + out.stderr).splitlines():
+        line = line.strip()
+        if ":" in line and line.split(":", 1)[0] and line.split(":", 1)[0][-1].isdigit():
+            ident, desc = line.split(":", 1)
+            if " " not in ident:
+                devs.append((ident, desc.strip()))
+    return devs
+
+
+_DISCRETE = ("nvidia", "geforce", "rtx", "radeon rx", "radeon pro", "arc a", "arc b")
+
+
+def pick_device(pref: str, devices: list[tuple[str, str]]) -> str | None:
+    """Prefer a discrete GPU: splitting layers between an iGPU and a dGPU is slower than the dGPU
+    alone (Hy-MT2 1.8B: 146 vs 173 tok/s on RTX 3070 + Radeon iGPU, DL-21)."""
+    if pref != "auto":
+        return pref
+    usable = [(i, d) for i, d in devices if "llvmpipe" not in d.lower()]
+    for i, d in usable:
+        if any(k in d.lower() for k in _DISCRETE):
+            return i
+    return usable[0][0] if usable else None
+
+
 def model_file(name: str) -> Path:
     if name not in models.REGISTRY:
         raise TranslatorError(f"unknown local MT model {name!r}")
@@ -92,6 +125,7 @@ class LlamaServer:
         self._task: asyncio.Task[None] | None = None
         self._on_state = on_state
         self.gpu_layers = 0
+        self.device: str | None = None
 
     def argv(self) -> list[str]:
         binary = models.llama_server_bin(self.cfg.server_bin)
@@ -102,9 +136,13 @@ class LlamaServer:
         if not mf.is_file():
             raise TranslatorError(f"model {self.cfg.model} not downloaded: callsubs models download {self.cfg.model}")
         self.gpu_layers = resolve_gpu_layers(self.cfg, binary)
-        return [str(binary), "-m", str(mf), "--host", self.host, "--port", str(self.port),
+        argv = [str(binary), "-m", str(mf), "--host", self.host, "--port", str(self.port),
                 "-c", "4096", "-np", "4", "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
                 "-ngl", str(self.gpu_layers), "--log-disable"]
+        self.device = pick_device(self.cfg.device, list_devices(binary)) if self.gpu_layers else None
+        if self.device:
+            argv += ["--device", self.device]
+        return argv
 
     async def start(self) -> None:
         self._task = asyncio.create_task(self._supervise(), name="llama-server")
@@ -118,9 +156,12 @@ class LlamaServer:
                 self._state(False, str(e))
                 await asyncio.sleep(5)
                 continue
-            log.info("starting llama-server", model=self.cfg.model, ngl=self.gpu_layers, threads=self.cfg.threads)
+            log.info("starting llama-server", model=self.cfg.model, ngl=self.gpu_layers, device=self.device,
+                     threads=self.cfg.threads)
             env = {**os.environ, "LLAMA_ARG_LOG_DISABLE": "1"}
-            self.proc = await proc.spawn(argv, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+            # on CPU, yield to the ASR threads: a late translation is better than a dropped audio frame
+            self.proc = await proc.spawn(argv, nice=5 if self.gpu_layers == 0 else 0,
+                                         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
                                          stdin=asyncio.subprocess.DEVNULL, env=env)
             if await self._wait_healthy(timeout=60):
                 backoff = 0.5

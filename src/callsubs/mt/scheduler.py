@@ -83,6 +83,7 @@ class Metrics:
     refine_changed: int = 0
     refine_total: int = 0
     refine_timeouts: int = 0
+    refine_skipped: int = 0
     errors: int = 0
 
 
@@ -113,7 +114,8 @@ class LaneTranslator:
         self.health = health or (lambda comp, ok, msg: None)
         self.clock = clock
         self.metrics = Metrics()
-        self.context: deque[tuple[str, str]] = deque(maxlen=max(1, self.p.context_turns))
+        self.context: deque[tuple[int, str, str]] = deque(maxlen=max(1, self.p.context_turns))  # (utt, src, dst)
+        self._refines: set[asyncio.Task[None]] = set()
         self._wake = asyncio.Event()
         self._finals: asyncio.Queue[AsrFinal] = asyncio.Queue()
         self._tasks: list[asyncio.Task[None]] = []
@@ -129,7 +131,6 @@ class LaneTranslator:
         self._inflight_src = ""
         self._inflight_utt = -1
         self._completed: dict[tuple[int, str], str] = {}  # (utt, norm(src)) → dst
-        self._ctx_utt = -1
         self._shown = ""
         self._shown_streaming = False
         self._last_completed = ""
@@ -174,7 +175,7 @@ class LaneTranslator:
                 t.cancel()
 
     async def stop(self) -> None:
-        for t in [*self._tasks, *([self._inflight] if self._inflight else [])]:
+        for t in [*self._tasks, *self._refines, *([self._inflight] if self._inflight else [])]:
             t.cancel()
         for t in self._tasks:
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -234,7 +235,16 @@ class LaneTranslator:
         self._inflight = asyncio.create_task(self._run_partial(utt, src), name=f"mt-job-{self.lane}")
 
     def _context(self) -> list[tuple[str, str]]:
-        return list(self.context)[-self.p.context_turns:] if self.p.context_turns else []
+        if not self.p.context_turns:
+            return []
+        return [(s, d) for _u, s, d in list(self.context)[-self.p.context_turns:]]
+
+    def _remember(self, utt: int, src: str, dst: str) -> None:
+        for i, (u, _s, _d) in enumerate(self.context):
+            if u == utt:  # late-tail revision or refinement of the same utterance
+                self.context[i] = (utt, src, dst)
+                return
+        self.context.append((utt, src, dst))
 
     def _req(self, utt: int, text: str, final: bool) -> MTRequest:
         return MTRequest(self.lane, utt, self._rev, self.src, self.dst, text, final, self._context(),
@@ -306,11 +316,19 @@ class LaneTranslator:
             except Exception as e:  # never let one utterance kill the lane
                 log.exception("final translation failed", lane=self.lane, error=str(e))
 
-    async def _translate_full(self, tr: Translator, req: MTRequest, timeout: float) -> str:
+    async def _translate_full(self, tr: Translator, req: MTRequest, timeout: float,
+                              stream_to: int | None = None) -> str:
+        """Run a translation to the end; with ``stream_to`` the growing text is shown (non-final)."""
         async def collect() -> str:
             out = ""
+            last_pub = 0.0
             async for piece in tr.translate(req):
                 out = piece
+                now = self.clock()
+                if stream_to is not None and out and (now - last_pub) * 1000 >= self.p.stream_throttle_ms:
+                    last_pub = now
+                    self._emit(stream_to, req.text, out, final=False, translator=tr.name, streaming=True,
+                               unstable_from=0)
             return out
 
         return await asyncio.wait_for(collect(), timeout)
@@ -344,36 +362,42 @@ class LaneTranslator:
                     continue
                 t0 = self.clock()
                 try:
-                    dst = await self._translate_full(tr, self._req(utt, src, True), self.p.final_timeout_sec)
+                    dst = await self._translate_full(tr, self._req(utt, src, True), self.p.final_timeout_sec,
+                                                     stream_to=utt)
                     self.metrics.last_token_ms.append((self.clock() - t0) * 1000)
                     self.health(tr.name, True, "ok")
                     used = tr.name
                     break
                 except (TranslatorError, TimeoutError) as e:
                     self.metrics.errors += 1
-                    self.health(tr.name, False, f"final: {e or 'timeout'}")
+                    self.health(tr.name, False, f"final: {str(e) or 'timeout'}")
         if dst is None:
             self._emit(utt, src, src, final=True, translator="none", untranslated=True)
             return
         self._emit(utt, src, dst, final=True, translator=used)
-        best = dst
-        if self.t.refine is not None and self.t.refine is not self.t.final:
-            self.metrics.refine_total += 1
-            try:
-                better = await self._translate_full(self.t.refine, self._req(utt, src, True), self.p.final_timeout_sec)
-                self.health(self.t.refine.name, True, "ok")
-                if better and norm_key(better) != norm_key(dst):
-                    self.metrics.refine_changed += 1
-                    best = better
-                    self._emit(utt, src, better, final=True, translator=self.t.refine.name)
-            except TimeoutError:
-                self.metrics.refine_timeouts += 1
-                self.health(self.t.refine.name, False, "timeout")
-            except TranslatorError as e:
-                self.metrics.errors += 1
-                self.health(self.t.refine.name, False, str(e))
-        if self._ctx_utt == utt and self.context:
-            self.context[-1] = (src, best)  # late-tail revision of the same utterance
-        else:
-            self.context.append((src, best))
-            self._ctx_utt = utt
+        self._remember(utt, src, dst)
+        refine = self.t.refine
+        if refine is not None and refine is not self.t.final and used != refine.name:
+            if len(self._refines) >= 2:
+                self.metrics.refine_skipped += 1  # Claude is slower than the conversation: keep local
+            else:
+                task = asyncio.create_task(self._refine(refine, utt, src, dst), name=f"mt-refine-{self.lane}")
+                self._refines.add(task)
+                task.add_done_callback(self._refines.discard)
+
+    async def _refine(self, tr: Translator, utt: int, src: str, dst: str) -> None:
+        """Runs beside the final queue so a slow Claude never delays the next local final."""
+        self.metrics.refine_total += 1
+        try:
+            better = await self._translate_full(tr, self._req(utt, src, True), self.p.final_timeout_sec)
+            self.health(tr.name, True, "ok")
+            if better and norm_key(better) != norm_key(dst):
+                self.metrics.refine_changed += 1
+                self._remember(utt, src, better)
+                self._emit(utt, src, better, final=True, translator=tr.name)
+        except TimeoutError:
+            self.metrics.refine_timeouts += 1
+            self.health(tr.name, False, "timeout")
+        except TranslatorError as e:
+            self.metrics.errors += 1
+            self.health(tr.name, False, str(e))

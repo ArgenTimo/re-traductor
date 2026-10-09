@@ -8,6 +8,7 @@ last ``reset`` (RNNT backends: append-only greedy result; whisper-chunked: re-de
 from __future__ import annotations
 
 import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -41,11 +42,13 @@ class StreamingASR(Protocol):
 
 
 class RtfMeter:
-    """Exponentially smoothed real-time factor: decode time / audio time."""
+    """Real-time factor over a sliding window: Σ decode time / Σ audio time of recent calls.
 
-    def __init__(self, alpha: float = 0.1) -> None:
-        self.alpha = alpha
-        self.value = 0.0
+    (A per-call average is misleading: short 20 ms tail feeds carry a fixed decode overhead.)
+    """
+
+    def __init__(self, window: int = 100) -> None:
+        self._win: deque[tuple[float, float]] = deque(maxlen=window)
         self.total_audio = 0.0
         self.total_compute = 0.0
 
@@ -54,8 +57,12 @@ class RtfMeter:
             return
         self.total_audio += audio_sec
         self.total_compute += compute_sec
-        r = compute_sec / audio_sec
-        self.value = r if self.value == 0 else self.value + self.alpha * (r - self.value)
+        self._win.append((audio_sec, compute_sec))
+
+    @property
+    def value(self) -> float:
+        audio = sum(a for a, _ in self._win)
+        return sum(c for _, c in self._win) / audio if audio > 0 else 0.0
 
     def timed(self) -> _Timer:
         return _Timer(self)

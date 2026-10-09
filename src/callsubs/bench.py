@@ -370,4 +370,116 @@ async def _bench_mt(cfg: Config, lang: str | None, n: int) -> int:
 
 
 def bench_e2e(cfg: Config, lang: str | None = None, realtime: bool = False) -> int:
-    raise NotImplementedError("bench e2e is implemented in phase 7")
+    """Whole pipeline on both lanes at 1x speed (TESTING §3).
+
+    ``--realtime``: fixtures are played with pw-play into two temporary null sinks and captured
+    from their monitors (real PipeWire path). Without it, the same WAVs are fed straight into
+    the capture queues at 1x (no PipeWire needed). Latencies come from the app's own health
+    metrics: VAD speech onset → first translated text, speech end → final translation.
+    """
+    import asyncio
+
+    return asyncio.run(_bench_e2e(cfg, lang or "en", realtime))
+
+
+async def _bench_e2e(cfg: Config, their: str, realtime: bool) -> int:
+    import asyncio
+    import shutil
+
+    from callsubs.app import App
+    from callsubs.audio.capture import FRAME_SAMPLES, Frame
+
+    fx = fixtures_dir()
+    mine = "ru" if their != "ru" else "en"
+    files = {ln: sorted((fx / lg).glob("short_*.wav")) + sorted((fx / lg).glob("dialog_*.wav"))
+             for ln, lg in (("incoming", their), ("outgoing", mine))}
+    if not files["incoming"]:
+        print(f"no fixtures in {fx}")
+        return 2
+    c = cfg.model_copy(deep=True)
+    c.session.their, c.session.mine = their, mine
+    c.session.incoming_enabled = c.session.outgoing_enabled = True
+    c.audio.bleed_filter = False  # two different speakers, not an echo
+    mods: list[str] = []
+
+    async def sh(*cmd: str) -> str:
+        p = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE)
+        out, _ = await p.communicate()
+        return out.decode().strip()
+
+    if realtime:
+        if not (shutil.which("pactl") and shutil.which("pw-play")):
+            print("--realtime needs pactl and pw-play")
+            return 2
+        for name in ("callsubs_bench_in", "callsubs_bench_out"):
+            mods.append(await sh("pactl", "load-module", "module-null-sink", f"sink_name={name}",
+                                 f"sink_properties=device.description={name}"))
+        c.audio.incoming_source = "callsubs_bench_in"
+        c.audio.mic = "callsubs_bench_out.monitor"
+    app = App(c, tray=False, overlay=False, hotkeys=False)
+    try:
+        await app.setup()
+        await app.start()
+        local = getattr(app.factory, "_local", None)
+        if local is not None:
+            await local.wait_ready(120)
+        await asyncio.sleep(1.0)
+        t0 = time.monotonic()
+
+        async def play(ln: str) -> None:
+            for wav in files[ln]:
+                if realtime:
+                    target = "callsubs_bench_in" if ln == "incoming" else "callsubs_bench_out"
+                    p = await asyncio.create_subprocess_exec("pw-play", "--target", target, str(wav))
+                    await p.wait()
+                else:
+                    lane = app.lanes[ln]  # type: ignore[index]
+                    pcm = load_wav(wav)
+                    start = time.monotonic()
+                    for i in range(0, pcm.size, FRAME_SAMPLES):
+                        blk = pcm[i:i + FRAME_SAMPLES]
+                        if blk.size < FRAME_SAMPLES:
+                            break
+                        lane.capture.samples += FRAME_SAMPLES
+                        await lane.capture.queue.put(Frame(blk, lane.capture.samples / SR))
+                        delay = start + (i + FRAME_SAMPLES) / SR - time.monotonic()
+                        if delay > 0:
+                            await asyncio.sleep(delay)
+                await asyncio.sleep(2.0)
+
+        if not realtime:
+            for lane in app.lanes.values():  # synthetic feed instead of parec
+                await lane.capture.stop()
+        await asyncio.gather(play("incoming"), play("outgoing"))
+        await asyncio.sleep(8.0)  # let finals and Claude refinements land
+        wall = time.monotonic() - t0
+        st = app.health.stats()
+        res: dict[str, Any] = {"realtime_pipewire": realtime, "wall_sec": round(wall, 1),
+                               "translator": app.plan.mode if app.plan else None}
+        for ln, d in st["lanes"].items():
+            res[ln] = {k: d[k] for k in ("rtf", "dropped_frames", "degraded", "asr_first_partial",
+                                         "asr_final_after_end", "first_text", "final_text_after_end",
+                                         "mt_first_token_ms", "mt_last_token_ms")}
+            rt = app.lanes[ln].pipeline.rtf
+            res[ln]["rtf_total"] = round(rt.total_compute / max(rt.total_audio, 1e-9), 3)
+            m = app.lanes[ln].translator.metrics
+            res[ln]["finals"] = m.finals
+            res[ln]["finals_from_cache"] = m.finals_from_cache
+            res[ln]["refine_changed"] = m.refine_changed
+            res[ln]["refine_timeouts"] = m.refine_timeouts
+            res[ln]["mt_errors"] = m.errors
+        res["errors"] = st["errors"]
+        for ln in ("incoming", "outgoing"):
+            d = res[ln]
+            ft = d["first_text"]
+            print(f"  {ln}: rtf_total={d['rtf_total']} first_text p50/p95={ft['p50']}/{ft['p95']}s "
+                  f"final_after_end p50/p95={d['final_text_after_end']['p50']}/{d['final_text_after_end']['p95']}s "
+                  f"asr_first_partial p50={d['asr_first_partial']['p50']}s finals={d['finals']} "
+                  f"cache={d['finals_from_cache']} dropped={d['dropped_frames']}")
+        p = save_results("e2e_realtime" if realtime else "e2e", res)
+        print(f"→ {p}")
+    finally:
+        await app.shutdown()
+        for mod in mods:
+            await sh("pactl", "unload-module", mod)
+    return 0

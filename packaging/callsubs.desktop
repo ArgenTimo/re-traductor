@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=CallSubs
+GenericName=Live call subtitles
+Comment=Live translated subtitles for voice calls
+Exec=callsubs gui
+Icon=accessories-character-map
+Terminal=false
+Categories=AudioVideo;Audio;Utility;Accessibility;
+Keywords=subtitles;translation;call;captions;
+StartupNotify=false

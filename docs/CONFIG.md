@@ -77,6 +77,7 @@ server_bin = "auto"          # "auto": PATH, затем ~/.local/share/callsubs/
 threads = 4
 url = "http://127.0.0.1:18731"
 gpu_layers = "auto"          # "auto" (99 при Vulkan/CUDA-сборке и реальном GPU, DL-6) | число
+device = "auto"              # "auto": дискретный GPU из `llama-server --list-devices` (DL-21) | "Vulkan1" …
 temperature = 0.2
 top_p = 0.6
 top_k = 20

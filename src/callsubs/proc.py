@@ -7,8 +7,10 @@ terminates parec / pw-record / llama-server / claude / the overlay process.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ctypes
 import ctypes.util
+import functools
 import os
 import shutil
 import signal
@@ -18,7 +20,14 @@ _PR_SET_PDEATHSIG = 1
 _libc: Any = None
 
 
-def _set_pdeathsig() -> None:  # runs in the child between fork and exec
+def _child_setup(nice: int = 0) -> None:  # runs in the child between fork and exec
+    _set_pdeathsig()
+    if nice:
+        with contextlib.suppress(OSError):
+            os.nice(nice)
+
+
+def _set_pdeathsig() -> None:
     global _libc
     try:
         if _libc is None:
@@ -28,11 +37,11 @@ def _set_pdeathsig() -> None:  # runs in the child between fork and exec
         pass
 
 
-async def spawn(argv: list[str], **kwargs: Any) -> asyncio.subprocess.Process:
-    """``asyncio.create_subprocess_exec`` with the binary resolved via PATH and PDEATHSIG set."""
+async def spawn(argv: list[str], nice: int = 0, **kwargs: Any) -> asyncio.subprocess.Process:
+    """``asyncio.create_subprocess_exec`` with the binary resolved via PATH, PDEATHSIG and niceness."""
     exe = shutil.which(argv[0]) or argv[0]
     if os.name == "posix":
-        kwargs.setdefault("preexec_fn", _set_pdeathsig)
+        kwargs.setdefault("preexec_fn", functools.partial(_child_setup, nice))
     return await asyncio.create_subprocess_exec(exe, *argv[1:], **kwargs)
 
 

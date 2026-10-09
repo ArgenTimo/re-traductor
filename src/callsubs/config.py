@@ -96,6 +96,7 @@ class MtLocalConfig(_Section):
     threads: int = Field(4, ge=1, le=64)
     url: str = "http://127.0.0.1:18731"
     gpu_layers: Literal["auto"] | int = "auto"
+    device: str = "auto"  # "auto" (discrete GPU first) | llama.cpp device id, e.g. "Vulkan1"
     temperature: float = Field(0.2, ge=0.0, le=2.0)
     top_p: float = Field(0.6, gt=0.0, le=1.0)
     top_k: int = Field(20, ge=0)

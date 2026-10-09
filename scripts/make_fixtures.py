@@ -86,7 +86,7 @@ def load_lang(root: Path, code: str) -> list[tuple[str, np.ndarray]]:
     return out
 
 
-def build(items: list[tuple[str, np.ndarray]], target_sec: float, rng: random.Random) -> tuple[
+def build(items: list[tuple[str, np.ndarray]], target_sec: float, rng: random.Random, max_dur: float = 14.0) -> tuple[
     np.ndarray, list[dict[str, object]]
 ]:
     chunks: list[np.ndarray] = [np.zeros(int(0.5 * SR), dtype=np.int16)]
@@ -95,7 +95,7 @@ def build(items: list[tuple[str, np.ndarray]], target_sec: float, rng: random.Ra
     while t < target_sec and items:
         text, pcm = items.pop()
         dur = len(pcm) / SR
-        if dur > 14.0 or re.search(r"\d", text):
+        if dur > max_dur or re.search(r"\d", text):
             continue  # digits: ASR spells numbers out, WER would measure normalisation, not recognition
         segs.append({"start": round(t, 3), "end": round(t + dur, 3), "text": text})
         chunks.append(pcm)
@@ -112,6 +112,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=Path("tests/fixtures"))
     ap.add_argument("--count", type=int, default=2)
     ap.add_argument("--seconds", type=float, default=70.0)
+    ap.add_argument("--short-count", type=int, default=2, help="extra files of short, call-like utterances")
     args = ap.parse_args()
     for lang, code in LANGS.items():
         rng = random.Random(1234)
@@ -119,9 +120,11 @@ def main() -> None:
         rng.shuffle(items)
         d = args.out / lang
         d.mkdir(parents=True, exist_ok=True)
-        for i in range(1, args.count + 1):
-            pcm, segs = build(items, args.seconds, rng)
-            stem = d / f"dialog_{i:02d}"
+        jobs = [(f"dialog_{i:02d}", 14.0) for i in range(1, args.count + 1)]
+        jobs += [(f"short_{i:02d}", 4.5) for i in range(1, args.short_count + 1)]
+        for name, max_dur in jobs:
+            pcm, segs = build(items, args.seconds, rng, max_dur)
+            stem = d / name
             with wave.open(str(stem.with_suffix(".wav")), "wb") as w:
                 w.setnchannels(1)
                 w.setsampwidth(2)

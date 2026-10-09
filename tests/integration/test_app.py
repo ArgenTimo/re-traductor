@@ -1,0 +1,129 @@
+"""Whole app with fake ASR/MT and synthetic audio (no models, no PipeWire)."""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+import time
+from typing import Any
+
+import numpy as np
+import pytest
+
+from callsubs import app as app_mod
+from callsubs.audio.capture import FRAME_SAMPLES, Frame
+from callsubs.audio.vad import EnergyVad
+from callsubs.config import Config
+from callsubs.ipc import control_request
+from callsubs.mt import hybrid
+from callsubs.mt.scheduler import TranslatorSet
+from callsubs.overlay.protocol import OverlayClient
+from tests.fakes import FakeASR, tone_bursts
+from tests.unit.test_scheduler import FakeTr
+
+
+@pytest.fixture
+def fake_app(monkeypatch: pytest.MonkeyPatch) -> app_mod.App:
+    monkeypatch.setattr(app_mod, "select_asr", lambda cfg, ln: type("C", (), {"backend": "fake", "model": None,
+                                                                               "reason": "test"})())
+    scripts = {"incoming": "hello there friend. how are you doing today? " * 10,
+               "outgoing": "привет как дела у тебя сегодня " * 10}
+    monkeypatch.setattr(app_mod, "create_asr", lambda cfg, ln, ch, th: FakeASR(scripts[ln], lag_sec=0.2))
+    monkeypatch.setattr(app_mod, "threads_for", lambda cfg, ln, ch: 1)
+    monkeypatch.setattr(app_mod, "make_vad", lambda: EnergyVad(-40))
+
+    async def plan(cfg: Config) -> hybrid.MtPlan:
+        return hybrid.MtPlan("local", "test")
+
+    monkeypatch.setattr(hybrid, "resolve_mode", plan)
+    tr = FakeTr(delay=0.005)
+    monkeypatch.setattr(hybrid.TranslatorFactory, "lane_set", lambda self, p, ln: TranslatorSet(tr, tr, debounce_ms=0))
+    cfg = Config(segment={"fade_after_sec": 1.5})  # type: ignore[arg-type]
+    return app_mod.App(cfg, tray=False, overlay=False, hotkeys=False)
+
+
+async def feed(app: app_mod.App, lane: str, pcm: np.ndarray, speed: float = 4.0) -> None:
+    cap = app.lanes[lane].capture  # type: ignore[index]
+    for i in range(0, pcm.size - FRAME_SAMPLES, FRAME_SAMPLES):
+        cap.samples += FRAME_SAMPLES
+        await cap.queue.put(Frame(pcm[i:i + FRAME_SAMPLES], cap.samples / 16000))
+        if i % (FRAME_SAMPLES * 8) == 0:
+            await asyncio.sleep(0.02 * 8 / speed)
+
+
+async def test_end_to_end_subtitles_control_and_shutdown(fake_app: app_mod.App) -> None:
+    app = fake_app
+    got: list[dict[str, Any]] = []
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()  # synthetic feed instead of parec
+    client = OverlayClient(app.overlay_server.path, got.append, lambda: {"t": "ready", "monitors": [{"name": "X"}]})
+    client.start()
+    try:
+        await asyncio.sleep(0.3)
+        assert got and got[0]["t"] == "hello"
+        assert app.store.monitors == [{"name": "X"}]
+        pcm = tone_bursts([(0.3, 2.0), (3.0, 4.5)], total=6.0)
+        await asyncio.gather(feed(app, "incoming", pcm), feed(app, "outgoing", pcm * 0.8))
+        await asyncio.sleep(1.0)
+        subs = [m for m in got if m["t"] == "sub" and m["lane"] == "incoming"]
+        finals = [m for m in subs if m["final"]]
+        assert {m["id"] for m in finals} == {1, 2}
+        assert any(m["prev"] for m in subs if m["id"] == 2)  # first utterance became "previous"
+        assert all(m["text"].startswith("T:") for m in finals)
+        assert any(m["t"] == "sub" and m["lane"] == "outgoing" for m in got)
+        # silence → fade (fade_after_sec 1.5)
+        await asyncio.sleep(1.8)
+        assert {"t": "clear", "lane": "incoming"} in got
+
+        loop = asyncio.get_running_loop()
+        t0 = time.monotonic()
+        r = await loop.run_in_executor(None, control_request, {"cmd": "toggle", "lane": "incoming"})
+        assert r == {"ok": True, "lane": "incoming", "visible": False}
+        assert time.monotonic() - t0 < 0.1  # acceptance 6: toggle ≤ 100 ms
+        await asyncio.sleep(0.05)
+        assert {"t": "visibility", "lane": "incoming", "visible": False} in got
+        st = await loop.run_in_executor(None, control_request, {"cmd": "status"})
+        assert st["translator"] == "local" and not st["lanes"]["incoming"]["visible"]
+        stats = await loop.run_in_executor(None, control_request, {"cmd": "stats"})
+        assert stats["lanes"]["incoming"]["first_text"]["n"] >= 1
+        assert (await loop.run_in_executor(None, control_request, {"cmd": "pause"}))["paused"]
+        n = len(got)
+        await feed(app, "incoming", pcm)
+        await asyncio.sleep(0.5)
+        assert not [m for m in got[n:] if m["t"] == "sub"]  # paused: nothing shown
+        await loop.run_in_executor(None, control_request, {"cmd": "resume"})
+        assert (await loop.run_in_executor(None, control_request, {"cmd": "nope"}))["ok"] is False
+        await loop.run_in_executor(None, control_request, {"cmd": "quit"})
+        assert app.stop_event.is_set()
+    finally:
+        client.stop()
+        await app.shutdown()
+    assert not app.overlay_server.path.exists() and not app.control.path.exists()
+
+
+async def test_child_is_restarted_after_crash(fake_app: app_mod.App) -> None:
+    app = fake_app
+    app._spawn_child("flaky", [sys.executable, "-c", "import sys; sys.exit(3)"])
+    await asyncio.sleep(1.2)
+    assert "flaky" in app.health.errors  # crash reported → subtitles show the status
+    first = app.children["flaky"].pid
+    for _ in range(50):
+        await asyncio.sleep(0.1)
+        if app.children["flaky"].pid != first:
+            break
+    assert app.children["flaky"].pid != first  # restarted with backoff (1 s, 2 s, … ≤ 5 s)
+    app.stop_event.set()
+    for t in app._tasks:
+        t.cancel()
+
+
+async def test_second_instance_refused(fake_app: app_mod.App) -> None:
+    await fake_app.setup()
+    other = app_mod.App(fake_app.cfg, tray=False, overlay=False, hotkeys=False)
+    from callsubs.ipc import ControlError
+
+    with pytest.raises(ControlError):
+        await other.setup()
+    await fake_app.shutdown()

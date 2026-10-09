@@ -275,17 +275,26 @@ def download(name: str, root: Path | None = None, progress: ProgressCb | None = 
 # ---------------------------------------------------------------- llama-server binary
 
 
-def has_vulkan_gpu() -> bool:
-    """True if vulkaninfo lists a non-software device (DL-6)."""
+def vulkan_devices() -> tuple[str, ...]:
+    """Names of Vulkan devices from ``vulkaninfo --summary``.
+
+    Not cached: render-node access is granted by logind only to the ACTIVE session, so a GPU can
+    disappear (``Permission denied`` on /dev/dri/renderD*) when the user switches away.
+    """
     exe = shutil.which("vulkaninfo")
     if not exe:
-        return False
+        return ()
     try:
-        out = subprocess.run([exe, "--summary"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return False
-    devices = [ln.split("=", 1)[1].strip() for ln in out.splitlines() if "deviceName" in ln]
-    return any("llvmpipe" not in d.lower() and "swiftshader" not in d.lower() for d in devices)
+        out = subprocess.run([exe, "--summary"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("vulkaninfo failed", error=str(e))
+        return ()
+    return tuple(ln.split("=", 1)[1].strip() for ln in out.splitlines() if "deviceName" in ln)
+
+
+def has_vulkan_gpu() -> bool:
+    """True if vulkaninfo lists a non-software device (DL-6)."""
+    return any("llvmpipe" not in d.lower() and "swiftshader" not in d.lower() for d in vulkan_devices())
 
 
 def _llama_root() -> Path:

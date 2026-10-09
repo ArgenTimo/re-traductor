@@ -188,3 +188,14 @@ async def test_real_claude_cli_translates() -> None:
         assert "утр" in out.lower()
     finally:
         await tr.close()
+
+
+def test_pick_device_prefers_discrete() -> None:
+    from callsubs.mt.llamacpp import pick_device
+
+    devs = [("Vulkan0", "AMD Radeon Graphics (RADV RENOIR) (16228 MiB)"),
+            ("Vulkan1", "NVIDIA GeForce RTX 3070 Laptop GPU (8192 MiB)")]
+    assert pick_device("auto", devs) == "Vulkan1"
+    assert pick_device("auto", devs[:1]) == "Vulkan0"
+    assert pick_device("auto", [("Vulkan0", "llvmpipe")]) is None
+    assert pick_device("Vulkan0", devs) == "Vulkan0"

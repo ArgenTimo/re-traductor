@@ -222,6 +222,7 @@ class SpeechPipeline:
         self.seg = Segmenter(lane, self.p.segment)
         self.partials_enabled = True
         self.rtf = RtfMeter()
+        self.level_db = -120.0  # input level of the last block (mic gate, AUDIO §5.4)
         self._t = 0.0
         self._stream_audio = 0.0
         self._last_speech_end = 0.0
@@ -232,6 +233,11 @@ class SpeechPipeline:
 
     def process(self, pcm: PCM, t_end: float) -> list[Event]:
         events: list[Event] = []
+        if pcm.size:
+            import numpy as np
+
+            rms = float(np.sqrt(np.mean(pcm.astype(np.float64) ** 2)))
+            self.level_db = 20 * float(np.log10(rms + 1e-12))
         t0 = t_end - pcm.size / 16000
         if abs(t0 - self._t) > 1e-3:  # dropped frames → jump in audio time
             self._t = t0

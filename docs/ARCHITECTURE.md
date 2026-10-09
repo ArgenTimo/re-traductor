@@ -136,7 +136,8 @@ callsubs/
     models.lock.json        # закреплённые sha256 моделей и llama.cpp
     audio/capture.py        # PipeWire capture (pw-record | parec), автопереподключение
     audio/devices.py        # перечисление через pw-dump / pactl -f json
-    audio/vad.py            # Silero VAD ONNX
+    audio/vad.py            # Silero VAD ONNX, гистерезис, гейт подачи в ASR
+    audio/bleed.py          # фильтр «протечки» голоса собеседника в микрофон (AUDIO §5.3)
     asr/base.py             # протокол StreamingASR
     asr/sherpa_nemotron.py  # sherpa-onnx online + Nemotron 3.5
     asr/nemo_gpu.py         # NeMo-воркер (опционально, extra "gpu")

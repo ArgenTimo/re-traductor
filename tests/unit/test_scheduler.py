@@ -152,7 +152,7 @@ async def test_late_tail_revision_replaces_context_entry() -> None:
     lt.on_final(AsrFinal("incoming", 1, "we went", 1.0))
     lt.on_final(AsrFinal("incoming", 1, "we went home", 1.5, revision=1))
     await settle()
-    assert list(lt.context) == [("we went home", "T: WE WENT HOME")]
+    assert list(lt.context) == [(1, "we went home", "T: WE WENT HOME")]
     task.cancel()
 
 
@@ -165,7 +165,7 @@ async def test_hybrid_refine_replaces_only_when_different() -> None:
     await settle()
     fin = [r for r in out if r.final]
     assert [r.translator for r in fin] == ["local", "claude-cli"]
-    assert fin[-1].text == "C: NICE DAY" and lt.context[-1][1] == "C: NICE DAY"
+    assert fin[-1].text == "C: NICE DAY" and lt.context[-1][2] == "C: NICE DAY"
     same = FakeTr("claude-cli", prefix="T:")
     lt.t.refine = same
     lt.on_final(AsrFinal("incoming", 2, "nice day", 2.0))
@@ -258,3 +258,22 @@ def test_norm_key_empty(bad: str) -> None:
     from callsubs.mt.scheduler import norm_key
 
     assert norm_key(bad) == ""
+
+
+async def test_slow_refine_does_not_block_next_final() -> None:
+    loc = FakeTr("local")
+    claude = FakeTr("claude-cli", delay=0.2, prefix="C:")
+    lt, out = make(TranslatorSet(loc, loc, refine=claude, debounce_ms=0))
+    lt.p.final_timeout_sec = 5
+    task = asyncio.create_task(lt.run())
+    lt.on_final(AsrFinal("incoming", 1, "one two three", 1.0))
+    lt.on_final(AsrFinal("incoming", 2, "four five", 1.1))
+    lt.on_final(AsrFinal("incoming", 3, "six", 1.2))
+    lt.on_final(AsrFinal("incoming", 4, "seven", 1.3))
+    await asyncio.sleep(0.25)
+    local_finals = [r.utt_id for r in out if r.final and r.translator == "local"]
+    assert local_finals == [1, 2, 3, 4]  # all local finals shown while Claude is still busy
+    assert lt.metrics.refine_skipped >= 1
+    await settle(2.0)
+    assert any(r.translator == "claude-cli" for r in out)
+    task.cancel()
