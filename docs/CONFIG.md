@@ -46,6 +46,7 @@ mic_gate_dbfs = -45.0
 [vad]
 threshold = 0.5
 pause_ms = 600               # пауза, закрывающая высказывание
+sentence_pause_ms = 350      # если текст уже кончается .?! — хватит такой паузы (DL-36)
 min_speech_ms = 96
 preroll_ms = 200
 

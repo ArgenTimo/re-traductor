@@ -204,8 +204,16 @@ class Doctor:
             self.add("hotkeys", "global shortcuts", "ok",
                      "XDG GlobalShortcuts portal (confirm the dialog on first start)")
         elif x11:
-            self.add("hotkeys", "global shortcuts", "ok", "X11: XGrabKey " + ", ".join(
-                f"{getattr(self.cfg.hotkeys, a)}" for a in ACTIONS))
+            from callsubs.hotkeys import x11_conflicts
+
+            bindings = {a: getattr(self.cfg.hotkeys, a) for a in ACTIONS}
+            taken = x11_conflicts(bindings)
+            free = [f"{bindings[a]}" for a in ACTIONS if a not in taken]
+            self.add("hotkeys", "global shortcuts", "ok", "X11: XGrabKey " + ", ".join(free))
+            for a in taken:
+                self.add("hotkeys", a, "warn", f"{bindings[a]} is already taken by another program",
+                         [f"[hotkeys] {a} = \"<Ctrl><Alt><Shift>{bindings[a].split('>')[-1]}\"  # in config.toml, "
+                          f"or use: {CTL_COMMANDS[a]}"])
         else:
             fix = [f"bind '{CTL_COMMANDS[a]}' to {getattr(self.cfg.hotkeys, a)} in your desktop's keyboard settings"
                    for a in ACTIONS]

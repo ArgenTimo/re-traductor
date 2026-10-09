@@ -179,6 +179,15 @@ class HotkeyManager:
         return True
 
 
+def x11_conflicts(bindings: dict[str, str]) -> list[str]:
+    """Actions whose key combination another program already grabbed (X11 only)."""
+    g = _X11Grabber(bindings, lambda a: None)
+    try:
+        return g.start(listen=False)
+    finally:
+        g.release()
+
+
 class _X11Grabber:
     def __init__(self, bindings: dict[str, str], fire: Callable[[str], None]) -> None:
         from Xlib import XK, X, display
@@ -203,7 +212,15 @@ class _X11Grabber:
             self.map[(code, mask)] = action
         self.thread = threading.Thread(target=self._run, name="hotkeys-x11", daemon=True)
 
-    def start(self) -> list[str]:
+    def release(self) -> None:
+        X = self.X
+        with contextlib.suppress(Exception):
+            for (code, _mask), _a in self.map.items():
+                self.root.ungrab_key(code, X.AnyModifier)
+            self.d.sync()
+            self.d.close()
+
+    def start(self, listen: bool = True) -> list[str]:
         X = self.X
         failed: list[str] = []
         ignored = (0, X.LockMask, X.Mod2Mask, X.LockMask | X.Mod2Mask)  # CapsLock / NumLock
@@ -218,8 +235,9 @@ class _X11Grabber:
             self.d.sync()
             if errors:
                 failed.append(action)
-        self.root.change_attributes(event_mask=X.KeyPressMask)
-        self.thread.start()
+        if listen:
+            self.root.change_attributes(event_mask=X.KeyPressMask)
+            self.thread.start()
         return failed
 
     def stop(self) -> None:

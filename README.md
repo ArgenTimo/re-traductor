@@ -59,7 +59,7 @@ callsubs devices                          # устройства и прилож
 | `Ctrl+Alt+H` | `callsubs ctl hide-all` | спрятать **всё** (демонстрация, скриншот, запись) и вернуть |
 | `Ctrl+Alt+L` | `callsubs ctl scope next` | объём текста: предложение → с последней паузы → вся реплика |
 | `Ctrl+Alt+A` | `callsubs ctl assist` | подсказки ответов вкл/выкл |
-| `Ctrl+Alt+Q` | `callsubs ctl quit` | выход |
+| `Ctrl+Alt+Q` | `callsubs ctl quit` | выход (если сочетание занято другой программой, `doctor` это покажет и предложит замену) |
 
 Также: `callsubs ctl status`, `callsubs ctl stats` (задержки по этапам, p50/p95). Горячие клавиши работают через портал GlobalShortcuts (KDE, Hyprland, свежий GNOME) или XGrabKey на X11; иначе привяжите команды `callsubs ctl …` в настройках клавиатуры (их печатает `doctor`). Значок в трее дублирует действия (на GNOME нужно расширение AppIndicator).
 
