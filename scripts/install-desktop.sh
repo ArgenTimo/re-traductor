@@ -13,11 +13,9 @@ uv tool install --force --editable . --python 3.12
 TOOL_PY="$(uv tool dir)/callsubs/bin/python"
 
 if [ $CUDA = 1 ]; then
-  VER=1.13.8
-  WHEEL="https://huggingface.co/csukuangfj2/sherpa-onnx-wheels/resolve/main/cuda/${VER}/sherpa_onnx-${VER}+cuda12.cudnn9.onnxruntime1.28.2-cp312-cp312-linux_x86_64.whl"
-  uv pip uninstall --python "$TOOL_PY" sherpa-onnx sherpa-onnx-core >/dev/null 2>&1 || true
-  uv pip install --python "$TOOL_PY" "$WHEEL" nvidia-cuda-runtime-cu12 nvidia-cublas-cu12 \
-    "nvidia-cudnn-cu12>=9,<10" nvidia-cufft-cu12 nvidia-curand-cu12
+  . scripts/_cuda_wheel.sh
+  install_sherpa_cuda "$TOOL_PY"
+  "$TOOL_PY" -m callsubs.cli models download nemotron-3.5-320ms-fp32 || true
 fi
 
 ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
