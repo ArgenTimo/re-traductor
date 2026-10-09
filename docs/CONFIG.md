@@ -1,0 +1,154 @@
+# Конфигурация и CLI
+
+## 1. CLI
+
+```
+callsubs start [--their en] [--mine ru] [--no-outgoing] [--no-incoming]
+               [--translator auto|local|claude-cli|claude-api|hybrid]
+               [--asr auto|sherpa-nemotron|nemo-gpu|whisper-chunked]
+               [--incoming-source default|app:<name>|<node>] [--mic default|<node>]
+               [--overlay auto|layershell|x11] [--config PATH] [-v]
+callsubs gui                         # окно-лаунчер, затем старт
+callsubs ctl toggle incoming|outgoing
+callsubs ctl show|hide incoming|outgoing
+callsubs ctl share-mode [on|off|toggle]
+callsubs ctl pause|resume|quit|status|stats
+callsubs doctor [--setup-echo-cancel] [--json]
+callsubs models list|download [NAME...]|verify|path
+callsubs bench asr|mt|e2e [--lang en] [--realtime]
+callsubs devices                     # устройства и играющие приложения
+```
+
+Приоритет: флаги CLI > переменные окружения `CALLSUBS_*` (вложенность через `__`, напр. `CALLSUBS_MT__BACKEND=local`) > `config.toml` > значения по умолчанию.
+
+## 2. `~/.config/callsubs/config.toml` (все ключи со значениями по умолчанию)
+
+```toml
+[session]
+their = "en"                 # язык собеседника
+mine = "ru"                  # мой язык
+incoming_enabled = true
+outgoing_enabled = true
+save_transcript = false      # JSONL в ~/.local/share/callsubs/transcripts/
+
+[audio]
+incoming_source = "default"  # "default" | "app:<application.name>" | "<node.name|serial>"
+mic = "default"
+capture_tool = "auto"        # "auto" | "parec" | "pw-record"
+bleed_filter = true
+mic_gate_dbfs = -45.0
+
+[vad]
+threshold = 0.5
+pause_ms = 600               # пауза, закрывающая высказывание
+min_speech_ms = 96
+preroll_ms = 200
+
+[segment]
+max_utt_sec = 12.0
+max_words = 40
+fade_after_sec = 6.0
+
+[asr]
+backend = "auto"             # auto | sherpa-nemotron | nemo-gpu | whisper-chunked
+incoming_model = "auto"      # auto | nemotron-3.5 | parakeet-en | whisper-large-v3-turbo
+outgoing_model = "auto"
+incoming_chunk_ms = 320          # 160 — если хватает CPU/GPU (DL-1)
+outgoing_chunk_ms = 320
+threads_incoming = 4
+threads_outgoing = 2             # при общей модели: num_threads = max(обоих) (DL-2)
+late_tail_ms = 1000              # поздний хвост ASR дописывается к финалу (DL-5)
+reset_after_silence_sec = 3.0    # reset стрима только в длинной тишине (DL-4)
+reset_min_stream_sec = 60.0
+
+[mt]
+backend = "auto"             # auto | local | claude-cli | claude-api | hybrid
+context_turns = 2
+debounce_ms_local = 250
+debounce_ms_claude = 900
+min_words_partial = 2
+final_timeout_sec = 6.0
+translate_outgoing_partials = true
+
+[mt.local]
+model = "hy-mt2-1.8b-q4"     # hy-mt2-1.8b-q4 | hy-mt2-7b-q4 | translategemma-4b-q4 | hy-mt2-1.8b-2bit (нужна сборка с STQ, DL-7)
+manage_server = true
+server_bin = "auto"          # "auto": PATH, затем ~/.local/share/callsubs/bin/llama.cpp/llama-server
+threads = 4
+url = "http://127.0.0.1:18731"
+gpu_layers = "auto"          # "auto" (99 при Vulkan/CUDA-сборке и реальном GPU, DL-6) | число
+temperature = 0.2
+top_p = 0.6
+top_k = 20
+repetition_penalty = 1.05
+
+[mt.claude_cli]
+bin = "claude"
+model = "haiku"
+restart_every = 40
+restart_minutes = 20
+
+[mt.claude_api]
+model = "claude-haiku-5-5"
+key_env = "ANTHROPIC_API_KEY"
+key_file = ""                # альтернатива переменной окружения
+
+[mt.hybrid]
+partial = "local"
+final = "claude-cli"         # claude-cli | claude-api | local
+
+[overlay]
+backend = "auto"             # auto | layershell | x11
+x11_bypass_wm = false
+font_family = "Inter, Noto Sans, sans-serif"
+
+[overlay.incoming]
+visible = true
+monitor = "focused"          # "focused" | "primary" | имя коннектора "DP-1"
+anchor = "bottom"            # bottom | top
+margin_pct = 8
+max_width_pct = 70
+font_px = 30
+color = "#FFE45C"
+background = "rgba(0,0,0,0.55)"
+show_source = true
+source_font_px = 18
+max_lines = 2
+show_previous = true
+
+[overlay.outgoing]
+visible = true
+monitor = "focused"
+anchor = "bottom"
+margin_pct = 22
+max_width_pct = 70
+font_px = 26
+color = "#FFFFFF"
+background = "rgba(0,0,0,0.55)"
+show_source = false
+source_font_px = 16
+max_lines = 2
+show_previous = false
+label = true                 # метка "EN ⟵ RU"
+
+[share_mode]
+incoming = "auto"            # auto | hide | keep | "move:<монитор>"
+outgoing = "keep"
+
+[hotkeys]
+toggle_incoming = "<Ctrl><Alt>1"
+toggle_outgoing = "<Ctrl><Alt>2"
+share_mode = "<Ctrl><Alt>s"
+pause = "<Ctrl><Alt>p"
+quit = "<Ctrl><Alt>q"
+
+[logging]
+level = "INFO"
+log_text = false             # писать ли распознанный текст в логи (DEBUG)
+```
+
+## 3. Модели (`callsubs models`)
+
+Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
+
+`llama-server`: если нет в PATH — `doctor` предлагает варианты (пакет дистрибутива, сборка из исходников с Vulkan/CUDA или `callsubs models download llama-server` — релизный бинарник llama.cpp для Linux x64, Vulkan-сборка при наличии Vulkan-устройства, в `~/.local/share/callsubs/bin/llama.cpp/`).

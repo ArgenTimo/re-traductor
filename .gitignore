@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+bench-results/
+*.gguf
+*.onnx
+spikes/out/
+dist/
+tests/fixtures/**/*.wav

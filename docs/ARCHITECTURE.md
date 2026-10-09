@@ -1,0 +1,162 @@
+# Архитектура CallSubs
+
+## 1. Обзор
+
+```
+                 ┌──────────────────────── core (asyncio, без GUI) ────────────────────────┐
+PipeWire         │                                                                          │
+ sink monitor ──►│ AudioCapture[incoming] ─► VAD+Segmenter ─► StreamingASR ─► Translator ─┐ │
+ (их голос)      │                                                                         │ │
+ mic source  ───►│ AudioCapture[outgoing] ─► VAD+Segmenter ─► StreamingASR ─► Translator ─┤ │
+ (мой голос)     │                                                                         ▼ │
+                 │                              SubtitleStore ─► EventBus ─► OverlayServer  │
+                 │   ControlServer (unix socket) ◄── callsubs ctl / tray / hotkeys          │
+                 └──────────────────────────────────────────────┬───────────────────────────┘
+                                                                │ JSON lines (unix socket)
+                                         ┌──────────────────────▼─────────────────────┐
+                                         │ overlay (отдельный процесс)                  │
+                                         │  backend: layershell (GTK4+gtk4-layer-shell) │
+                                         │       или x11 (PySide6, xcb/XWayland)       │
+                                         └─────────────────────────────────────────────┘
+ Внешние сервисы (локальные процессы): llama-server (Hy-MT2), sherpa-onnx (in-proc),
+ claude CLI (persistent stream-json), Anthropic API (https).
+```
+
+### Почему два процесса
+- GUI-тулкит выбирается по окружению (GTK4 + layer-shell на Plasma/wlroots, Qt на X11/GNOME); в одном процессе нельзя смешать два тулкита с разными QPA/GDK бэкендами.
+- Падение/зависание рендера не трогает аудио и ASR, и наоборот.
+- Тот же протокол позже обслужит другие рендереры: GNOME Shell extension, виртуальную камеру (v1.1), веб-страницу для OBS.
+
+## 2. Процессы и потоки
+
+| Компонент | Где выполняется | Почему |
+|---|---|---|
+| `AudioCapture` | asyncio subprocess (`pw-record`/`parec`), чтение stdout | Нет нативных зависимостей, переживает перезапуск PipeWire |
+| VAD (Silero, ONNX) | inline в asyncio (≈0.1 мс на 32 мс кадр) | Дёшево |
+| `StreamingASR` | отдельный поток на дорожку (`ThreadPoolExecutor(1)`), C++ рантайм отпускает GIL | Изоляция дорожек, приоритет incoming |
+| GPU ASR (NeMo) | отдельный процесс-воркер с батчем из двух потоков | Torch тяжёлый, не тащим в core |
+| `Translator` | async HTTP / async subprocess IO | Ввод-вывод, не CPU |
+| Overlay | отдельный процесс | см. §1 |
+
+Приоритет: если оба ASR-потока отстают, `outgoing` пропускает промежуточные декоды (только финальные), `incoming` — никогда.
+
+## 3. Модель данных и события
+
+```python
+Lane = Literal["incoming", "outgoing"]
+
+@dataclass
+class Utterance:
+    lane: Lane
+    id: int                 # монотонный на дорожку
+    started_at: float       # monotonic, сек
+    src_lang: str           # "en"
+    dst_lang: str           # "ru"
+    src_text: str           # распознанный текст с последней паузы
+    src_stable_len: int     # длина стабильного префикса (символы)
+    dst_text: str           # текущий перевод
+    is_final: bool          # True после паузы/принудительного разреза
+    translator: str         # "local" | "claude-cli" | "claude-api" | "none"
+    revision: int           # растёт при каждом изменении
+```
+
+Внутренние события (core EventBus, `asyncio.Queue`):
+- `audio.frames(lane, pcm16k)` → VAD
+- `vad.speech_start(lane, t)`, `vad.speech_end(lane, t)`
+- `asr.partial(lane, utt_id, text, stable_len)`, `asr.final(lane, utt_id, text)`
+- `mt.result(lane, utt_id, revision, text, final)`
+- `subtitle.update(Utterance)`, `subtitle.clear(lane)`
+- `control.*` (toggle_lane, preset_share, pause, quit, reload_style)
+- `health.*` (backlog_ms, backend_error, backend_recovered)
+
+## 4. Протокол core ↔ overlay
+
+Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — сервер, overlay — клиент (переподключение с экспоненциальной паузой до 2 с).
+
+```jsonc
+// core → overlay
+{"t":"hello","v":1,"lanes":{"incoming":{...style...},"outgoing":{...}}}
+{"t":"sub","lane":"incoming","id":42,"rev":7,"text":"Привет, как прошла...","src":"Hi, how was your","final":false,"unstable_from":18}
+{"t":"sub","lane":"incoming","id":42,"rev":9,"text":"Привет, как прошли выходные?","src":"Hi, how was your weekend?","final":true}
+{"t":"clear","lane":"incoming"}
+{"t":"visibility","lane":"incoming","visible":false}
+{"t":"placement","lane":"incoming","monitor":"DP-2","anchor":"bottom","margin_pct":8}
+{"t":"style","lane":"outgoing","style":{...}}
+{"t":"status","state":"ok|degraded|error","msg":"..."}
+// overlay → core
+{"t":"ready","backend":"layershell","monitors":[{"name":"DP-1","w":2560,"h":1440,"scale":1.0}]}
+{"t":"error","msg":"..."}
+```
+
+Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`.
+
+Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент.
+
+## 5. Жизненный цикл высказывания
+
+```
+тишина ──speech_start──► ОТКРЫТО(id=n) ──partial*──► ... ──speech_end (пауза ≥ pause_ms)──► ФИНАЛ(id=n) ──► тишина
+                              │                                                         ▲
+                              └──── длина > max_utt_sec или > max_words ── разрез по пунктуации ─┘ (остаток → id=n+1)
+```
+
+1. VAD отмечает начало речи → `Segmenter` открывает `Utterance(id=n)`; ASR-стрим уже идёт непрерывно, сегментатор лишь помечает границы.
+2. Каждый `asr.partial` обновляет `src_text`; `Translator` получает задание с дебаунсом (см. TRANSLATION §4), старые задания этой дорожки отменяются.
+3. Пауза (VAD тишина ≥ `pause_ms`, по умолчанию 600 мс, **или** endpoint ASR) → `asr.final` → финальный перевод (в гибридном режиме — более качественным бэкендом) → `is_final=True`.
+4. Финал показывается как «предыдущее», пока не начнётся новое высказывание; через `fade_after_sec` тишины — `clear`.
+
+## 6. Бюджет задержки (incoming, CPU, локальный перевод)
+
+| Этап | Цель | Комментарий |
+|---|---|---|
+| Захват (буфер pw-record) | 20–40 мс | `--latency=20ms` |
+| Чанк ASR | 160–320 мс | Nemotron: chunk 160/320 мс, настраивается |
+| Декод ASR | ≤ 60 мс на чанк | Иначе — растёт backlog |
+| Дебаунс перевода | 250 мс (local) / 900 мс (claude) | только для промежуточных |
+| Перевод Hy-MT2-1.8B Q4, 15–25 токенов | 150–400 мс CPU, < 80 мс GPU | prompt маленький, без системного промпта |
+| Отрисовка | < 16 мс | |
+| **Итого первый текст** | **≈ 0.8–1.3 с** от начала слова | |
+| **Финал после паузы** | **pause_ms + перевод ≈ 0.8–1.0 с** | гибрид: + Claude 0.7–2.5 с на уточнение |
+
+Метрики пишутся в `health` и выводятся `callsubs ctl stats` (p50/p95 по этапам).
+
+## 7. Структура репозитория
+
+```
+callsubs/
+  pyproject.toml            # uv, python 3.12
+  src/callsubs/
+    __main__.py, cli.py     # typer: start, gui, ctl, doctor, models, bench
+    config.py               # pydantic-settings, TOML, валидация
+    bus.py                  # EventBus, типы событий
+    audio/capture.py        # PipeWire capture (pw-record | parec), автопереподключение
+    audio/devices.py        # перечисление через pw-dump / pactl -f json
+    audio/vad.py            # Silero VAD ONNX
+    asr/base.py             # протокол StreamingASR
+    asr/sherpa_nemotron.py  # sherpa-onnx online + Nemotron 3.5
+    asr/nemo_gpu.py         # NeMo-воркер (опционально, extra "gpu")
+    asr/whisper_chunked.py  # faster-whisper fallback
+    segment.py              # Segmenter: паузы, принудительные разрезы, стабильный префикс
+    mt/base.py              # протокол Translator
+    mt/llamacpp.py          # Hy-MT2 через llama-server (OpenAI-compatible)
+    mt/claude_cli.py        # persistent `claude -p` stream-json
+    mt/claude_api.py        # anthropic SDK, streaming
+    mt/hybrid.py            # быстрые промежуточные + качественные финалы
+    mt/glossary.py          # словарь терминов/имён
+    subtitles.py            # SubtitleStore, правила отображения и затухания
+    ipc.py                  # overlay/control сокеты
+    health.py               # метрики, backlog, деградация
+    tray.py                 # StatusNotifierItem (через overlay-процесс Qt или отдельно)
+    hotkeys.py              # XDG GlobalShortcuts portal + fallback
+    overlay/
+      __main__.py           # выбор бэкенда
+      protocol.py
+      layershell_gtk.py     # GTK4 + gtk4-layer-shell (PyGObject)
+      x11_qt.py             # PySide6, xcb
+    gui/launcher.py         # PySide6 окно перед стартом
+    doctor.py
+    models.py               # реестр моделей, загрузка, sha256
+  scripts/install-system-deps.sh
+  packaging/callsubs.desktop
+  tests/ (unit, integration с WAV-фикстурами, bench)
+```

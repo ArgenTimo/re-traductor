@@ -1,0 +1,41 @@
+# Прогресс реализации v1
+
+## Окружение разработки (2026-10-09)
+
+| Параметр | Значение |
+|---|---|
+| ОС | Ubuntu 24.04.4 LTS, ядро 6.8.0-90 |
+| Сессия | `XDG_SESSION_TYPE=x11`, `XDG_CURRENT_DESKTOP=ubuntu:GNOME`, GNOME Shell 46.0 |
+| Монитор | 1 × eDP-1-0 2560×1440, масштаб 1.0 (96 dpi) |
+| Звук | PipeWire 1.0.5 (pipewire-pulse), sink по умолчанию — Bluetooth-наушники |
+| CPU | AMD Ryzen 9 5900HX, 8C/16T, AVX2/FMA/F16C, governor `powersave`, профиль `balanced` |
+| RAM | 30 ГБ (свободно ~12–15 ГБ во время замеров) |
+| GPU | NVIDIA RTX 3070 Mobile — **недоступна**: `nvidia-smi` → «Driver/library version mismatch» (модуль ядра 580.173, userland 580.178, нужна перезагрузка); AMD Radeon (Renoir) iGPU — Vulkan RADV работает |
+| Порталы | xdg-desktop-portal 1.18.4 + gnome 46.2: **нет** `org.freedesktop.portal.GlobalShortcuts` |
+| Инструменты | `parec`, `pw-record`, `pw-play`, `pw-dump`, `claude` 2.1.295, `xdotool`, `vulkaninfo`; `llama-server` в репозитории Ubuntu нет — скачан релиз b11524 |
+
+**Важно для чтения всех цифр ниже:** во время замеров машина была нагружена посторонними процессами (Chrome до 860 % CPU, Blender, mongosh): load average 9–31 на 16 потоков. Цифры — для «занятого» ноутбука, а не для чистой машины из критериев приёмки. Рядом с каждым замером указан load average.
+
+## Фаза 0 — спайки (2026-10-09)
+
+Скрипты: `spikes/`. Фикстуры: `scripts/make_fixtures.py` (FLEURS dev, CC-BY-4.0, склейка фраз с паузами 0.7–1.4 с, обрезка тишины), 2×~75 с en и 2×~73 с ru.
+
+| # | Спайк | Результат | Go/No-Go |
+|---|---|---|---|
+| 1 | Захват `parec` / `pw-record` 16 kHz mono | `parec` первый байт 54–62 мс; `pw-record` 156–203 мс. Тестовый WAV в временный null-sink: оба −16.5 dBFS, 3.96 с из 4.0 с. `@DEFAULT_SOURCE@` −15.7 dBFS | **Go**, основной `parec` |
+| 2a | Nemotron 3.5, sherpa-onnx 1.13.8, int8, **160 мс**, 4 потока | 1 дорожка: RTF en 0.64 / ru 0.72; WER (без фраз с цифрами) en 12.2 %, ru 18.8 %; первый partial p50 en 0.95 с / ru 0.57 с. **2 дорожки** (160+320 мс): RTF 0.80 / 0.65 (load 12–16) | **No-Go** для двух дорожек |
+| 2b | Nemotron 3.5 int8 **320 мс**, общая модель, 2 потока-дорожки × 4 треда | 2 дорожки одновременно: RTF **0.45 / 0.45** (load 12–16); WER без цифр en **9.9 %**, ru **18.8 %**; с цифрами en 15.6 %, ru 20.3 %; первый partial p50 en 1.34 с / ru 0.67 с; батч в одном `decode_streams` — RTF 0.52 (хуже) | **Go** (по умолчанию) |
+| 2c | Язык Nemotron в sherpa-onnx | `stream.set_option("language", "ru")` на поток; `"auto"`/пусто — автоопределение (ru auto: WER 20.2 % vs 18.8 % принудительно). Список — `prompt_dictionary` в метаданных encoder | Go |
+| 2d | `reset()` на границе высказывания | reset по endpoint теряет начала фраз: WER en 30.8 % против 18.9 % в непрерывном стриме | → режем по смещению текста, без reset |
+| 3 | Hy-MT2-1.8B Q4_K_M, llama-server b11524 | CPU 4 треда: генерация 18 ток/с, prompt 99 ток/с. **Vulkan на iGPU Radeon**: генерация 22.5 ток/с, prompt 327 ток/с. Vulkan, 20 коротких разговорных фраз en→ru: первый токен p50 **0.20 с**, полный p50 **1.25 с**, p95 1.96 с. FLEURS (длинные, 50 фраз): en→ru первый 0.24 с, полный p50 2.7 с; ru→en 0.27 / 1.54 с | **Go** с оговорками (полный перевод медленнее бюджета 150–400 мс) |
+| 3b | temperature 0.2 vs 0.7 (растущие префиксы 12 фраз) | доля сохранённого префикса 0.706 vs 0.667; смен первых 3 слов 19 vs 29 | 0.2 по умолчанию подтверждено |
+| 3c | Hy-MT2-1.8B-2Bit GGUF | не загружается в mainline llama.cpp (нужен STQ-kernel, PR #22836) | No-Go, убрано из вариантов по умолчанию |
+| 4 | `claude -p` persistent stream-json, haiku | 20 переводов в одном процессе: первый токен p50 0.97 с / p95 1.10 с; полный p50 **1.26 с** / p95 1.81 с; холодный старт процесса +~1.1 с. Точная команда — TRANSLATION §2.2 | **Go** |
+| 5 | Overlay `x11` (PySide6 xcb) на GNOME 46 X11 | поверх окон (`_NET_WM_STATE_ABOVE`), фокус не уходит (`_NET_ACTIVE_WINDOW` не меняется), пустая input shape → click-through, dpr 1.0; Mutter добавляет `DEMANDS_ATTENTION` → ставим тип `NOTIFICATION`. `layershell` на GNOME не поддерживается (ожидаемо) | **Go** (`x11`) |
+| 6 | GlobalShortcuts portal | отсутствует (GNOME 46) | → `XGrabKey` (X11) + `callsubs ctl` |
+
+**Не проверено в Фазе 0:** `nemo-gpu` (NVIDIA недоступна до перезагрузки), `whisper-chunked` (Nemotron прошёл порог, fallback проверяется контрактными тестами в Фазе 3), `layershell` (нет wlroots/KDE окружения — проверить на KDE Plasma 6 / Sway: прозрачность, click-through пустым input region, `keyboard_mode=NONE`, `set_monitor`), GNOME Wayland/XWayland поверх полноэкранных окон, дробный масштаб.
+
+**Выбранные бэкенды для этой машины:** ASR `sherpa-nemotron` 320 мс для обеих дорожек (одна модель в памяти); перевод `hybrid` (Hy-MT2-1.8B Q4 на Vulkan iGPU для промежуточных + `claude-cli` haiku для финалов); оверлей `x11`; горячие клавиши `XGrabKey`.
+
+**Риски по задержке (G1):** оценка «первый переведённый текст» = первый partial ASR (en ~1.3 с) + дебаунс 0.25 + первый токен перевода 0.2 ≈ 1.75 с при нагрузке — выше цели 1.5 с. Митигирование в реализации: перевод стримится в оверлей по токенам; финал берёт готовый перевод последнего partial, если текст не изменился (иначе pause 0.6 + перевод ~1.2 с не укладывается в «финал ≤ 1.0 с»). Перезагрузка (чинит драйвер NVIDIA) должна дать CUDA-путь и для ASR, и для MT.
