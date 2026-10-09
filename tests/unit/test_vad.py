@@ -77,3 +77,21 @@ def test_silero_detects_fixture_speech(real_models_dir: object) -> None:
     v = SileroVad(p)
     silence = np.zeros(WINDOW, np.float32)
     assert v.prob(silence) < 0.1
+
+
+def test_finished_sentence_closes_after_short_pause() -> None:
+    g = VadGate(threshold=0.5, min_speech_ms=32, pause_ms=600, sentence_pause_ms=350)
+    probs = [0.9] * 5 + [0.1] * 25
+    done = {"v": False}
+    g.sentence_done = lambda: done["v"]
+    ev = drive(g, probs)
+    end_open = [t for k, t in ev if k == "end"]
+    g2 = VadGate(threshold=0.5, min_speech_ms=32, pause_ms=600, sentence_pause_ms=350)
+    g2.sentence_done = lambda: True
+    i_end = None
+    for i, p in enumerate(probs):
+        d = g2.update(p, (i + 1) * WINDOW_SEC)
+        if d and d.kind == "end":
+            i_end = i
+    assert end_open and i_end is not None
+    assert (i_end + 1 - 5) * WINDOW_SEC == pytest.approx(11 * WINDOW_SEC)  # ~350 ms instead of ~600 ms

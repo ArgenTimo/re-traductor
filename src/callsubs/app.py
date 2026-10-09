@@ -51,6 +51,7 @@ log = logs.get("app")
 def pipeline_params(cfg: Config) -> PipelineParams:
     return PipelineParams(
         vad_threshold=cfg.vad.threshold, min_speech_ms=cfg.vad.min_speech_ms, pause_ms=cfg.vad.pause_ms,
+        sentence_pause_ms=cfg.vad.sentence_pause_ms,
         preroll_ms=cfg.vad.preroll_ms, reset_after_silence_sec=cfg.asr.reset_after_silence_sec,
         reset_min_stream_sec=cfg.asr.reset_min_stream_sec,
         reset_force_stream_sec=cfg.asr.reset_force_stream_sec,

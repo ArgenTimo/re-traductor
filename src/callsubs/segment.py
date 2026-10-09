@@ -27,6 +27,7 @@ SegEvent = AsrPartial | AsrFinal
 _SENTENCE_END = re.compile(r"[.?!…。？！]+[\"'»”)\]]*\s+")
 _COMMA = re.compile(r"[,;:—–]\s+")
 _SPACE = re.compile(r"\s+")
+_ENDS_SENTENCE = re.compile(r"[.?!…。？！][\"'»”)\]]*\s*$")
 
 
 def normalize_text(text: str) -> str:
@@ -195,6 +196,7 @@ class PipelineParams:
     vad_threshold: float = 0.5
     min_speech_ms: int = 96
     pause_ms: int = 600
+    sentence_pause_ms: int = 350
     preroll_ms: int = 200
     feed_tail_ms: int = 1500
     reset_after_silence_sec: float = 3.0
@@ -217,7 +219,8 @@ class SpeechPipeline:
         self.asr = asr
         self.vad = vad
         self.p = params or PipelineParams()
-        self.gate = VadGate(self.p.vad_threshold, self.p.min_speech_ms, self.p.pause_ms)
+        self.gate = VadGate(self.p.vad_threshold, self.p.min_speech_ms, self.p.pause_ms, self.p.sentence_pause_ms)
+        self.gate.sentence_done = self.seg_sentence_done
         self.feed = AsrFeedGate(self.p.preroll_ms, self.p.feed_tail_ms)
         self.windows = Windower()
         self.seg = Segmenter(lane, self.p.segment)
@@ -231,6 +234,11 @@ class SpeechPipeline:
     @property
     def speaking(self) -> bool:
         return self.gate.speaking
+
+    def seg_sentence_done(self) -> bool:
+        """The open utterance's recognised text ends with a sentence terminator."""
+        u = self.seg._open
+        return u is not None and bool(_ENDS_SENTENCE.search(u.last_text))
 
     def process(self, pcm: PCM, t_end: float) -> list[Event]:
         events: list[Event] = []

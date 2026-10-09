@@ -131,3 +131,21 @@ def test_stream_is_bounded_without_long_pauses() -> None:
     assert asr.reset_count >= 2
     finals = [e for e in ev if isinstance(e, AsrFinal) and e.revision == 0]
     assert len(finals) == 12 and all(f.text for f in finals)
+
+
+def test_sentence_end_finalises_earlier_than_open_phrase() -> None:
+    """Same audio, same pause: a recognised '.' at the end closes the utterance ~0.25 s earlier."""
+    pcm = tone_bursts([(0.5, 2.0)], total=3.5)
+
+    def end_time(script: str) -> float:
+        pipe = SpeechPipeline("incoming", FakeASR(script, lag_sec=0.0, word_sec=0.25), EnergyVad(-40),
+                              PipelineParams(pause_ms=600, sentence_pause_ms=350))
+        for i in range(0, pcm.size, 320):
+            for e in pipe.process(pcm[i:i + 320].astype(np.float32), (i + 320) / 16000):
+                if isinstance(e, AsrFinal):
+                    return (i + 320) / 16000
+        raise AssertionError("no final")
+
+    sentence = end_time("one two three four five six.")
+    open_phrase = end_time("one two three four five six and")
+    assert open_phrase - sentence == pytest.approx(0.25, abs=0.07)

@@ -64,6 +64,7 @@ class AudioConfig(_Section):
 class VadConfig(_Section):
     threshold: float = Field(0.5, ge=0.05, le=0.95)
     pause_ms: int = Field(600, ge=100, le=5000)
+    sentence_pause_ms: int = Field(350, ge=100, le=5000)  # pause that closes an already finished sentence
     min_speech_ms: int = Field(96, ge=0, le=2000)
     preroll_ms: int = Field(200, ge=0, le=2000)
 

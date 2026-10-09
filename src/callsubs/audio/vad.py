@@ -108,11 +108,16 @@ class VadDecision:
 
 
 class VadGate:
-    def __init__(self, threshold: float = 0.5, min_speech_ms: int = 96, pause_ms: int = 600) -> None:
+    def __init__(self, threshold: float = 0.5, min_speech_ms: int = 96, pause_ms: int = 600,
+                 sentence_pause_ms: int | None = None) -> None:
         self.on = threshold
         self.off = max(0.01, threshold - 0.15)
         self.min_speech = max(1, round(min_speech_ms / 1000 / WINDOW_SEC))
         self.pause = max(1, round(pause_ms / 1000 / WINDOW_SEC))
+        # a finished sentence ("…?" / "…." already recognised) closes after a shorter pause (DL-36)
+        sp = sentence_pause_ms if sentence_pause_ms is not None else pause_ms
+        self.sentence_pause = max(1, min(self.pause, round(sp / 1000 / WINDOW_SEC)))
+        self.sentence_done: Callable[[], bool] = lambda: False
         self.speaking = False
         self._run = 0
         self._run_start = 0.0
@@ -147,7 +152,10 @@ class VadGate:
             self._last_speech_end = t_end
             return None
         self._silence += 1
-        if self._silence >= self.pause:
+        need = self.pause
+        if self._silence >= self.sentence_pause and self._silence < self.pause and self.sentence_done():
+            need = self.sentence_pause
+        if self._silence >= need:
             self.speaking = False
             self._silence = 0
             return VadDecision("end", self._last_speech_end)
