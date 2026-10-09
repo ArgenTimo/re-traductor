@@ -4,7 +4,6 @@ translator; "Start" saves the choice to config.toml and returns the new Config."
 from __future__ import annotations
 
 import os
-import sys
 from pathlib import Path
 
 from callsubs.config import Config, save_config
@@ -19,6 +18,7 @@ TRANSLATORS = [("auto", "Auto"), ("local", "Local (Hy-MT2)"), ("claude-cli", "Cl
 
 def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb" if os.environ.get("DISPLAY") else "wayland")
+    from PySide6.QtGui import QGuiApplication, QIcon
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
@@ -34,12 +34,10 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
 
     from callsubs.audio.devices import list_devices_sync
 
-    from PySide6.QtGui import QGuiApplication, QIcon
-
     QGuiApplication.setApplicationName("callsubs")
     QGuiApplication.setDesktopFileName("callsubs")  # WM_CLASS / app id → matches callsubs.desktop for docks
     app = QApplication.instance() or QApplication(["callsubs"])
-    app.setWindowIcon(QIcon.fromTheme("callsubs"))
+    QApplication.setWindowIcon(QIcon.fromTheme("callsubs"))
     devs = list_devices_sync()
     dlg = QDialog()
     dlg.setWindowTitle("CallSubs")
