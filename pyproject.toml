@@ -62,7 +62,7 @@ markers = [
 addopts = "-m 'not models and not pipewire and not gui'"
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py312"
 src = ["src", "tests"]
 
@@ -70,9 +70,13 @@ src = ["src", "tests"]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
 
+[tool.ruff.lint.per-file-ignores]
+"spikes/*" = ["RUF005", "RUF007", "RUF046", "E501", "SIM"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
+plugins = ["pydantic.mypy"]
 mypy_path = "src"
 packages = ["callsubs"]
 

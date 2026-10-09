@@ -39,3 +39,12 @@
 **Выбранные бэкенды для этой машины:** ASR `sherpa-nemotron` 320 мс для обеих дорожек (одна модель в памяти); перевод `hybrid` (Hy-MT2-1.8B Q4 на Vulkan iGPU для промежуточных + `claude-cli` haiku для финалов); оверлей `x11`; горячие клавиши `XGrabKey`.
 
 **Риски по задержке (G1):** оценка «первый переведённый текст» = первый partial ASR (en ~1.3 с) + дебаунс 0.25 + первый токен перевода 0.2 ≈ 1.75 с при нагрузке — выше цели 1.5 с. Митигирование в реализации: перевод стримится в оверлей по токенам; финал берёт готовый перевод последнего partial, если текст не изменился (иначе pause 0.6 + перевод ~1.2 с не укладывается в «финал ≤ 1.0 с»). Перезагрузка (чинит драйвер NVIDIA) должна дать CUDA-путь и для ASR, и для MT.
+
+## Фаза 1 — каркас (2026-10-09)
+
+- `pyproject.toml` (uv, Python 3.12; extras `gpu`, `whisper`, `layershell`, `dev`), ruff, `mypy --strict` + pydantic-плагин, маркеры `models`/`pipewire`/`gui` (по умолчанию исключены).
+- `config.py` — полная схема CONFIG.md на pydantic-settings: CLI > `CALLSUBS_*` (`__`) > TOML > умолчания; `save_config` для лаунчера. `paths.py` (XDG), `logs.py` (structlog; текст речи только через `logs.speech()`), `bus.py` (события ARCHITECTURE §3, fan-out с отбросом старого).
+- `cli.py` — все команды CONFIG §1 (start/gui/ctl/doctor/bench/devices пока заглушки).
+- `models.py` — реестр (Silero v5, Nemotron 3.5 160/320 мс, Hy-MT2 1.8B/7B/2-bit, TranslateGemma 4B, faster-whisper turbo, llama-server), докачка, `models.lock.json` с sha256 (LFS-хеши HF + digest GitHub, `scripts/pin_models.py`), пользовательский lock для незакреплённых файлов, установка llama.cpp (Vulkan-сборка при Vulkan-GPU). Локальные модели сверены: всё `ok`.
+- Silero VAD: скачанный в Фазе 0 файл оказался v4 (k2-fsa) → реестр указывает на v5 (`onnx-community/silero-vad`).
+- Тесты: 18 unit (конфиг, bus, модели с фейковой загрузкой, CLI). ruff/mypy — без ошибок.

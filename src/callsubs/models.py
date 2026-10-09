@@ -1,0 +1,346 @@
+"""Model registry, download with resume, sha256 verification (CONFIG.md §3).
+
+Checksums are pinned in ``models.lock.json`` next to this module (shipped with the
+package). Files without a pinned checksum are hashed on first download and recorded in the
+user lock ``<models_dir>/models.lock.json``; later ``verify`` runs compare against it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import shutil
+import subprocess
+import tarfile
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+import httpx
+
+from callsubs import logs, paths
+
+log = logs.get("models")
+
+Kind = Literal["vad", "asr", "mt", "bin"]
+PINNED_LOCK = Path(__file__).with_name("models.lock.json")
+LLAMA_TAG = "b11524"
+
+
+@dataclass(frozen=True, slots=True)
+class ModelSpec:
+    name: str
+    kind: Kind
+    files: tuple[str, ...]
+    size_mb: int
+    license: str
+    description: str
+    repo: str | None = None
+    revision: str = "main"
+    url: str | None = None  # direct URL (single archive) instead of an HF repo
+    default: bool = False
+    languages: tuple[str, ...] = ()
+
+
+def _nemotron(chunk: int, rev: str, default: bool) -> ModelSpec:
+    return ModelSpec(
+        name=f"nemotron-3.5-{chunk}ms-int8",
+        kind="asr",
+        repo=f"csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-{chunk}ms-int8-2026-06-11",
+        revision=rev,
+        files=("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
+        size_mb=680,
+        license="NVIDIA OpenMDW 1.1",
+        description=f"Nemotron 3.5 ASR Streaming 0.6B, sherpa-onnx INT8, chunk {chunk} ms",
+        default=default,
+    )
+
+
+REGISTRY: dict[str, ModelSpec] = {
+    m.name: m
+    for m in (
+        ModelSpec(
+            name="silero-vad",
+            kind="vad",
+            repo="onnx-community/silero-vad",
+            revision="e71cae966052b992a7eca6b17738916ce0eca4ec",
+            files=("onnx/model.onnx",),
+            size_mb=2,
+            license="MIT",
+            description="Silero VAD v5 ONNX",
+            default=True,
+        ),
+        _nemotron(320, "424ce58898995b713f84341f2e1492f9207a26aa", True),
+        _nemotron(160, "b3a4dbde84fba1a13cb4270e6730b525ac6a2db6", False),
+        ModelSpec(
+            name="hy-mt2-1.8b-q4",
+            kind="mt",
+            repo="tencent/Hy-MT2-1.8B-GGUF",
+            revision="a0c709d9fac510f2c807aa3af52872340dc37a4a",
+            files=("Hy-MT2-1.8B-Q4_K_M.gguf",),
+            size_mb=1081,
+            license="Apache-2.0",
+            description="Tencent Hy-MT2-1.8B GGUF Q4_K_M (llama.cpp)",
+            default=True,
+        ),
+        ModelSpec(
+            name="hy-mt2-7b-q4",
+            kind="mt",
+            repo="tencent/Hy-MT2-7B-GGUF",
+            revision="ab8472660ac61fac25f1af43fac2599d52a8a775",
+            files=("Hy-MT2-7B-Q4_K_M.gguf",),
+            size_mb=4411,
+            license="Apache-2.0",
+            description="Tencent Hy-MT2-7B GGUF Q4_K_M (GPU >= 8 GB)",
+        ),
+        ModelSpec(
+            name="hy-mt2-1.8b-2bit",
+            kind="mt",
+            repo="tencent/Hy-MT2-1.8B-2Bit-GGUF",
+            revision="b630487d19ab7f336664a15b07c638d0d1071471",
+            files=("Hy-MT2-1.8B-2Bit.gguf",),
+            size_mb=573,
+            license="Apache-2.0",
+            description="Hy-MT2-1.8B 2-bit (needs llama.cpp with STQ kernel, DL-7)",
+        ),
+        ModelSpec(
+            name="translategemma-4b-q4",
+            kind="mt",
+            repo="mradermacher/translategemma-4b-it-GGUF",
+            revision="d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+            files=("translategemma-4b-it.Q4_K_M.gguf",),
+            size_mb=2375,
+            license="Gemma Terms of Use",
+            description="TranslateGemma 4B GGUF Q4_K_M (alternative local MT)",
+        ),
+        ModelSpec(
+            name="whisper-large-v3-turbo",
+            kind="asr",
+            repo="deepdml/faster-whisper-large-v3-turbo-ct2",
+            revision="4df90f75321148c3a29a9e2351b7ddf8f5b115a8",
+            files=("config.json", "model.bin", "preprocessor_config.json", "tokenizer.json", "vocabulary.json"),
+            size_mb=1550,
+            license="MIT",
+            description="faster-whisper large-v3-turbo (CTranslate2) for whisper-chunked fallback",
+        ),
+        ModelSpec(
+            name="llama-server",
+            kind="bin",
+            url=f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/"
+            f"llama-{LLAMA_TAG}-bin-ubuntu-{{variant}}x64.tar.gz",
+            files=("llama-server",),
+            size_mb=31,
+            license="MIT",
+            description=f"llama.cpp {LLAMA_TAG} release binary (Vulkan build if a Vulkan GPU is present)",
+        ),
+    )
+}
+
+
+def model_dir(name: str, root: Path | None = None) -> Path:
+    return (root or paths.models_dir()) / name
+
+
+def model_path(name: str, file: str | None = None, root: Path | None = None) -> Path:
+    spec = REGISTRY[name]
+    return model_dir(name, root) / (file or spec.files[0])
+
+
+def is_installed(name: str, root: Path | None = None) -> bool:
+    spec = REGISTRY[name]
+    if spec.kind == "bin":
+        return llama_server_bin() is not None
+    return all((model_dir(name, root) / f).is_file() for f in spec.files)
+
+
+def _load_lock(path: Path) -> dict[str, dict[str, str]]:
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: dict(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def pinned_sha256(name: str, file: str) -> str | None:
+    return _load_lock(PINNED_LOCK).get(name, {}).get(file)
+
+
+def _user_lock_path(root: Path | None) -> Path:
+    return (root or paths.models_dir()) / "models.lock.json"
+
+
+def _record_user_sha(name: str, file: str, digest: str, root: Path | None) -> None:
+    p = _user_lock_path(root)
+    lock = _load_lock(p)
+    lock.setdefault(name, {})[file] = digest
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(lock, indent=1, sort_keys=True) + "\n")
+
+
+def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while block := f.read(chunk):
+            h.update(block)
+    return h.hexdigest()
+
+
+def expected_sha256(name: str, file: str, root: Path | None = None) -> str | None:
+    return pinned_sha256(name, file) or _load_lock(_user_lock_path(root)).get(name, {}).get(file)
+
+
+def verify(name: str, root: Path | None = None) -> dict[str, str]:
+    """{file: "ok" | "missing" | "mismatch" | "unpinned"} for every file of a model."""
+    spec = REGISTRY[name]
+    out: dict[str, str] = {}
+    if spec.kind == "bin":
+        return {"llama-server": "ok" if llama_server_bin() else "missing"}
+    for f in spec.files:
+        p = model_dir(name, root) / f
+        if not p.is_file():
+            out[f] = "missing"
+            continue
+        exp = expected_sha256(name, f, root)
+        if exp is None:
+            out[f] = "unpinned"
+        else:
+            out[f] = "ok" if sha256_file(p) == exp else "mismatch"
+    return out
+
+
+ProgressCb = Callable[[str, int, int], None]
+
+
+def _download_url(url: str, dest: Path, progress: ProgressCb | None = None) -> None:
+    """HTTP download with resume into ``dest`` (``.part`` while in progress)."""
+    part = dest.with_name(dest.name + ".part")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    have = part.stat().st_size if part.exists() else 0
+    headers = {"Range": f"bytes={have}-"} if have else {}
+    with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=60) as r:
+        if r.status_code == 416:  # already complete
+            part.replace(dest)
+            return
+        r.raise_for_status()
+        if have and r.status_code != 206:
+            have = 0
+        total = int(r.headers.get("content-length", 0)) + have
+        with open(part, "ab" if have else "wb") as f:
+            done = have
+            for block in r.iter_bytes(1 << 20):
+                f.write(block)
+                done += len(block)
+                if progress:
+                    progress(dest.name, done, total)
+    part.replace(dest)
+
+
+def _hf_url(repo: str, revision: str, file: str) -> str:
+    return f"https://huggingface.co/{repo}/resolve/{revision}/{file}"
+
+
+def download(name: str, root: Path | None = None, progress: ProgressCb | None = None, force: bool = False) -> Path:
+    """Download (resumable) and verify a registry entry. Returns the model directory."""
+    spec = REGISTRY[name]
+    if spec.kind == "bin":
+        return install_llama_server(progress=progress)
+    d = model_dir(name, root)
+    for f in spec.files:
+        dest = d / f
+        exp = expected_sha256(name, f, root)
+        if dest.is_file() and not force:
+            if exp is None or sha256_file(dest) == exp:
+                if exp is None:
+                    _record_user_sha(name, f, sha256_file(dest), root)
+                continue
+            log.warning("checksum mismatch, re-downloading", model=name, file=f)
+            dest.unlink()
+        assert spec.repo is not None
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        _download_url(_hf_url(spec.repo, spec.revision, f), dest, progress)
+        digest = sha256_file(dest)
+        if exp is not None and digest != exp:
+            dest.unlink()
+            raise RuntimeError(f"{name}/{f}: sha256 mismatch (expected {exp}, got {digest})")
+        if exp is None:
+            _record_user_sha(name, f, digest, root)
+        log.info("downloaded", model=name, file=f, mb=round(dest.stat().st_size / 1e6))
+    return d
+
+
+# ---------------------------------------------------------------- llama-server binary
+
+
+def has_vulkan_gpu() -> bool:
+    """True if vulkaninfo lists a non-software device (DL-6)."""
+    exe = shutil.which("vulkaninfo")
+    if not exe:
+        return False
+    try:
+        out = subprocess.run([exe, "--summary"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    devices = [ln.split("=", 1)[1].strip() for ln in out.splitlines() if "deviceName" in ln]
+    return any("llvmpipe" not in d.lower() and "swiftshader" not in d.lower() for d in devices)
+
+
+def _llama_root() -> Path:
+    return paths.bin_dir() / "llama.cpp"
+
+
+def llama_server_bin(configured: str = "auto") -> Path | None:
+    if configured != "auto":
+        p = Path(configured).expanduser()
+        found = shutil.which(str(p)) if not p.is_absolute() else (str(p) if p.is_file() else None)
+        return Path(found) if found else None
+    local = _llama_root() / "llama-server"
+    if local.is_file() and os.access(local, os.X_OK):
+        return local
+    found = shutil.which("llama-server")
+    return Path(found) if found else None
+
+
+def llama_server_has_gpu_backend(binary: Path) -> bool:
+    d = binary.resolve().parent
+    return any(d.glob("libggml-vulkan*.so*")) or any(d.glob("libggml-cuda*.so*"))
+
+
+def install_llama_server(variant: str | None = None, progress: ProgressCb | None = None) -> Path:
+    if platform.machine() not in ("x86_64", "AMD64"):
+        raise RuntimeError("prebuilt llama.cpp binaries are only fetched for x86_64; build llama.cpp yourself")
+    variant = variant if variant is not None else ("vulkan" if has_vulkan_gpu() else "cpu")
+    asset_variant = "vulkan-" if variant == "vulkan" else ""
+    spec = REGISTRY["llama-server"]
+    assert spec.url is not None
+    url = spec.url.format(variant=asset_variant)
+    lock_key = f"llama-{LLAMA_TAG}-{variant}.tar.gz"
+    exp = pinned_sha256("llama-server", lock_key)
+    target = paths.bin_dir() / f"llama-{LLAMA_TAG}-{variant}"
+    with tempfile.TemporaryDirectory(dir=paths.data_dir() if paths.data_dir().exists() else None) as tmp:
+        archive = Path(tmp) / lock_key
+        _download_url(url, archive, progress)
+        digest = sha256_file(archive)
+        if exp is not None and digest != exp:
+            raise RuntimeError(f"llama.cpp archive sha256 mismatch: expected {exp}, got {digest}")
+        unpack = Path(tmp) / "x"
+        with tarfile.open(archive) as tar:
+            tar.extractall(unpack, filter="data")
+        inner = next(p for p in unpack.iterdir() if p.is_dir())
+        if target.exists():
+            shutil.rmtree(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(inner), target)
+    link = _llama_root()
+    if link.is_symlink() or link.exists():
+        link.unlink() if link.is_symlink() else shutil.rmtree(link)
+    link.symlink_to(target.name)
+    log.info("installed llama-server", variant=variant, path=str(link / "llama-server"))
+    return link / "llama-server"
+
+
+def default_models() -> list[str]:
+    return [n for n, s in REGISTRY.items() if s.default]

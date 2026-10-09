@@ -129,6 +129,9 @@ callsubs/
     __main__.py, cli.py     # typer: start, gui, ctl, doctor, models, bench
     config.py               # pydantic-settings, TOML, валидация
     bus.py                  # EventBus, типы событий
+    paths.py                # XDG-пути (конфиг, модели, сокеты)
+    logs.py                 # structlog; текст речи только через logs.speech()
+    models.lock.json        # закреплённые sha256 моделей и llama.cpp
     audio/capture.py        # PipeWire capture (pw-record | parec), автопереподключение
     audio/devices.py        # перечисление через pw-dump / pactl -f json
     audio/vad.py            # Silero VAD ONNX

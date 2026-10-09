@@ -1,0 +1,40 @@
+{
+ "hy-mt2-1.8b-2bit": {
+  "Hy-MT2-1.8B-2Bit.gguf": "dcc33bbae9b28d923c8c76a64f6157840841d26f8774f3dfd770d5fabeeb1cd7"
+ },
+ "hy-mt2-1.8b-q4": {
+  "Hy-MT2-1.8B-Q4_K_M.gguf": "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+ },
+ "hy-mt2-7b-q4": {
+  "Hy-MT2-7B-Q4_K_M.gguf": "9f96256500f3fc1ab4d64336b58f52a949a95ad7516b0c229476eef782f9f77b"
+ },
+ "llama-server": {
+  "llama-b11524-cpu.tar.gz": "2f44f8e794a9e6290bacb2b811e6a83019a106c057473682aeeb445bd49c5083",
+  "llama-b11524-vulkan.tar.gz": "d21528ff90e49e14ad216868ba3a8fd20e4c83d82c69bec4b20317f6e16a864c"
+ },
+ "nemotron-3.5-160ms-int8": {
+  "decoder.int8.onnx": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+  "encoder.int8.onnx": "e1b39e5e16bef578a54ed2fba5f031438e000cc36c3ea2ca49d55699d5baebd4",
+  "joiner.int8.onnx": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+  "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+ },
+ "nemotron-3.5-320ms-int8": {
+  "decoder.int8.onnx": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+  "encoder.int8.onnx": "f79c3fcc149f268b54b7d5754bdc2ba5c47c16b1fc70d15728a56f6efbf60ca5",
+  "joiner.int8.onnx": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+  "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+ },
+ "silero-vad": {
+  "onnx/model.onnx": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808"
+ },
+ "translategemma-4b-q4": {
+  "translategemma-4b-it.Q4_K_M.gguf": "81200d03e843d2ec1ece6eeafe7d13cb6e5211e1fcd336ade55790b683a08330"
+ },
+ "whisper-large-v3-turbo": {
+  "config.json": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+  "model.bin": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+  "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+  "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+  "vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+ }
+}

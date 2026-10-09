@@ -1,0 +1,313 @@
+"""Command line interface (docs/CONFIG.md §1)."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from callsubs import logs
+from callsubs.config import Config, load_config, nest
+
+app = typer.Typer(add_completion=False, no_args_is_help=True, help="CallSubs — live translated subtitles for calls")
+ctl_app = typer.Typer(no_args_is_help=True, help="Control a running session")
+models_app = typer.Typer(no_args_is_help=True, help="Manage models")
+bench_app = typer.Typer(no_args_is_help=True, help="Benchmarks")
+app.add_typer(ctl_app, name="ctl")
+app.add_typer(models_app, name="models")
+app.add_typer(bench_app, name="bench")
+
+ConfigOpt = Annotated[Path | None, typer.Option("--config", help="config.toml path", dir_okay=False)]
+VerboseOpt = Annotated[bool, typer.Option("-v", "--verbose", help="DEBUG logging")]
+
+
+def _load(config: Path | None, overrides: dict[str, Any] | None = None, verbose: bool = False) -> Config:
+    try:
+        cfg = load_config(config, nest(overrides or {}))
+    except Exception as e:  # pydantic ValidationError, TOML errors, missing file
+        typer.echo(f"config error: {e}", err=True)
+        raise typer.Exit(2) from e
+    if verbose:
+        cfg.logging.level = "DEBUG"
+    logs.setup(cfg.logging.level, cfg.logging.log_text)
+    return cfg
+
+
+@app.command()
+def start(
+    their: Annotated[str | None, typer.Option(help="their language (incoming source)")] = None,
+    mine: Annotated[str | None, typer.Option(help="my language")] = None,
+    no_outgoing: Annotated[bool, typer.Option("--no-outgoing", help="do not capture the microphone")] = False,
+    no_incoming: Annotated[bool, typer.Option("--no-incoming", help="do not capture the speakers")] = False,
+    translator: Annotated[str | None, typer.Option(help="auto|local|claude-cli|claude-api|hybrid")] = None,
+    asr: Annotated[str | None, typer.Option(help="auto|sherpa-nemotron|nemo-gpu|whisper-chunked")] = None,
+    incoming_source: Annotated[str | None, typer.Option(help="default|app:<name>|<node>")] = None,
+    mic: Annotated[str | None, typer.Option(help="default|<node>")] = None,
+    overlay: Annotated[str | None, typer.Option(help="auto|layershell|x11")] = None,
+    config: ConfigOpt = None,
+    verbose: VerboseOpt = False,
+) -> None:
+    """Start capturing, recognising, translating and showing subtitles."""
+    overrides: dict[str, Any] = {
+        "session.their": their,
+        "session.mine": mine,
+        "session.outgoing_enabled": False if no_outgoing else None,
+        "session.incoming_enabled": False if no_incoming else None,
+        "mt.backend": translator,
+        "asr.backend": asr,
+        "audio.incoming_source": incoming_source,
+        "audio.mic": mic,
+        "overlay.backend": overlay,
+    }
+    cfg = _load(config, overrides, verbose)
+    from callsubs.app import run
+
+    raise typer.Exit(run(cfg))
+
+
+@app.command()
+def gui(config: ConfigOpt = None, verbose: VerboseOpt = False) -> None:
+    """Launcher window: pick languages, devices and translator, then start."""
+    cfg = _load(config, None, verbose)
+    from callsubs.gui.launcher import run_launcher
+
+    chosen = run_launcher(cfg, config)
+    if chosen is None:
+        raise typer.Exit(0)
+    from callsubs.app import run
+
+    raise typer.Exit(run(chosen))
+
+
+def _ctl(msg: dict[str, Any]) -> None:
+    from callsubs.ipc import ControlError, control_request
+
+    try:
+        reply = control_request(msg)
+    except ControlError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if not reply.get("ok", False):
+        typer.echo(reply.get("error", "error"), err=True)
+        raise typer.Exit(1)
+    data = {k: v for k, v in reply.items() if k != "ok"}
+    if data:
+        typer.echo(json.dumps(data, ensure_ascii=False, indent=1))
+
+
+LaneArg = Annotated[str, typer.Argument(help="incoming|outgoing")]
+
+
+def _lane(lane: str) -> str:
+    if lane not in ("incoming", "outgoing"):
+        typer.echo("lane must be incoming or outgoing", err=True)
+        raise typer.Exit(2)
+    return lane
+
+
+@ctl_app.command("toggle")
+def ctl_toggle(lane: LaneArg) -> None:
+    """Show/hide a lane."""
+    _ctl({"cmd": "toggle", "lane": _lane(lane)})
+
+
+@ctl_app.command("show")
+def ctl_show(lane: LaneArg) -> None:
+    _ctl({"cmd": "show", "lane": _lane(lane)})
+
+
+@ctl_app.command("hide")
+def ctl_hide(lane: LaneArg) -> None:
+    _ctl({"cmd": "hide", "lane": _lane(lane)})
+
+
+@ctl_app.command("share-mode")
+def ctl_share_mode(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Screen-sharing preset (OVERLAY §4)."""
+    if state not in ("on", "off", "toggle"):
+        typer.echo("state must be on, off or toggle", err=True)
+        raise typer.Exit(2)
+    _ctl({"cmd": "share_mode", "arg": state})
+
+
+@ctl_app.command("pause")
+def ctl_pause() -> None:
+    _ctl({"cmd": "pause"})
+
+
+@ctl_app.command("resume")
+def ctl_resume() -> None:
+    _ctl({"cmd": "resume"})
+
+
+@ctl_app.command("quit")
+def ctl_quit() -> None:
+    _ctl({"cmd": "quit"})
+
+
+@ctl_app.command("status")
+def ctl_status() -> None:
+    _ctl({"cmd": "status"})
+
+
+@ctl_app.command("stats")
+def ctl_stats() -> None:
+    """p50/p95 latencies per stage."""
+    _ctl({"cmd": "stats"})
+
+
+@app.command()
+def doctor(
+    setup_echo_cancel: Annotated[
+        bool, typer.Option("--setup-echo-cancel", help="write PipeWire echo-cancel drop-in (asks first)")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="machine-readable output")] = False,
+    config: ConfigOpt = None,
+    verbose: VerboseOpt = False,
+) -> None:
+    """Check the environment and print concrete fixes."""
+    cfg = _load(config, None, verbose)
+    from callsubs.doctor import run_doctor
+
+    raise typer.Exit(run_doctor(cfg, setup_echo_cancel=setup_echo_cancel, as_json=as_json))
+
+
+@models_app.command("list")
+def models_list() -> None:
+    """Registry and install state."""
+    from callsubs import models
+
+    for name, spec in models.REGISTRY.items():
+        state = "installed" if models.is_installed(name) else "-"
+        mark = "*" if spec.default else " "
+        typer.echo(f"{mark} {name:<26} {spec.kind:<4} {spec.size_mb:>6} MB  {state:<9}  {spec.description}")
+    typer.echo("\n* = part of the default CPU set")
+
+
+def _progress(name: str, done: int, total: int) -> None:
+    if total and sys.stderr.isatty():
+        sys.stderr.write(f"\r  {name}: {done / 1e6:7.1f} / {total / 1e6:.1f} MB")
+        if done >= total:
+            sys.stderr.write("\n")
+        sys.stderr.flush()
+
+
+@models_app.command("download")
+def models_download(
+    names: Annotated[
+        list[str] | None, typer.Argument(help="models (default: default set + llama-server if missing)")
+    ] = None,
+    force: Annotated[bool, typer.Option(help="re-download even if present")] = False,
+) -> None:
+    """Download models with resume and sha256 verification."""
+    from callsubs import models
+
+    logs.setup("INFO")
+    todo = list(names or models.default_models())
+    if not names and models.llama_server_bin() is None:
+        todo.append("llama-server")
+    unknown = [n for n in todo if n not in models.REGISTRY]
+    if unknown:
+        typer.echo(f"unknown model(s): {', '.join(unknown)}; see `callsubs models list`", err=True)
+        raise typer.Exit(2)
+    failed = 0
+    for name in todo:
+        typer.echo(f"→ {name}")
+        try:
+            models.download(name, progress=_progress, force=force)
+        except Exception as e:
+            failed += 1
+            typer.echo(f"  failed: {e}", err=True)
+    raise typer.Exit(1 if failed else 0)
+
+
+@models_app.command("verify")
+def models_verify(names: Annotated[list[str] | None, typer.Argument()] = None) -> None:
+    """Re-hash installed files against models.lock.json."""
+    from callsubs import models
+
+    bad = 0
+    for name in names or [n for n in models.REGISTRY if models.is_installed(n)]:
+        res = models.verify(name)
+        bad += sum(v in ("missing", "mismatch") for v in res.values())
+        typer.echo(f"{name}: " + ", ".join(f"{f}={v}" for f, v in res.items()))
+    raise typer.Exit(1 if bad else 0)
+
+
+@models_app.command("path")
+def models_path(name: Annotated[str | None, typer.Argument()] = None) -> None:
+    """Print the models directory (or one model's directory)."""
+    from callsubs import models, paths
+
+    typer.echo(str(models.model_dir(name) if name else paths.models_dir()))
+
+
+@bench_app.command("asr")
+def bench_asr(
+    lang: Annotated[str | None, typer.Option(help="only this fixture language")] = None,
+    realtime: Annotated[bool, typer.Option(help="feed audio at 1x speed")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """WER, RTF and latency of the ASR backend on tests/fixtures (single and dual lane)."""
+    cfg = _load(config)
+    from callsubs.bench import bench_asr as run
+
+    raise typer.Exit(run(cfg, lang=lang, realtime=realtime))
+
+
+@bench_app.command("mt")
+def bench_mt(
+    lang: Annotated[str | None, typer.Option(help="source language of phrases (en|ru)")] = None,
+    n: Annotated[int, typer.Option(help="phrases per direction")] = 200,
+    config: ConfigOpt = None,
+) -> None:
+    """Translation latency (first/last token) per backend and local-vs-Claude difference."""
+    cfg = _load(config)
+    from callsubs.bench import bench_mt as run
+
+    raise typer.Exit(run(cfg, lang=lang, n=n))
+
+
+@bench_app.command("e2e")
+def bench_e2e(
+    lang: Annotated[str | None, typer.Option(help="incoming fixture language")] = None,
+    realtime: Annotated[bool, typer.Option(help="play fixtures into a null sink in real time")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Whole pipeline: speech onset → first translated text, speech end → final."""
+    cfg = _load(config)
+    from callsubs.bench import bench_e2e as run
+
+    raise typer.Exit(run(cfg, lang=lang, realtime=realtime))
+
+
+@app.command()
+def devices(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
+    """Output/input devices and applications currently playing audio."""
+    from callsubs.audio.devices import list_devices_sync
+
+    devs = list_devices_sync()
+    if as_json:
+        typer.echo(json.dumps(devs.as_dict(), ensure_ascii=False, indent=1))
+        return
+    typer.echo(f"default sink:   {devs.default_sink}\ndefault source: {devs.default_source}\n")
+    typer.echo("Outputs (sinks):")
+    for d in devs.sinks:
+        typer.echo(f"  {d.name}  — {d.description}")
+    typer.echo("Inputs (sources):")
+    for d in devs.sources:
+        typer.echo(f"  {d.name}  — {d.description}")
+    typer.echo("Playing applications (use --incoming-source app:<name>):")
+    for a in devs.apps:
+        typer.echo(f"  {a.app_name}  — {a.media_name}  [serial {a.serial}]")
+
+
+def main() -> None:
+    app()
+
+
+if __name__ == "__main__":
+    main()

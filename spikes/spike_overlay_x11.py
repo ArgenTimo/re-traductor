@@ -21,11 +21,11 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-from PySide6.QtCore import QRectF, Qt, QTimer  # noqa: E402
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen  # noqa: E402
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
-from Xlib import X, display  # noqa: E402
-from Xlib.ext import shape  # noqa: E402
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QWidget
+from Xlib import X, display
+from Xlib.ext import shape
 
 TEXT = "Привет, как прошли выходные? Мы ходили в горы, было здорово."
 
@@ -40,7 +40,7 @@ class Overlay(QWidget):
         self.font_ = QFont("Inter", 30, QFont.Weight.DemiBold)
         self.font_.setPixelSize(30)
 
-    def paintEvent(self, _ev: object) -> None:  # noqa: N802
+    def paintEvent(self, _ev: object) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect())

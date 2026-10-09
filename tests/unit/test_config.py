@@ -1,0 +1,73 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from callsubs import paths
+from callsubs.config import Config, load_config, nest, save_config
+
+
+def test_defaults_match_config_md() -> None:
+    cfg = load_config()
+    assert cfg.session.their == "en" and cfg.session.mine == "ru"
+    assert cfg.vad.pause_ms == 600 and cfg.vad.preroll_ms == 200
+    assert cfg.segment.max_utt_sec == 12.0 and cfg.segment.max_words == 40
+    assert cfg.asr.incoming_chunk_ms == 320  # DL-1
+    assert cfg.mt.local.temperature == 0.2
+    assert cfg.mt.hybrid.final == "claude-cli"
+    assert cfg.overlay.incoming.color == "#FFE45C" and cfg.overlay.incoming.show_source
+    assert cfg.overlay.outgoing.margin_pct == 22 and not cfg.overlay.outgoing.show_source
+    assert cfg.overlay.outgoing.label
+    assert cfg.hotkeys.share_mode == "<Ctrl><Alt>s"
+    assert not cfg.session.save_transcript
+    assert not cfg.logging.log_text
+
+
+def test_priority_cli_over_env_over_toml(monkeypatch: pytest.MonkeyPatch) -> None:
+    f = paths.config_file()
+    f.parent.mkdir(parents=True)
+    f.write_text('[session]\ntheir = "de"\nmine = "uk"\n[mt]\nbackend = "local"\n[mt.local]\nthreads = 6\n')
+    cfg = load_config()
+    assert (cfg.session.their, cfg.session.mine, cfg.mt.backend, cfg.mt.local.threads) == ("de", "uk", "local", 6)
+
+    monkeypatch.setenv("CALLSUBS_MT__BACKEND", "claude-cli")
+    monkeypatch.setenv("CALLSUBS_SESSION__MINE", "es")
+    cfg = load_config()
+    assert cfg.mt.backend == "claude-cli" and cfg.session.mine == "es" and cfg.session.their == "de"
+    assert cfg.mt.local.threads == 6  # untouched nested keys survive the env override
+
+    cfg = load_config(overrides=nest({"session.mine": "ru", "mt.backend": None}))
+    assert cfg.session.mine == "ru" and cfg.mt.backend == "claude-cli"
+
+
+def test_validation_errors(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError):
+        Config(session={"their": "english!"})  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        Config(mt={"backend": "google"})  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        Config(share_mode={"incoming": "move:"})  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        Config(session={"incoming_enabled": False, "outgoing_enabled": False})  # type: ignore[arg-type]
+    bad = tmp_path / "bad.toml"
+    bad.write_text("[session]\nunknown_key = 1\n")
+    with pytest.raises(ValidationError):
+        load_config(bad)
+    with pytest.raises(FileNotFoundError):
+        load_config(tmp_path / "missing.toml")
+
+
+def test_lane_langs() -> None:
+    cfg = Config(session={"their": "en", "mine": "ru"})  # type: ignore[arg-type]
+    assert cfg.lane_langs("incoming") == ("en", "ru")
+    assert cfg.lane_langs("outgoing") == ("ru", "en")
+
+
+def test_save_roundtrip(tmp_path: Path) -> None:
+    cfg = Config(session={"their": "de", "outgoing_enabled": False}, mt={"backend": "hybrid"})  # type: ignore[arg-type]
+    cfg.overlay.outgoing.color = '#FF"00'
+    p = save_config(cfg, tmp_path / "c.toml")
+    again = load_config(p)
+    assert again.model_dump() == cfg.model_dump()

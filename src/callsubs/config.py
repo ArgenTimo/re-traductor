@@ -1,0 +1,302 @@
+"""Configuration schema (docs/CONFIG.md §2).
+
+Priority: CLI flags (init kwargs) > env ``CALLSUBS_*`` (nested via ``__``) > config.toml > defaults.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Any, ClassVar, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic_settings import (
+    BaseSettings,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+    TomlConfigSettingsSource,
+)
+
+from callsubs import paths
+
+Lane = Literal["incoming", "outgoing"]
+LANES: tuple[Lane, Lane] = ("incoming", "outgoing")
+
+TranslatorName = Literal["auto", "local", "claude-cli", "claude-api", "hybrid"]
+ASRName = Literal["auto", "sherpa-nemotron", "nemo-gpu", "whisper-chunked"]
+OverlayBackend = Literal["auto", "layershell", "x11"]
+
+
+class _Section(BaseModel):
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+
+class SessionConfig(_Section):
+    their: str = "en"
+    mine: str = "ru"
+    incoming_enabled: bool = True
+    outgoing_enabled: bool = True
+    save_transcript: bool = False
+
+    @field_validator("their", "mine")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        v = v.strip().lower()
+        if not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", v):
+            raise ValueError(f"invalid language code: {v!r}")
+        return v
+
+
+class AudioConfig(_Section):
+    incoming_source: str = "default"
+    mic: str = "default"
+    capture_tool: Literal["auto", "parec", "pw-record"] = "auto"
+    bleed_filter: bool = True
+    mic_gate_dbfs: float = -45.0
+
+
+class VadConfig(_Section):
+    threshold: float = Field(0.5, ge=0.05, le=0.95)
+    pause_ms: int = Field(600, ge=100, le=5000)
+    min_speech_ms: int = Field(96, ge=0, le=2000)
+    preroll_ms: int = Field(200, ge=0, le=2000)
+
+
+class SegmentConfig(_Section):
+    max_utt_sec: float = Field(12.0, gt=1.0)
+    max_words: int = Field(40, ge=5)
+    fade_after_sec: float = Field(6.0, gt=0.0)
+
+
+class AsrConfig(_Section):
+    backend: ASRName = "auto"
+    incoming_model: str = "auto"
+    outgoing_model: str = "auto"
+    incoming_chunk_ms: Literal[80, 160, 320, 560, 1120] = 320
+    outgoing_chunk_ms: Literal[80, 160, 320, 560, 1120] = 320
+    threads_incoming: int = Field(4, ge=1, le=64)
+    threads_outgoing: int = Field(2, ge=1, le=64)
+    late_tail_ms: int = Field(1000, ge=0, le=5000)
+    reset_after_silence_sec: float = Field(3.0, gt=0.0)
+    reset_min_stream_sec: float = Field(60.0, ge=0.0)
+
+
+class MtLocalConfig(_Section):
+    model: str = "hy-mt2-1.8b-q4"
+    manage_server: bool = True
+    server_bin: str = "auto"
+    threads: int = Field(4, ge=1, le=64)
+    url: str = "http://127.0.0.1:18731"
+    gpu_layers: Literal["auto"] | int = "auto"
+    temperature: float = Field(0.2, ge=0.0, le=2.0)
+    top_p: float = Field(0.6, gt=0.0, le=1.0)
+    top_k: int = Field(20, ge=0)
+    repetition_penalty: float = Field(1.05, ge=1.0, le=2.0)
+
+
+class MtClaudeCliConfig(_Section):
+    bin: str = "claude"
+    model: str = "haiku"
+    restart_every: int = Field(40, ge=1)
+    restart_minutes: float = Field(20, gt=0)
+
+
+class MtClaudeApiConfig(_Section):
+    model: str = "claude-haiku-5-5"
+    key_env: str = "ANTHROPIC_API_KEY"
+    key_file: str = ""
+
+
+class MtHybridConfig(_Section):
+    partial: Literal["local"] = "local"
+    final: Literal["claude-cli", "claude-api", "local"] = "claude-cli"
+
+
+class MtConfig(_Section):
+    backend: TranslatorName = "auto"
+    context_turns: int = Field(2, ge=0, le=10)
+    debounce_ms_local: int = Field(250, ge=0)
+    debounce_ms_claude: int = Field(900, ge=0)
+    min_words_partial: int = Field(2, ge=1)
+    final_timeout_sec: float = Field(6.0, gt=0)
+    translate_outgoing_partials: bool = True
+    local: MtLocalConfig = MtLocalConfig()
+    claude_cli: MtClaudeCliConfig = MtClaudeCliConfig()
+    claude_api: MtClaudeApiConfig = MtClaudeApiConfig()
+    hybrid: MtHybridConfig = MtHybridConfig()
+
+
+class LaneStyle(_Section):
+    visible: bool = True
+    monitor: str = "focused"
+    anchor: Literal["bottom", "top"] = "bottom"
+    margin_pct: float = Field(8, ge=0, le=95)
+    max_width_pct: float = Field(70, gt=5, le=100)
+    font_px: int = Field(30, ge=8, le=200)
+    color: str = "#FFE45C"
+    background: str = "rgba(0,0,0,0.55)"
+    show_source: bool = True
+    source_font_px: int = Field(18, ge=6, le=200)
+    max_lines: int = Field(2, ge=1, le=10)
+    show_previous: bool = True
+    label: bool = False
+
+
+def _outgoing_style() -> LaneStyle:
+    return LaneStyle(margin_pct=22, font_px=26, color="#FFFFFF", show_source=False, source_font_px=16,
+                     show_previous=False, label=True)
+
+
+class OverlayConfig(_Section):
+    backend: OverlayBackend = "auto"
+    x11_bypass_wm: bool = False
+    font_family: str = "Inter, Noto Sans, sans-serif"
+    incoming: LaneStyle = LaneStyle()
+    outgoing: LaneStyle = Field(default_factory=_outgoing_style)
+
+    def lane(self, lane: Lane) -> LaneStyle:
+        return self.incoming if lane == "incoming" else self.outgoing
+
+
+class ShareModeConfig(_Section):
+    incoming: str = "auto"
+    outgoing: str = "keep"
+
+    @field_validator("incoming", "outgoing")
+    @classmethod
+    def _action(cls, v: str) -> str:
+        if v in ("auto", "hide", "keep") or (v.startswith("move:") and len(v) > 5):
+            return v
+        raise ValueError("share_mode action must be auto | hide | keep | move:<monitor>")
+
+
+class HotkeysConfig(_Section):
+    toggle_incoming: str = "<Ctrl><Alt>1"
+    toggle_outgoing: str = "<Ctrl><Alt>2"
+    share_mode: str = "<Ctrl><Alt>s"
+    pause: str = "<Ctrl><Alt>p"
+    quit: str = "<Ctrl><Alt>q"
+
+
+class LoggingConfig(_Section):
+    level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
+    log_text: bool = False
+
+
+class Config(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="CALLSUBS_",
+        env_nested_delimiter="__",
+        extra="forbid",
+        validate_assignment=True,
+    )
+    _toml_path: ClassVar[Path | None] = None
+
+    session: SessionConfig = SessionConfig()
+    audio: AudioConfig = AudioConfig()
+    vad: VadConfig = VadConfig()
+    segment: SegmentConfig = SegmentConfig()
+    asr: AsrConfig = AsrConfig()
+    mt: MtConfig = MtConfig()
+    overlay: OverlayConfig = OverlayConfig()
+    share_mode: ShareModeConfig = ShareModeConfig()
+    hotkeys: HotkeysConfig = HotkeysConfig()
+    logging: LoggingConfig = LoggingConfig()
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        sources: list[PydanticBaseSettingsSource] = [init_settings, env_settings]
+        if cls._toml_path is not None and cls._toml_path.is_file():
+            sources.append(TomlConfigSettingsSource(settings_cls, toml_file=cls._toml_path))
+        return tuple(sources)
+
+    @model_validator(mode="after")
+    def _check(self) -> Config:
+        if not (self.session.incoming_enabled or self.session.outgoing_enabled):
+            raise ValueError("both lanes are disabled")
+        return self
+
+    def lane_langs(self, lane: Lane) -> tuple[str, str]:
+        """(source, destination) language for a lane (TRANSLATION §3)."""
+        s = self.session
+        return (s.their, s.mine) if lane == "incoming" else (s.mine, s.their)
+
+    def lane_enabled(self, lane: Lane) -> bool:
+        return self.session.incoming_enabled if lane == "incoming" else self.session.outgoing_enabled
+
+
+def load_config(path: Path | None = None, overrides: dict[str, Any] | None = None) -> Config:
+    """Load config: ``overrides`` (CLI) > env > TOML at ``path`` (default XDG) > defaults."""
+    toml_path = path if path is not None else paths.config_file()
+    if path is not None and not path.is_file():
+        raise FileNotFoundError(f"config file not found: {path}")
+    if toml_path.is_file():
+        # parse early to report TOML syntax errors with the file name
+        with open(toml_path, "rb") as f:
+            tomllib.load(f)
+    Config._toml_path = toml_path
+    try:
+        return Config(**(overrides or {}))
+    finally:
+        Config._toml_path = None
+
+
+def nest(flat: dict[str, Any]) -> dict[str, Any]:
+    """{"session.their": "en"} → {"session": {"their": "en"}}; None values are dropped."""
+    out: dict[str, Any] = {}
+    for key, value in flat.items():
+        if value is None:
+            continue
+        cur = out
+        *parents, leaf = key.split(".")
+        for p in parents:
+            cur = cur.setdefault(p, {})
+        cur[leaf] = value
+    return out
+
+
+def _toml_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int | float):
+        return repr(v)
+    s = str(v).replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{s}"'
+
+
+def save_config(cfg: Config, path: Path | None = None) -> Path:
+    """Write the full config as TOML (used by the launcher to remember choices)."""
+    target = path or paths.config_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    lines: list[str] = []
+
+    def emit(prefix: str, model: BaseModel) -> None:
+        scalars: list[tuple[str, Any]] = []
+        nested: list[tuple[str, BaseModel]] = []
+        for name in type(model).model_fields:
+            v = getattr(model, name)
+            if isinstance(v, BaseModel):
+                nested.append((name, v))
+            else:
+                scalars.append((name, v))
+        if scalars:
+            lines.append(f"[{prefix}]")
+            lines.extend(f"{k} = {_toml_value(v)}" for k, v in scalars)
+            lines.append("")
+        for k, v in nested:
+            emit(f"{prefix}.{k}", v)
+
+    for name in Config.model_fields:
+        emit(name, getattr(cfg, name))
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text("\n".join(lines))
+    tmp.replace(target)
+    return target
