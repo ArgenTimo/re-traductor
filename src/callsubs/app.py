@@ -167,8 +167,7 @@ class App:
         await self.factory.start_all()
         if assist_available(self.cfg) and "incoming" in self.lanes:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
-            await self.assistant.start()
-            log.info("reply suggestions on", model=self.cfg.assist.model)
+            self._background(self._start_assistant())
         if self.want_overlay:
             self._spawn_child("overlay", self.overlay_cmd or [
                 sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
@@ -394,6 +393,15 @@ class App:
             self.store.clear_all()
         self.store.paused = on
         log.info("paused" if on else "resumed")
+
+    async def _start_assistant(self) -> None:
+        """Translation first: the suggestion model takes only the VRAM that is left (DL-30)."""
+        local = getattr(self.factory, "_local", None)
+        if local is not None:
+            await local.wait_ready(90)
+        if self.assistant is not None and not self.stop_event.is_set():
+            await self.assistant.start()
+            log.info("reply suggestions on", model=self.cfg.assist.model)
 
     def _background(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)

@@ -101,8 +101,10 @@ class LlamaServer:
     """Supervised llama-server process: start, health-check, restart with backoff."""
 
     def __init__(self, cfg: MtLocalConfig, on_state: Callable[[bool, str], None] | None = None,
-                 ctx: int = 4096, slots: int | None = None, name: str = "llama-server") -> None:
+                 ctx: int = 2048, slots: int | None = None, name: str = "llama-server",
+                 fit: bool = False) -> None:
         self.cfg = cfg
+        self.fit = fit  # let llama.cpp offload only what fits in the free VRAM (assist, DL-30)
         self.ctx = ctx
         self.slots = slots
         self.name = name
@@ -131,7 +133,11 @@ class LlamaServer:
         slots = str(self.slots or (4 if self.gpu_layers else 2))
         argv = [str(binary), "-m", str(mf), "--host", self.host, "--port", str(self.port),
                 "-c", str(self.ctx), "-np", slots, "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
-                "-ngl", str(self.gpu_layers), "--log-disable"]
+                "--log-disable"]
+        if self.fit and self.gpu_layers:
+            argv += ["--fit", "on", "--fit-target", "400", "--fit-ctx", str(self.ctx)]
+        else:
+            argv += ["-ngl", str(self.gpu_layers)]
         self.device = pick_device(self.cfg.device, list_devices(binary)) if self.gpu_layers else None
         if self.device:
             argv += ["--device", self.device]

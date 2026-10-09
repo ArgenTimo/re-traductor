@@ -63,8 +63,8 @@ class Assistant:
         self.health = health
         local = MtLocalConfig(model=self.a.model, server_bin=cfg.mt.local.server_bin, threads=self.a.threads,
                               url=self.a.url, gpu_layers=self.a.gpu_layers, device=self.a.device)
-        self.server = LlamaServer(local, lambda ok, msg: health("assist", ok, msg), ctx=4096, slots=1,
-                                  name="llama-server-assist")
+        self.server = LlamaServer(local, lambda ok, msg: health("assist", ok, msg), ctx=2048, slots=1,
+                                  name="llama-server-assist", fit=True)
         self.history: deque[tuple[str, str]] = deque(maxlen=max(2, self.a.context_turns * 2))
         self._job: asyncio.Task[None] | None = None
         self._client: httpx.AsyncClient | None = None

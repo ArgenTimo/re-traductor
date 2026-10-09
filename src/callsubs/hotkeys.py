@@ -185,6 +185,7 @@ class _X11Grabber:
 
         self.X = X
         self.d = display.Display()
+        self.d.set_error_handler(lambda *_a: None)  # BadAccess for taken keys is reported per action
         self.root = self.d.screen().root
         self.fire = fire
         self.map: dict[tuple[int, int], str] = {}

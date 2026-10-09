@@ -4,7 +4,7 @@
 
 ```
 callsubs start [--their en] [--mine ru] [--no-outgoing] [--no-incoming]
-               [--translator auto|local|claude-cli|claude-api|hybrid]
+               [--translator auto|local|claude-cli|claude-api|hybrid|none] [--scope sentence|utterance|turn] [--no-assist]
                [--asr auto|sherpa-nemotron|nemo-gpu|whisper-chunked]
                [--incoming-source default|app:<name>|<node>] [--mic default|<node>]
                [--overlay auto|layershell|x11] [--config PATH] [-v]
@@ -12,6 +12,9 @@ callsubs gui                         # окно-лаунчер, затем ст�
 callsubs ctl toggle incoming|outgoing
 callsubs ctl show|hide incoming|outgoing
 callsubs ctl share-mode [on|off|toggle]
+callsubs ctl hide-all [on|off|toggle]     # спрятать все оверлеи (демонстрация, скриншоты, запись)
+callsubs ctl scope [sentence|utterance|turn|next] [--lane incoming|outgoing]
+callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl pause|resume|quit|status|stats
 callsubs doctor [--setup-echo-cancel] [--json]
 callsubs models list|download [NAME...]|verify|path
@@ -53,6 +56,7 @@ fade_after_sec = 6.0
 backend = "auto"             # auto | sherpa-nemotron | nemo-gpu | whisper-chunked
 incoming_model = "auto"      # auto | nemotron-3.5 | parakeet-en | whisper-large-v3-turbo
 outgoing_model = "auto"
+gpu_chunk_ms = 160               # чанк на CUDA (модель nemotron-3.5-160ms-fp32), 0 = как на CPU (DL-29)
 incoming_chunk_ms = 320          # 160 — если хватает CPU/GPU (DL-1)
 outgoing_chunk_ms = 320
 threads_incoming = 4
@@ -63,9 +67,10 @@ reset_min_stream_sec = 60.0
 reset_force_stream_sec = 120.0   # старше — сброс в любой паузе длиннее late_tail (DL-27)
 
 [mt]
-backend = "auto"             # auto | local | claude-cli | claude-api | hybrid
+backend = "auto"             # auto | local | claude-cli | claude-api | hybrid | none (без перевода)
 context_turns = 2
 debounce_ms_local = 250
+debounce_ms_local_gpu = 100      # перевод на GPU ~0.15 с: обновлять чаще (DL-29)
 debounce_ms_claude = 900
 min_words_partial = 2
 final_timeout_sec = 6.0
@@ -117,6 +122,9 @@ show_source = true
 source_font_px = 18
 max_lines = 2
 show_previous = true
+scope = "utterance"          # sentence | utterance (с последней паузы) | turn (вся реплика до ответа)
+turn_max_lines = 5
+turn_gap_sec = 8.0           # тишина, после которой реплика считается законченной
 
 [overlay.outgoing]
 visible = true
@@ -133,6 +141,25 @@ max_lines = 2
 show_previous = false
 label = true                 # метка "EN ⟵ RU"
 
+[overlay.assist]               # подсказки ответов: мелко, приглушённо, сверху; только мне
+anchor = "top"
+margin_pct = 4
+max_width_pct = 45
+font_px = 19
+color = "#A9C1D9"
+background = "rgba(0,0,0,0.35)"
+max_lines = 3
+
+[assist]                       # черновики ответов от локальной LLM (DL-30)
+enabled = true                 # работает, если модель скачана
+model = "qwen3-4b-instruct-q4"
+language = "mine"              # mine | their — на каком языке подсказывать
+url = "http://127.0.0.1:18733"
+min_words = 3                  # короче — не подсказывать
+context_turns = 6
+show_sec = 30.0
+timeout_sec = 8.0
+
 [share_mode]
 incoming = "auto"            # auto | hide | keep | "move:<монитор>"
 outgoing = "keep"
@@ -143,6 +170,9 @@ toggle_outgoing = "<Ctrl><Alt>2"
 share_mode = "<Ctrl><Alt>s"
 pause = "<Ctrl><Alt>p"
 quit = "<Ctrl><Alt>q"
+hide_all = "<Ctrl><Alt>h"
+scope = "<Ctrl><Alt>l"
+assist = "<Ctrl><Alt>a"
 
 [logging]
 level = "INFO"

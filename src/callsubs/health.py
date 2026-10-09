@@ -82,7 +82,9 @@ class Health:
             if len(self.utts) > 400:
                 for k in sorted(self.utts, key=lambda k: k[1])[:200]:
                     del self.utts[k]
-            self.utts[key] = _UttTimes(speech_start=self._open_start.get(lane))
+            # only the first utterance after a VAD speech start gets the onset; utterances produced by
+            # a forced cut inside continuous speech have no onset of their own (not measured)
+            self.utts[key] = _UttTimes(speech_start=self._open_start.pop(lane, None))
         return self.utts[key]
 
     def speech_start(self, lane: Lane, wall: float) -> None:

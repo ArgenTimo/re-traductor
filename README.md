@@ -56,9 +56,19 @@ callsubs devices                          # устройства и прилож
 | `Ctrl+Alt+2` | `callsubs ctl toggle outgoing` | показать/скрыть субтитры для собеседника |
 | `Ctrl+Alt+S` | `callsubs ctl share-mode` | пресет «Демонстрация» |
 | `Ctrl+Alt+P` | `callsubs ctl pause` / `resume` | пауза |
+| `Ctrl+Alt+H` | `callsubs ctl hide-all` | спрятать **всё** (демонстрация, скриншот, запись) и вернуть |
+| `Ctrl+Alt+L` | `callsubs ctl scope next` | объём текста: предложение → с последней паузы → вся реплика |
+| `Ctrl+Alt+A` | `callsubs ctl assist` | подсказки ответов вкл/выкл |
 | `Ctrl+Alt+Q` | `callsubs ctl quit` | выход |
 
 Также: `callsubs ctl status`, `callsubs ctl stats` (задержки по этапам, p50/p95). Горячие клавиши работают через портал GlobalShortcuts (KDE, Hyprland, свежий GNOME) или XGrabKey на X11; иначе привяжите команды `callsubs ctl …` в настройках клавиатуры (их печатает `doctor`). Значок в трее дублирует действия (на GNOME нужно расширение AppIndicator).
+
+## Субтитры без перевода, объём текста, подсказки
+
+- `--translator none` (или «No translation» в лаунчере) — обычные живые субтитры на языке говорящего, без переводчика.
+- `--scope sentence|utterance|turn` — на экране последнее предложение, всё с последней паузы (по умолчанию) или вся реплика собеседника до вашего ответа; на лету — `Ctrl+Alt+L`.
+- **Подсказки ответов**: когда собеседник договорил, локальная модель Qwen3-4B (`callsubs models download qwen3-4b-instruct-q4`, 2.4 ГБ) предлагает 1–2 коротких варианта ответа — мелко сверху экрана, видно только вам (прячутся в «Демонстрации» и по `Ctrl+Alt+H`). Без облака. Выключить: `--no-assist` или `[assist] enabled = false`.
+- На NVIDIA для минимальной задержки: `callsubs models download nemotron-3.5-160ms-fp32` (качается 140 МБ, веса общие с 320 мс).
 
 ## Демонстрация экрана
 

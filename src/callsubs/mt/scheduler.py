@@ -161,6 +161,10 @@ class LaneTranslator:
         if ev.utt_id != self._utt:
             self._new_utterance(ev.utt_id, ev.t)
         self._src, self._stable = ev.text, ev.stable_len
+        if self.t.passthrough:  # subtitles without translation: the recognised text IS the subtitle
+            self._emit(ev.utt_id, ev.text, ev.text, final=False, translator="none",
+                       unstable_from=ev.stable_len if ev.stable_len < len(ev.text) else None)
+            return
         self._wake.set()
 
     def on_final(self, ev: AsrFinal) -> None:

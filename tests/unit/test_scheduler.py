@@ -214,7 +214,8 @@ async def test_passthrough_and_empty_final() -> None:
     lt.on_final(AsrFinal("incoming", 1, "same lang", 1.0))
     lt.on_final(AsrFinal("incoming", 2, "", 2.0))
     await settle(0.1)
-    assert [(r.text, r.translator) for r in out] == [("same lang", "none"), ("", "none")]
+    assert [(r.text, r.translator, r.final) for r in out] == [
+        ("same lang", "none", False), ("same lang", "none", True), ("", "none", True)]
     task.cancel()
 
 
