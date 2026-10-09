@@ -26,7 +26,7 @@ from callsubs import logs, paths
 
 log = logs.get("models")
 
-Kind = Literal["vad", "asr", "mt", "bin"]
+Kind = Literal["vad", "asr", "mt", "llm", "bin"]
 PINNED_LOCK = Path(__file__).with_name("models.lock.json")
 LLAMA_TAG = "b11524"
 
@@ -86,6 +86,26 @@ REGISTRY: dict[str, ModelSpec] = {
             license="NVIDIA OpenMDW 1.1",
             description="Nemotron 3.5 fp32, chunk 320 ms — for the CUDA build of sherpa-onnx "
                         "(scripts/enable-cuda-asr.sh)",
+        ),
+        ModelSpec(
+            name="nemotron-3.5-160ms-fp32",
+            kind="asr",
+            repo="csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-160ms-2026-06-11",
+            revision="44d1e59cb0f8d6f91dc32cb2af4a76b6130393f6",
+            files=("encoder.onnx", "encoder.data", "decoder.onnx", "joiner.onnx", "tokens.txt"),
+            size_mb=2480,
+            license="NVIDIA OpenMDW 1.1",
+            description="Nemotron 3.5 fp32, chunk 160 ms — GPU only (same weights as 320 ms fp32)",
+        ),
+        ModelSpec(
+            name="qwen3-4b-instruct-q4",
+            kind="llm",
+            repo="unsloth/Qwen3-4B-Instruct-2507-GGUF",
+            revision="a06e946bb6b655725eafa393f4a9745d460374c9",
+            files=("Qwen3-4B-Instruct-2507-Q4_K_M.gguf",),
+            size_mb=2382,
+            license="Apache-2.0",
+            description="Qwen3-4B-Instruct-2507 GGUF Q4_K_M — local reply suggestions (assist)",
         ),
         ModelSpec(
             name="hy-mt2-1.8b-q4",

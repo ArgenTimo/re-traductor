@@ -100,8 +100,12 @@ def model_file(name: str) -> Path:
 class LlamaServer:
     """Supervised llama-server process: start, health-check, restart with backoff."""
 
-    def __init__(self, cfg: MtLocalConfig, on_state: Callable[[bool, str], None] | None = None) -> None:
+    def __init__(self, cfg: MtLocalConfig, on_state: Callable[[bool, str], None] | None = None,
+                 ctx: int = 4096, slots: int | None = None, name: str = "llama-server") -> None:
         self.cfg = cfg
+        self.ctx = ctx
+        self.slots = slots
+        self.name = name
         u = urlparse(cfg.url)
         self.host = u.hostname or "127.0.0.1"
         self.port = u.port or 18731
@@ -124,9 +128,9 @@ class LlamaServer:
             raise TranslatorError(f"model {self.cfg.model} not downloaded: callsubs models download {self.cfg.model}")
         self.gpu_layers = resolve_gpu_layers(self.cfg, binary)
         # CPU: 2 slots (concurrent generations divide the cores); GPU: 4 (partial + final per lane)
-        slots = "4" if self.gpu_layers else "2"
+        slots = str(self.slots or (4 if self.gpu_layers else 2))
         argv = [str(binary), "-m", str(mf), "--host", self.host, "--port", str(self.port),
-                "-c", "4096", "-np", slots, "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
+                "-c", str(self.ctx), "-np", slots, "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
                 "-ngl", str(self.gpu_layers), "--log-disable"]
         self.device = pick_device(self.cfg.device, list_devices(binary)) if self.gpu_layers else None
         if self.device:
@@ -134,7 +138,7 @@ class LlamaServer:
         return argv
 
     async def start(self) -> None:
-        self._task = asyncio.create_task(self._supervise(), name="llama-server")
+        self._task = asyncio.create_task(self._supervise(), name=self.name)
 
     async def _supervise(self) -> None:
         backoff = 0.5

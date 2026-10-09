@@ -43,7 +43,9 @@ def start(
     mine: Annotated[str | None, typer.Option(help="my language")] = None,
     no_outgoing: Annotated[bool, typer.Option("--no-outgoing", help="do not capture the microphone")] = False,
     no_incoming: Annotated[bool, typer.Option("--no-incoming", help="do not capture the speakers")] = False,
-    translator: Annotated[str | None, typer.Option(help="auto|local|claude-cli|claude-api|hybrid")] = None,
+    translator: Annotated[str | None, typer.Option(help="auto|local|claude-cli|claude-api|hybrid|none")] = None,
+    scope: Annotated[str | None, typer.Option(help="sentence|utterance|turn: how much text a lane shows")] = None,
+    no_assist: Annotated[bool, typer.Option("--no-assist", help="no reply suggestions")] = False,
     asr: Annotated[str | None, typer.Option(help="auto|sherpa-nemotron|nemo-gpu|whisper-chunked")] = None,
     incoming_source: Annotated[str | None, typer.Option(help="default|app:<name>|<node>")] = None,
     mic: Annotated[str | None, typer.Option(help="default|<node>")] = None,
@@ -62,6 +64,9 @@ def start(
         "audio.incoming_source": incoming_source,
         "audio.mic": mic,
         "overlay.backend": overlay,
+        "overlay.incoming.scope": scope,
+        "overlay.outgoing.scope": scope,
+        "assist.enabled": False if no_assist else None,
     }
     cfg = _load(config, overrides, verbose)
     from callsubs.app import run
@@ -132,6 +137,27 @@ def ctl_share_mode(state: Annotated[str, typer.Argument(help="on|off|toggle")] =
         typer.echo("state must be on, off or toggle", err=True)
         raise typer.Exit(2)
     _ctl({"cmd": "share_mode", "arg": state})
+
+
+@ctl_app.command("hide-all")
+def ctl_hide_all(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Hide every overlay (screen sharing, screenshots, recordings); again to restore."""
+    _ctl({"cmd": "hide_all", "arg": state})
+
+
+@ctl_app.command("scope")
+def ctl_scope(
+    scope: Annotated[str, typer.Argument(help="sentence|utterance|turn|next")] = "next",
+    lane: Annotated[str | None, typer.Option(help="incoming|outgoing (default: both)")] = None,
+) -> None:
+    """How much text a lane shows: last sentence, since the last pause, or the whole turn."""
+    _ctl({"cmd": "scope", "arg": scope, **({"lane": _lane(lane)} if lane else {})})
+
+
+@ctl_app.command("assist")
+def ctl_assist(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Reply suggestions (local LLM, shown only to you)."""
+    _ctl({"cmd": "assist", "arg": state})
 
 
 @ctl_app.command("pause")

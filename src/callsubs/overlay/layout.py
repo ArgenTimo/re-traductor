@@ -69,6 +69,7 @@ class LaneState:
     untranslated: bool = False
     label: str | None = None
     final_since: float | None = None  # monotonic time the translation became final
+    max_lines: int | None = None  # per-message override (scope "turn" shows more lines)
 
 
 def _words_with_offsets(text: str) -> list[tuple[str, int]]:
@@ -131,7 +132,7 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
     color = str(style.get("color", "#FFFFFF"))
     show_source = bool(style.get("show_source", False))
     show_prev = bool(style.get("show_previous", False))
-    max_lines = int(style.get("max_lines", 2))
+    max_lines = state.max_lines or int(style.get("max_lines", 2))
     blocks: list[Block] = []
 
     main_text, main_unstable, main_color = state.text, state.unstable_from, color

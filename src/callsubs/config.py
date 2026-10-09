@@ -10,7 +10,7 @@ import tomllib
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -23,7 +23,9 @@ from callsubs import paths
 Lane = Literal["incoming", "outgoing"]
 LANES: tuple[Lane, Lane] = ("incoming", "outgoing")
 
-TranslatorName = Literal["auto", "local", "claude-cli", "claude-api", "hybrid"]
+TranslatorName = Literal["auto", "local", "claude-cli", "claude-api", "hybrid", "none"]
+Scope = Literal["sentence", "utterance", "turn"]
+SCOPES: tuple[Scope, ...] = ("sentence", "utterance", "turn")
 ASRName = Literal["auto", "sherpa-nemotron", "nemo-gpu", "whisper-chunked"]
 OverlayBackend = Literal["auto", "layershell", "x11"]
 
@@ -74,6 +76,7 @@ class AsrConfig(_Section):
     device: Literal["auto", "cpu", "cuda"] = "auto"  # sherpa-nemotron: cuda needs the CUDA wheel + fp32 model
     incoming_model: str = "auto"
     outgoing_model: str = "auto"
+    gpu_chunk_ms: int = 160  # chunk on the CUDA backend (cheap there, earlier first words); 0 = as on CPU
     incoming_chunk_ms: int = 320
     outgoing_chunk_ms: int = 320
     threads_incoming: int = Field(4, ge=1, le=64)
@@ -83,9 +86,11 @@ class AsrConfig(_Section):
     reset_min_stream_sec: float = Field(60.0, ge=0.0)
     reset_force_stream_sec: float = Field(120.0, gt=0.0)
 
-    @field_validator("incoming_chunk_ms", "outgoing_chunk_ms")
+    @field_validator("incoming_chunk_ms", "outgoing_chunk_ms", "gpu_chunk_ms")
     @classmethod
-    def _chunk(cls, v: int) -> int:
+    def _chunk(cls, v: int, info: ValidationInfo) -> int:
+        if v == 0 and info.field_name == "gpu_chunk_ms":
+            return v
         if v not in (80, 160, 320, 560, 1120):
             raise ValueError("chunk must be one of 80, 160, 320, 560, 1120 ms (Nemotron presets)")
         return v
@@ -127,6 +132,7 @@ class MtConfig(_Section):
     backend: TranslatorName = "auto"
     context_turns: int = Field(2, ge=0, le=10)
     debounce_ms_local: int = Field(250, ge=0)
+    debounce_ms_local_gpu: int = Field(100, ge=0)  # translation takes ~0.15 s on a GPU: update more often
     debounce_ms_claude: int = Field(900, ge=0)
     min_words_partial: int = Field(2, ge=1)
     final_timeout_sec: float = Field(6.0, gt=0)
@@ -151,11 +157,19 @@ class LaneStyle(_Section):
     max_lines: int = Field(2, ge=1, le=10)
     show_previous: bool = True
     label: bool = False
+    scope: Scope = "utterance"  # sentence | utterance (since the last pause) | turn (until the other side speaks)
+    turn_max_lines: int = Field(5, ge=1, le=20)
+    turn_gap_sec: float = Field(8.0, gt=0)  # silence that ends a "turn" even if the other side stays quiet
 
 
 def _outgoing_style() -> LaneStyle:
     return LaneStyle(margin_pct=22, font_px=26, color="#FFFFFF", show_source=False, source_font_px=16,
                      show_previous=False, label=True)
+
+
+def _assist_style() -> LaneStyle:
+    return LaneStyle(anchor="top", margin_pct=4, max_width_pct=45, font_px=19, color="#A9C1D9",
+                     background="rgba(0,0,0,0.35)", show_source=False, max_lines=3, show_previous=False, label=True)
 
 
 class OverlayConfig(_Section):
@@ -164,6 +178,7 @@ class OverlayConfig(_Section):
     font_family: str = "Inter, Noto Sans, sans-serif"
     incoming: LaneStyle = LaneStyle()
     outgoing: LaneStyle = Field(default_factory=_outgoing_style)
+    assist: LaneStyle = Field(default_factory=_assist_style)
 
     def lane(self, lane: Lane) -> LaneStyle:
         return self.incoming if lane == "incoming" else self.outgoing
@@ -187,6 +202,25 @@ class HotkeysConfig(_Section):
     share_mode: str = "<Ctrl><Alt>s"
     pause: str = "<Ctrl><Alt>p"
     quit: str = "<Ctrl><Alt>q"
+    hide_all: str = "<Ctrl><Alt>h"
+    scope: str = "<Ctrl><Alt>l"
+    assist: str = "<Ctrl><Alt>a"
+
+
+class AssistConfig(_Section):
+    """Reply suggestions for me from a local LLM (shown only to me, hidden in share mode)."""
+
+    enabled: bool = True  # active only if the model is downloaded
+    model: str = "qwen3-4b-instruct-q4"
+    language: Literal["mine", "their"] = "mine"
+    url: str = "http://127.0.0.1:18733"
+    threads: int = Field(4, ge=1, le=64)
+    gpu_layers: Literal["auto"] | int = "auto"
+    device: str = "auto"
+    min_words: int = Field(3, ge=1)
+    context_turns: int = Field(6, ge=0, le=30)
+    show_sec: float = Field(30.0, gt=0)
+    timeout_sec: float = Field(8.0, gt=0)
 
 
 class LoggingConfig(_Section):
@@ -212,6 +246,7 @@ class Config(BaseSettings):
     overlay: OverlayConfig = OverlayConfig()
     share_mode: ShareModeConfig = ShareModeConfig()
     hotkeys: HotkeysConfig = HotkeysConfig()
+    assist: AssistConfig = AssistConfig()
     logging: LoggingConfig = LoggingConfig()
 
     @classmethod

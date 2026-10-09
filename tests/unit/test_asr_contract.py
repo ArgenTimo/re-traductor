@@ -207,6 +207,8 @@ def test_auto_selects_cuda_when_build_gpu_and_fp32_model(monkeypatch: pytest.Mon
     monkeypatch.setattr(models, "nvidia_ok", lambda: True)
     monkeypatch.setattr(models, "is_installed", lambda name, root=None: name.startswith("nemotron"))
     c = asr_mod.select(Config(), "incoming")
+    assert (c.model, c.device) == ("nemotron-3.5-160ms-fp32", "cuda")  # gpu_chunk_ms = 160 when installed
+    c = asr_mod.select(Config(asr={"gpu_chunk_ms": 0}), "incoming")  # type: ignore[arg-type]
     assert (c.model, c.device) == ("nemotron-3.5-320ms-fp32", "cuda")
     monkeypatch.setattr(models, "nvidia_ok", lambda: False)  # driver broken → CPU int8
     c = asr_mod.select(Config(), "incoming")

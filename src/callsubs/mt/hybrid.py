@@ -90,13 +90,21 @@ class TranslatorFactory:
         self.created.append(t)
         return t
 
+    def local_debounce(self) -> int:
+        """Translation on a GPU takes ~0.15 s: update partial translations more often (DL-29)."""
+        from callsubs.mt.llamacpp import resolve_gpu_layers
+
+        binary = models.llama_server_bin(self.cfg.mt.local.server_bin)
+        on_gpu = resolve_gpu_layers(self.cfg.mt.local, binary) > 0
+        return self.cfg.mt.debounce_ms_local_gpu if on_gpu else self.cfg.mt.debounce_ms_local
+
     def lane_set(self, plan: MtPlan, lane: Lane) -> TranslatorSet:
         m = self.cfg.mt
         if plan.mode == "none":
             return TranslatorSet(None, None, passthrough=True)
         if plan.mode == "local":
             loc = self.local()
-            return TranslatorSet(loc, loc, debounce_ms=m.debounce_ms_local)
+            return TranslatorSet(loc, loc, debounce_ms=self.local_debounce())
         if plan.mode in ("claude-cli", "claude-api"):
             c = self.claude(plan.mode, lane)
             fb = self.local() if local_available(self.cfg) else None
@@ -104,7 +112,7 @@ class TranslatorFactory:
         if plan.mode == "hybrid":
             loc = self.local()
             refine = None if m.hybrid.final == "local" else self.claude(m.hybrid.final, lane)
-            return TranslatorSet(loc, loc, refine=refine, fallback=refine, debounce_ms=m.debounce_ms_local)
+            return TranslatorSet(loc, loc, refine=refine, fallback=refine, debounce_ms=self.local_debounce())
         raise ValueError(f"unknown translator mode {plan.mode!r}")
 
     async def start_all(self) -> None:

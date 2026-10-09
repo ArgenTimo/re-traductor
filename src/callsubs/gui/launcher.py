@@ -12,8 +12,11 @@ LANGS = [("en", "English"), ("ru", "Русский"), ("uk", "Українськ
          ("es", "Español"), ("it", "Italiano"), ("pt", "Português"), ("pl", "Polski"), ("cs", "Čeština"),
          ("nl", "Nederlands"), ("tr", "Türkçe"), ("ar", "العربية"), ("hi", "हिन्दी"), ("ja", "日本語"),
          ("ko", "한국어"), ("zh", "中文"), ("vi", "Tiếng Việt")]
-TRANSLATORS = [("auto", "Auto"), ("local", "Local (Hy-MT2)"), ("claude-cli", "Claude session (claude CLI)"),
-               ("claude-api", "Claude API (key)"), ("hybrid", "Hybrid: local + Claude")]
+TRANSLATORS = [("local", "Local (Hy-MT2) — fast, free"), ("none", "No translation — subtitles only"),
+               ("auto", "Auto"), ("hybrid", "Hybrid: local + Claude"),
+               ("claude-cli", "Claude session (claude CLI)"), ("claude-api", "Claude API (key)")]
+SCOPES = [("sentence", "Last sentence"), ("utterance", "Since the last pause"),
+          ("turn", "Whole turn (until I speak)")]
 
 
 def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
@@ -106,7 +109,18 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
     tr.setCurrentIndex(max(0, tr.findData(cfg.mt.backend)))
     form.addRow("Translator", tr)
 
-    hint = QLabel("Hotkeys: Ctrl+Alt+1 / Ctrl+Alt+2 toggle lanes, Ctrl+Alt+S screen-sharing preset, "
+    sc = QComboBox()
+    for code, name in SCOPES:
+        sc.addItem(name, code)
+    sc.setCurrentIndex(max(0, sc.findData(cfg.overlay.incoming.scope)))
+    form.addRow("Show on screen", sc)
+
+    assist = QCheckBox("Reply suggestions (local, visible only to me)")
+    assist.setChecked(cfg.assist.enabled)
+    form.addRow(assist)
+
+    hint = QLabel("Hotkeys: Ctrl+Alt+1 / Ctrl+Alt+2 toggle lanes, Ctrl+Alt+H hide everything, "
+                  "Ctrl+Alt+S screen-sharing preset, Ctrl+Alt+L sentence/utterance/turn, Ctrl+Alt+A suggestions, "
                   "Ctrl+Alt+P pause, Ctrl+Alt+Q quit. Headphones avoid echo.")
     hint.setWordWrap(True)
     form.addRow(hint)
@@ -125,6 +139,9 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
     new.audio.incoming_source = str(src.currentData())
     new.audio.mic = str(mic.currentData())
     new.mt.backend = tr.currentData()
+    new.overlay.incoming.scope = sc.currentData()
+    new.overlay.outgoing.scope = sc.currentData()
+    new.assist.enabled = assist.isChecked()
     save_config(new, config_path)
     app.processEvents()
     return new

@@ -12,6 +12,13 @@
   "llama-b11524-cpu.tar.gz": "2f44f8e794a9e6290bacb2b811e6a83019a106c057473682aeeb445bd49c5083",
   "llama-b11524-vulkan.tar.gz": "d21528ff90e49e14ad216868ba3a8fd20e4c83d82c69bec4b20317f6e16a864c"
  },
+ "nemotron-3.5-160ms-fp32": {
+  "decoder.onnx": "f9c59ee6fa130bc2ba349dbcbba7c74a4a960a98d4196295ba4e8e5d6bde6b68",
+  "encoder.data": "7584f85df76bc9ae6fbdfa53aa8d97b07a842525d1c501d536d77fd9e4f57ac7",
+  "encoder.onnx": "e714a7cdd4a804dba85aea4cb0cffa5c0daef46752050d2738d1b502d4b4ab58",
+  "joiner.onnx": "a6bd74c0a31cbde0da0368c1e29d171752108c7ad1231630e079a7d97ceee6f0",
+  "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+ },
  "nemotron-3.5-160ms-int8": {
   "decoder.int8.onnx": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
   "encoder.int8.onnx": "e1b39e5e16bef578a54ed2fba5f031438e000cc36c3ea2ca49d55699d5baebd4",
@@ -30,6 +37,9 @@
   "encoder.int8.onnx": "f79c3fcc149f268b54b7d5754bdc2ba5c47c16b1fc70d15728a56f6efbf60ca5",
   "joiner.int8.onnx": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
   "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+ },
+ "qwen3-4b-instruct-q4": {
+  "Qwen3-4B-Instruct-2507-Q4_K_M.gguf": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
  },
  "silero-vad": {
   "onnx/model.onnx": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808"

@@ -28,6 +28,8 @@ from callsubs.asr import create as create_asr
 from callsubs.asr import select as select_asr
 from callsubs.asr import threads_for
 from callsubs.asr.base import StreamingASR
+from callsubs.assist import Assistant
+from callsubs.assist import available as assist_available
 from callsubs.audio.bleed import BleedFilter
 from callsubs.audio.capture import AudioCapture, DefaultDeviceWatcher, Frame
 from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
@@ -96,6 +98,7 @@ class App:
         self.gate = PriorityGate()
         self.bleed = BleedFilter()
         self.factory = hybrid.TranslatorFactory(cfg, self.health.backend)
+        self.assistant: Assistant | None = None
         self.hotkeys = HotkeyManager(cfg.hotkeys, self._on_hotkey)
         self.watcher: DefaultDeviceWatcher | None = None
         self.overlay_cmd = overlay_cmd
@@ -162,6 +165,10 @@ class App:
     async def start(self) -> None:
         await self.overlay_server.start()
         await self.factory.start_all()
+        if assist_available(self.cfg) and "incoming" in self.lanes:
+            self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
+            await self.assistant.start()
+            log.info("reply suggestions on", model=self.cfg.assist.model)
         if self.want_overlay:
             self._spawn_child("overlay", self.overlay_cmd or [
                 sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
@@ -221,6 +228,8 @@ class App:
             elif self.cfg.audio.bleed_filter and self._is_bleed(lane, ev.utt_id, ev.text):
                 return
             self.health.asr_partial(ln, ev.utt_id)
+            if self.assistant is not None and ln == "incoming" and self.store._is_new(ln, ev.utt_id):
+                self.assistant.them_speaking()
             self.store.on_asr(ev)
             lane.translator.on_partial(ev)
         elif isinstance(ev, AsrFinal):
@@ -235,6 +244,12 @@ class App:
                 return
             self.store.on_asr(ev)
             lane.translator.on_final(ev)
+            if self.assistant is not None and ev.revision == 0 and ev.text:
+                if ln == "incoming":
+                    self.assistant.heard(ev.text)
+                else:  # I answered: the suggestion has served its purpose
+                    self.assistant.said(ev.text)
+                    self.store.clear_assist()
         if len(lane.utt_start_wall) > 200:
             for k in sorted(lane.utt_start_wall)[:100]:
                 del lane.utt_start_wall[k]
@@ -309,6 +324,9 @@ class App:
                "toggle_outgoing": {"cmd": "toggle", "lane": "outgoing"},
                "share_mode": {"cmd": "share_mode", "arg": "toggle"},
                "pause": {"cmd": "resume" if self.store.paused else "pause"},
+               "hide_all": {"cmd": "hide_all", "arg": "toggle"},
+               "scope": {"cmd": "scope", "arg": "next"},
+               "assist": {"cmd": "assist", "arg": "toggle"},
                "quit": {"cmd": "quit"}}.get(action)
         if cmd is not None:
             self._background(self._on_control(cmd))
@@ -330,6 +348,22 @@ class App:
             if arg not in ("on", "off", "toggle"):
                 return {"ok": False, "error": "share_mode arg must be on|off|toggle"}
             return {"ok": True, "share_mode": self.store.share_mode(arg)}
+        if cmd in ("hide_all", "assist"):
+            arg = str(req.get("arg") or "toggle")
+            if arg not in ("on", "off", "toggle"):
+                return {"ok": False, "error": f"{cmd} arg must be on|off|toggle"}
+            if cmd == "hide_all":
+                return {"ok": True, "hidden_all": self.store.hide_all(arg)}
+            if self.assistant is None:
+                return {"ok": False, "error": "reply suggestions are off: `callsubs models download "
+                        f"{self.cfg.assist.model}` and [assist] enabled = true"}
+            return {"ok": True, "assist": self.store.set_assist(arg)}
+        if cmd == "scope":
+            lanes = [lane] if lane in LANES else list(self.lanes)
+            try:
+                return {"ok": True, "scope": self.store.set_scope(lanes, str(req.get("arg") or "next"))}
+            except ValueError as e:
+                return {"ok": False, "error": str(e)}
         if cmd == "pause":
             await self._pause(True)
             return {"ok": True, "paused": True}
@@ -410,6 +444,8 @@ class App:
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await t
         await self.factory.close_all()
+        if self.assistant is not None:
+            await self.assistant.close()
         await self.control.close()
         for lane in self.lanes.values():
             lane.executor.shutdown(wait=False, cancel_futures=True)

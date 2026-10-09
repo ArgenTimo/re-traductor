@@ -1,0 +1,165 @@
+"""Hide-all, transcript-only display, display scope and reply suggestions."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import httpx
+import pytest
+
+from callsubs.assist import Assistant, build_messages, clean
+from callsubs.bus import AsrFinal, AsrPartial, MtResult
+from callsubs.config import Config
+from callsubs.subtitles import SubtitleStore, last_sentence
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 100.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def make(**cfg: Any) -> tuple[SubtitleStore, list[dict[str, Any]], Clock]:
+    out: list[dict[str, Any]] = []
+    clock = Clock()
+    return SubtitleStore(Config(**cfg), out.append, clock), out, clock
+
+
+def subs(out: list[dict[str, Any]], lane: str = "incoming") -> list[dict[str, Any]]:
+    return [m for m in out if m["t"] == "sub" and m["lane"] == lane]
+
+
+def final(st: SubtitleStore, lane: str, utt: int, src: str, dst: str, rev: int) -> None:
+    st.on_asr(AsrPartial(lane, utt, src, 0, 0.0))  # type: ignore[arg-type]
+    st.on_asr(AsrFinal(lane, utt, src, 1.0))  # type: ignore[arg-type]
+    st.on_mt(MtResult(lane, utt, rev, dst, True, "local"))  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ scope
+
+
+def test_last_sentence() -> None:
+    assert last_sentence("One. Two three") == ("Two three", 5)
+    assert last_sentence("One. Two three.") == ("Two three.", 5)
+    assert last_sentence("Only one") == ("Only one", 0)
+    assert last_sentence("Hi! How are you? Fine")[0] == "Fine"
+
+
+def test_scope_sentence_shows_last_sentence_and_shifts_unstable() -> None:
+    st, out, _ = make(overlay={"incoming": {"scope": "sentence"}})
+    st.on_asr(AsrPartial("incoming", 1, "Hi. How are", 4, 0.0))
+    st.on_mt(MtResult("incoming", 1, 1, "Привет. Как ты", False, "local", unstable_from=12))
+    m = subs(out)[-1]
+    assert m["text"] == "Как ты" and m["src"] == "How are" and m["unstable_from"] == 4
+
+
+def test_scope_turn_accumulates_until_other_side_speaks() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "turn", "turn_max_lines": 6}})
+    final(st, "incoming", 1, "Hello.", "Привет.", 1)
+    clock.t += 1
+    final(st, "incoming", 2, "How are you?", "Как дела?", 2)
+    m = subs(out)[-1]
+    assert m["text"] == "Привет. Как дела?" and m["prev"] is None and m["max_lines"] == 6
+    assert m["src"] == "Hello. How are you?"
+    # I answer → their next utterance starts a new turn
+    final(st, "outgoing", 1, "Нормально", "Fine", 3)
+    clock.t += 1
+    final(st, "incoming", 3, "Good.", "Хорошо.", 4)
+    assert subs(out)[-1]["text"] == "Хорошо."
+
+
+def test_scope_turn_ends_after_long_silence() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "turn", "turn_gap_sec": 5}})
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    clock.t += 9
+    final(st, "incoming", 2, "Two.", "Два.", 2)
+    assert subs(out)[-1]["text"] == "Два."
+
+
+def test_set_scope_cycles_and_validates() -> None:
+    st, out, _ = make()
+    assert st.set_scope(["incoming"], "next") == {"incoming": "turn"}
+    assert st.set_scope(["incoming", "outgoing"], "sentence") == {"incoming": "sentence", "outgoing": "sentence"}
+    with pytest.raises(ValueError):
+        st.set_scope(["incoming"], "everything")
+
+
+# ------------------------------------------------------------------ hide-all / transcript-only
+
+
+def test_hide_all_hides_lanes_and_assist_and_restores() -> None:
+    st, out, _ = make()
+    st.toggle("outgoing")  # outgoing hidden by the user
+    out.clear()
+    assert st.hide_all("on")
+    vis = {m["lane"]: m["visible"] for m in out if m["t"] == "visibility"}
+    assert vis == {"incoming": False, "outgoing": False, "assist": False}
+    st.set_visible("incoming", True)  # changes made while hidden stay hidden
+    assert out[-1]["visible"] is False
+    out.clear()
+    assert not st.hide_all("toggle")
+    vis = {m["lane"]: m["visible"] for m in out if m["t"] == "visibility"}
+    assert vis == {"incoming": True, "outgoing": False, "assist": True}  # user's own choice is kept
+
+
+def test_transcript_only_does_not_repeat_source() -> None:
+    st, out, _ = make(mt={"backend": "none"})
+    st.on_asr(AsrPartial("incoming", 1, "same text", 4, 0.0))
+    st.on_mt(MtResult("incoming", 1, 1, "same text", False, "none"))
+    m = subs(out)[-1]
+    assert m["text"] == "same text" and m["src"] == ""
+
+
+def test_assist_hidden_in_share_mode_and_cleared() -> None:
+    st, out, clock = make()
+    st.monitors = [{"name": "X", "primary": True}]
+    st.show_assist("• Да, конечно")
+    assert subs(out, "assist")[-1]["text"] == "• Да, конечно"
+    st.share_mode("on")
+    assert {"t": "visibility", "lane": "assist", "visible": False} in out
+    st.share_mode("off")
+    assert out[-1] == {"t": "visibility", "lane": "assist", "visible": True}
+    clock.t += st.cfg.assist.show_sec + 1
+    st.tick()
+    assert {"t": "clear", "lane": "assist"} in out
+    snap = st.snapshot()
+    assert "assist" in snap[0]["lanes"]
+
+
+# ------------------------------------------------------------------ assist
+
+
+def test_prompt_and_cleaning() -> None:
+    msgs = build_messages([("THEM", "Can you send the report today?")], "ru")
+    assert "Russian" in msgs[0]["content"] and "THEM: Can you send the report today?" in msgs[1]["content"]
+    assert clean("- Да, пришлю\n* Сегодня вечером\n• третий") == "• Да, пришлю\n• Сегодня вечером"
+
+
+async def test_assistant_suggests_and_cancels() -> None:
+    shown: list[str] = []
+    calls: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        chunks = ["• Да, ", "конечно\n• Сегодня"]
+        body = "".join(f'data: {json.dumps({"choices": [{"delta": {"content": c}}]})}\n\n' for c in chunks)
+        return httpx.Response(200, text=body + "data: [DONE]\n\n")
+
+    a = Assistant(Config(), shown.append, lambda c, ok, m: None)
+    a._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    a.server.ready.set()
+    a.heard("ok")  # too short: no suggestion
+    a.said("Привет")
+    a.heard("Can you send me the report today?")
+    await asyncio.sleep(0.1)
+    assert shown == ["• Да, конечно\n• Сегодня"]
+    assert "ME: Привет" in calls[-1]["messages"][1]["content"]
+    a.heard("And also the slides for tomorrow?")
+    a.them_speaking()  # they keep talking: the pending draft is dropped
+    await asyncio.sleep(0.1)
+    assert len(shown) == 1
+    await a._client.aclose()

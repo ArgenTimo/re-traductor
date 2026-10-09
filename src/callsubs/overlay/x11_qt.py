@@ -29,7 +29,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from callsubs.overlay.layout import PAD_Y, LaneState, Layout, compose, parse_rgba
 from callsubs.overlay.protocol import Message, OverlayClient
 
-LANES = ("incoming", "outgoing")
+LANES = ("incoming", "outgoing", "assist")
 OUTLINE_PX = 2
 ANIM_MS = 120
 FADE_MS = 400
@@ -192,7 +192,7 @@ class LaneWindow(QWidget):
         self.state = LaneState(
             text=str(m.get("text") or ""), src=str(m.get("src") or ""), final=final,
             unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
-            label=m.get("label"),
+            label=m.get("label"), max_lines=m.get("max_lines"),
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

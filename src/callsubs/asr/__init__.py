@@ -33,12 +33,17 @@ def sherpa_choice(cfg: Config, chunk: int, why: str) -> AsrChoice:
 
     want = cfg.asr.device
     if want != "cpu":
-        ready = sherpa_nemotron.cuda_build() and models.is_installed(nemotron_gpu_model(chunk))
+        # on the GPU a smaller chunk is cheap and gives earlier first words (DL-29); the CPU
+        # fallback below keeps the configured chunk
+        fast = cfg.asr.gpu_chunk_ms
+        gpu_chunk = fast if fast and models.is_installed(nemotron_gpu_model(fast)) else chunk
+        ready = sherpa_nemotron.cuda_build() and models.is_installed(nemotron_gpu_model(gpu_chunk))
         if want == "cuda" and not ready:
+            model = nemotron_gpu_model(gpu_chunk)
             raise RuntimeError("asr.device=cuda needs the CUDA build of sherpa-onnx and the fp32 model: "
-                               f"scripts/enable-cuda-asr.sh && callsubs models download {nemotron_gpu_model(chunk)}")
+                               f"scripts/enable-cuda-asr.sh && callsubs models download {model}")
         if ready and (want == "cuda" or models.nvidia_ok()):
-            return AsrChoice("sherpa-nemotron", nemotron_gpu_model(chunk), f"{why}; NVIDIA GPU (CUDA)", "cuda")
+            return AsrChoice("sherpa-nemotron", nemotron_gpu_model(gpu_chunk), f"{why}; NVIDIA GPU (CUDA)", "cuda")
     return AsrChoice("sherpa-nemotron", nemotron_model(chunk), why, "cpu")
 
 

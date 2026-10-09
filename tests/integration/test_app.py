@@ -169,3 +169,22 @@ async def test_bleed_of_incoming_into_mic_is_hidden(fake_app: app_mod.App, monke
         assert app.bleed.suppressed >= 1
     finally:
         await app.shutdown()
+
+
+async def test_ctl_hide_all_scope_and_assist(fake_app: app_mod.App) -> None:
+    app = fake_app
+    await app.setup()
+    try:
+        r = await app._on_control({"cmd": "hide_all", "arg": "on"})
+        assert r == {"ok": True, "hidden_all": True}
+        assert (await app._on_control({"cmd": "hide_all", "arg": "bogus"}))["ok"] is False
+        r = await app._on_control({"cmd": "scope", "arg": "turn"})
+        assert r["scope"] == {"incoming": "turn", "outgoing": "turn"}
+        r = await app._on_control({"cmd": "scope", "arg": "sentence", "lane": "outgoing"})
+        assert r["scope"] == {"outgoing": "sentence"}
+        r = await app._on_control({"cmd": "assist", "arg": "on"})  # model not installed in the test env
+        assert r["ok"] is False and "models download" in r["error"]
+        st = await app._on_control({"cmd": "status"})
+        assert st["hidden_all"] and st["scope"]["incoming"] == "turn"
+    finally:
+        await app.shutdown()
