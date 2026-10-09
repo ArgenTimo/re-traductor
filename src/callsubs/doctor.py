@@ -319,6 +319,14 @@ class Doctor:
         from callsubs.mt.claude_api import api_key
         from callsubs.mt.claude_cli import cli_status
 
+        if self.cfg.mt.backend in ("local", "claude-api"):
+            self.add("translation", "claude CLI", "ok", f"not used (translator = {self.cfg.mt.backend})")
+            try:
+                plan = asyncio.run(hybrid.resolve_mode(self.cfg))
+                self.add("translation", "mode", "ok", f"{plan.mode}: {plan.reason}")
+            except RuntimeError as e:
+                self.add("translation", "mode", "fail", str(e), ["callsubs models download"])
+            return
         ok, why = asyncio.run(cli_status(self.cfg.mt.claude_cli.bin))
         if ok and self.probe_claude:
             code, out = _run([self.cfg.mt.claude_cli.bin, "-p", "Reply with: ok", "--model",
