@@ -255,13 +255,14 @@ async def test_x11_hotkey_grab_fires_action(monkeypatch: pytest.MonkeyPatch) -> 
         pytest.skip("no active window: session locked or idle, passive key grabs are not delivered")
     monkeypatch.setenv("XDG_SESSION_TYPE", "x11")
     fired: list[str] = []
-    cfg = HotkeysConfig(toggle_incoming="<Ctrl><Alt><Shift>F12", toggle_outgoing="<Ctrl><Alt><Shift>F11",
-                        share_mode="<Ctrl><Alt><Shift>F10", pause="<Ctrl><Alt><Shift>F9", quit="<Ctrl><Alt><Shift>F8")
+    # not F-keys: with Ctrl+Alt, XKB maps them to XF86Switch_VT_N (console switching)
+    cfg = HotkeysConfig(toggle_incoming="<Ctrl><Alt><Shift>9", toggle_outgoing="<Ctrl><Alt><Shift>8",
+                        share_mode="<Ctrl><Alt><Shift>7", pause="<Ctrl><Alt><Shift>6", quit="<Ctrl><Alt><Shift>5")
     hk = HotkeyManager(cfg, fired.append)
     hk._start_portal = lambda: _false()  # type: ignore[method-assign]
     assert await hk.start() == "x11"
     t0 = time.monotonic()
-    subprocess.run(["xdotool", "key", "ctrl+alt+shift+F12"], check=True)  # noqa: ASYNC221
+    subprocess.run(["xdotool", "key", "ctrl+alt+shift+9"], check=True)  # noqa: ASYNC221
     for _ in range(50):
         await asyncio.sleep(0.01)
         if fired:

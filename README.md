@@ -22,6 +22,8 @@ uv run callsubs models download           # ~1.8 ГБ: Silero VAD, Nemotron 3.5 
 uv run callsubs doctor                    # проверка окружения с конкретными командами исправления
 ```
 
+**NVIDIA GPU (рекомендуется, если машина занята другой работой):** `scripts/enable-cuda-asr.sh` ставит CUDA-сборку sherpa-onnx и fp32-модель Nemotron (+3 ГБ рантайма CUDA в venv, +2.5 ГБ модели) — распознавание уходит на видеокарту (RTF двух дорожек 0.33 против 0.93 на загруженном CPU). После `uv sync` скрипт надо запустить снова. Перевод на NVIDIA/AMD GPU включается сам (Vulkan-сборка llama.cpp).
+
 Модели и `llama-server` кладутся в `~/.local/share/callsubs/`, контрольные суммы сверяются с `src/callsubs/models.lock.json`. Для KDE/Sway/Hyprland (Wayland с layer-shell) — `scripts/install-system-deps.sh --layershell` и `uv sync --extra layershell`.
 
 ## Первый запуск
