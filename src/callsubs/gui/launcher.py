@@ -15,6 +15,8 @@ LANGS = [("en", "English"), ("ru", "Русский"), ("uk", "Українськ
 TRANSLATORS = [("local", "Local (Hy-MT2) — fast, free"), ("none", "No translation — subtitles only"),
                ("auto", "Auto"), ("hybrid", "Hybrid: local + Claude"),
                ("claude-cli", "Claude session (claude CLI)"), ("claude-api", "Claude API (key)")]
+FADES = [(0.0, "Never — keep everything on screen"), (30.0, "After 30 s of silence"),
+         (15.0, "After 15 s of silence"), (6.0, "After 6 s of silence"), (3.0, "After 3 s of silence")]
 SCOPES = [("sentence", "Last sentence"), ("utterance", "Since the last pause"),
           ("turn", "Whole turn (until I speak)")]
 
@@ -118,6 +120,14 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
     sc.setCurrentIndex(max(0, sc.findData(cfg.overlay.incoming.scope)))
     form.addRow("Show on screen", sc)
 
+    fade = QComboBox()
+    for sec, name in FADES:
+        fade.addItem(name, sec)
+    if fade.findData(cfg.segment.fade_after_sec) < 0:
+        fade.addItem(f"After {cfg.segment.fade_after_sec:g} s of silence", cfg.segment.fade_after_sec)
+    fade.setCurrentIndex(fade.findData(cfg.segment.fade_after_sec))
+    form.addRow("Subtitles disappear", fade)
+
     assist = QCheckBox("Reply suggestions (local, visible only to me)")
     assist.setChecked(cfg.assist.enabled)
     form.addRow(assist)
@@ -143,7 +153,7 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
     new.audio.mic = str(mic.currentData())
     new.mt.backend = tr.currentData()
     new.overlay.incoming.scope = sc.currentData()
-    new.overlay.outgoing.scope = sc.currentData()
+    new.segment.fade_after_sec = float(fade.currentData())
     new.assist.enabled = assist.isChecked()
     save_config(new, config_path)
     app.processEvents()

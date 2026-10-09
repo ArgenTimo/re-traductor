@@ -53,7 +53,7 @@ preroll_ms = 200
 [segment]
 max_utt_sec = 12.0
 max_words = 40
-fade_after_sec = 6.0
+fade_after_sec = 0.0          # тишина до исчезновения субтитров, с; 0 = не исчезают никогда (DL-40)
 
 [asr]
 backend = "auto"             # auto | sherpa-nemotron | nemo-gpu | whisper-chunked
@@ -125,9 +125,10 @@ show_source = true
 source_font_px = 18
 max_lines = 2
 show_previous = true
-scope = "utterance"          # sentence | utterance (с последней паузы) | turn (вся реплика до ответа)
+scope = "turn"               # sentence | utterance (с последней паузы) | turn (вся реплика до ответа; перевод
+                             # всей реплики целиком уточняется после каждой фразы, DL-39)
 turn_max_lines = 5
-turn_gap_sec = 8.0           # тишина, после которой реплика считается законченной
+turn_gap_sec = 20.0          # тишина, после которой реплика считается законченной
 
 [overlay.outgoing]
 visible = true
@@ -135,14 +136,15 @@ monitor = "focused"
 anchor = "bottom"
 margin_pct = 22
 max_width_pct = 70
-font_px = 26
-color = "#FFFFFF"
-background = "rgba(0,0,0,0.55)"
+font_px = 24
+color = "#B8C2CC"            # приглушённее входящей: ярче всего — перевод на мой язык (DL-39)
+background = "rgba(0,0,0,0.40)"
 show_source = false
 source_font_px = 16
 max_lines = 2
 show_previous = false
 label = true                 # метка "EN ⟵ RU"
+scope = "utterance"
 
 [overlay.assist]               # подсказки ответов: мелко, приглушённо, сверху; только мне
 anchor = "top"

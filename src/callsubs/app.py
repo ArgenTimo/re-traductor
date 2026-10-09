@@ -70,6 +70,9 @@ def make_vad() -> VadModel:
     return EnergyVad()
 
 
+TURN_REFINE_MAX_CHARS = 700  # longer turns keep the piecewise translation (prompt cost, VRAM ctx)
+
+
 def _warm_up_asr(asr: StreamingASR) -> None:
     """One silent decode (CUDA kernels, onnxruntime arenas), then a fresh stream."""
     with contextlib.suppress(Exception):
@@ -120,6 +123,7 @@ class App:
         self.children: dict[str, asyncio.subprocess.Process] = {}
         self._tasks: list[asyncio.Task[Any]] = []
         self._bg: set[asyncio.Future[Any]] = set()
+        self._turn_job: asyncio.Task[None] | None = None
         self._transcript: Any = None
         self.plan: hybrid.MtPlan | None = None
         self.started = time.monotonic()
@@ -283,6 +287,8 @@ class App:
         self.store.on_mt(r)
         if r.text:
             self.health.text_shown(r.lane, r.utt_id, r.final)
+        if r.final and r.lane == "incoming" and r.translator != "none" and not r.untranslated:
+            self._schedule_turn_refine()
         if r.final and self._transcript is not None and r.text:
             rec = {"t": datetime.now().isoformat(timespec="seconds"), "lane": r.lane, "utt": r.utt_id,
                    "src": r.src_text, "dst": r.text, "translator": r.translator}
@@ -452,6 +458,35 @@ class App:
         if self.assistant is not None and not self.stop_event.is_set():
             await self.assistant.start()
             log.info("reply suggestions on", model=self.cfg.assist.model)
+
+    def _schedule_turn_refine(self) -> None:
+        """Scope ``turn``: re-translate the whole turn as one text after each final (DL-39) — the
+        piecewise translations of short utterances read better once the model sees them together."""
+        local = getattr(self.factory, "_local", None)
+        job = self.store.turn_job("incoming")
+        if local is None or job is None or self.health.mt_slow or len(job[2]) > TURN_REFINE_MAX_CHARS:
+            return
+        if self._turn_job is not None:
+            self._turn_job.cancel()
+        self._turn_job = asyncio.create_task(self._refine_turn(local, job), name="turn-refine")
+
+    async def _refine_turn(self, local: Any, job: tuple[int, int, str]) -> None:
+        from callsubs.mt.base import MTRequest
+
+        gen, count, text = job
+        await asyncio.sleep(0.15)
+        # lowest priority: never delays a final or an incoming partial
+        await self.gate.finals_idle.wait()
+        await self.gate.incoming_idle.wait()
+        src, dst = self.cfg.lane_langs("incoming")
+        out = ""
+        try:
+            async for piece in local.translate(MTRequest("incoming", 0, 0, src, dst, text, True)):
+                out = piece
+        except Exception as e:
+            log.debug("turn refinement failed", error=str(e))
+            return
+        self.store.apply_turn_refined("incoming", gen, count, out)
 
     def _background(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)

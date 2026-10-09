@@ -38,7 +38,7 @@ def fake_app(monkeypatch: pytest.MonkeyPatch) -> app_mod.App:
     monkeypatch.setattr(hybrid, "resolve_mode", plan)
     tr = FakeTr(delay=0.005)
     monkeypatch.setattr(hybrid.TranslatorFactory, "lane_set", lambda self, p, ln: TranslatorSet(tr, tr, debounce_ms=0))
-    cfg = Config(segment={"fade_after_sec": 1.5})  # type: ignore[arg-type]
+    cfg = Config(segment={"fade_after_sec": 1.5}, overlay={"incoming": {"scope": "utterance"}})  # type: ignore[arg-type]
     return app_mod.App(cfg, tray=False, overlay=False, hotkeys=False)
 
 

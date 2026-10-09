@@ -4,7 +4,7 @@ Source of truth for subtitles and lane visibility/placement; the overlay only dr
 
 - current utterance = everything said since the last pause, translated as it grows;
 - when the next utterance starts, the finished one moves to the dimmed "previous" line;
-- ``fade_after_sec`` of silence after a final → ``clear`` (overlay fades out);
+- ``fade_after_sec`` of silence after a final → ``clear`` (overlay fades out; 0 = never);
 - translation results with an older revision, or partials after the final, are dropped;
   a late Claude refinement of the previous utterance updates the "previous" line;
 - share mode (``ctl share-mode``) applies ``[share_mode]`` and restores the saved views;
@@ -79,6 +79,8 @@ class Turn:
     dst: list[str]
     src: list[str]
     broken: bool = False  # the other lane spoke: the next utterance starts a new turn
+    gen: int = 0
+    refined: tuple[int, str] | None = None  # whole-turn re-translation of the first N utterances
 
 
 class SubtitleStore:
@@ -98,11 +100,38 @@ class SubtitleStore:
         self.paused = False
         self.labels = {ln: self._label(ln) for ln in LANES}
         self.scope: dict[Lane, Scope] = {ln: cfg.overlay.lane(ln).scope for ln in LANES}
-        self.turn: dict[Lane, Turn] = {ln: Turn([], []) for ln in LANES}
+        self._turn_gen = 0
+        self.turn: dict[Lane, Turn] = {ln: self._new_turn() for ln in LANES}
         self.hidden_all = False
         self.assist_on = cfg.assist.enabled
         self.assist_text: str | None = None
         self.assist_at = 0.0
+
+    def _new_turn(self) -> Turn:
+        self._turn_gen += 1
+        return Turn([], [], gen=self._turn_gen)
+
+    # ------------------------------------------------------------------ whole-turn refinement
+
+    def turn_job(self, ln: Lane) -> tuple[int, int, str] | None:
+        """(turn gen, utterances covered, joined source) when a turn of ≥ 2 finished utterances can be
+        re-translated as one coherent text; None otherwise."""
+        cur = self.cur[ln]
+        if self.scope[ln] != "turn" or cur is None or not cur.final:
+            return None
+        t = self.turn[ln]
+        if not t.dst:
+            return None
+        src = " ".join(x for x in [*t.src, cur.src] if x)
+        return (t.gen, len(t.dst) + 1, src) if src else None
+
+    def apply_turn_refined(self, ln: Lane, gen: int, count: int, text: str) -> bool:
+        t = self.turn[ln]
+        if t.gen != gen or not text.strip():
+            return False  # the turn has ended meanwhile
+        t.refined = (count, text.strip())
+        self._emit(ln)
+        return True
 
     def _label(self, lane: Lane) -> str | None:
         st = self.cfg.overlay.lane(lane)
@@ -212,12 +241,17 @@ class SubtitleStore:
         gap = cur is not None and self.clock() - cur.final_at > self.cfg.overlay.lane(ln).turn_gap_sec
         new_turn = t.broken or gap or cur is None
         if new_turn:
-            self.turn[ln] = Turn([], [])
+            self.turn[ln] = self._new_turn()
         if cur is not None:
             if self.scope[ln] == "turn" and not new_turn and (cur.dst or cur.src):
                 t.dst.append(cur.dst or cur.src)
                 t.src.append(cur.src)
                 self.prev[ln] = None
+            elif self.scope[ln] == "turn":
+                # the finished turn stays visible as the dimmed "previous" line: context is not lost
+                whole = self._turn_text(t, cur)
+                keep = self.cfg.overlay.lane(ln).show_previous and whole
+                self.prev[ln] = (cur.id, whole) if keep else None
             else:
                 keep = self.cfg.overlay.lane(ln).show_previous and (cur.dst or cur.src)
                 self.prev[ln] = (cur.id, cur.dst or cur.src) if keep else None
@@ -231,10 +265,10 @@ class SubtitleStore:
         fade = self.cfg.segment.fade_after_sec
         for ln in LANES:
             cur = self.cur[ln]
-            if cur is not None and cur.asr_final and now - cur.final_at >= fade:
+            if fade > 0 and cur is not None and cur.asr_final and now - cur.final_at >= fade:
                 self.cur[ln] = None
                 self.prev[ln] = None
-                self.turn[ln] = Turn([], [])
+                self.turn[ln] = self._new_turn()
                 self.send({"t": "clear", "lane": ln})
         if self.assist_text and now - self.assist_at >= self.cfg.assist.show_sec:
             self.clear_assist()
@@ -244,9 +278,17 @@ class SubtitleStore:
             if self.cur[ln] is not None or self.prev[ln] is not None:
                 self.cur[ln] = None
                 self.prev[ln] = None
-                self.turn[ln] = Turn([], [])
+                self.turn[ln] = self._new_turn()
                 self.send({"t": "clear", "lane": ln})
         self.clear_assist()
+
+    @staticmethod
+    def _turn_text(t: Turn, cur: Shown) -> str:
+        parts = [*t.dst, cur.dst or cur.src]
+        start, lead = 0, ""
+        if t.refined is not None and t.refined[0] <= len(parts):
+            start, lead = t.refined  # coherent re-translation replaces the piecewise one
+        return " ".join(([lead] if lead else []) + [p for p in parts[start:] if p])
 
     def _sub(self, ln: Lane) -> Message:
         cur = self.cur[ln]
@@ -258,14 +300,12 @@ class SubtitleStore:
         scope = self.scope[ln]
         if scope == "turn":
             t = self.turn[ln]
-            head = " ".join(x for x in t.dst if x)
-            if head:
-                text = f"{head} {text}".strip() if text else head
-                if unstable is not None:
-                    unstable += len(head) + 1
+            text = self._turn_text(t, Shown(cur.id, dst=cur.dst))
+            refined_all = t.refined is not None and t.refined[0] > len(t.dst)
+            if unstable is not None:
+                unstable = None if refined_all or not cur.dst else unstable + len(text) - len(cur.dst)
             src = " ".join([*(x for x in t.src if x), cur.src]).strip()
             max_lines = style.turn_max_lines
-            prev = None
         elif scope == "sentence":
             text, start = last_sentence(text)
             if unstable is not None:

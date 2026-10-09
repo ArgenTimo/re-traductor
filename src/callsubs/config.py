@@ -72,7 +72,7 @@ class VadConfig(_Section):
 class SegmentConfig(_Section):
     max_utt_sec: float = Field(12.0, gt=1.0)
     max_words: int = Field(40, ge=5)
-    fade_after_sec: float = Field(6.0, gt=0.0)
+    fade_after_sec: float = Field(0.0, ge=0.0)  # silence before the subtitles fade out; 0 = never (DL-40)
 
 
 class AsrConfig(_Section):
@@ -161,14 +161,15 @@ class LaneStyle(_Section):
     max_lines: int = Field(2, ge=1, le=10)
     show_previous: bool = True
     label: bool = False
-    scope: Scope = "utterance"  # sentence | utterance (since the last pause) | turn (until the other side speaks)
+    scope: Scope = "turn"  # sentence | utterance (since the last pause) | turn (until the other side speaks)
     turn_max_lines: int = Field(5, ge=1, le=20)
-    turn_gap_sec: float = Field(8.0, gt=0)  # silence that ends a "turn" even if the other side stays quiet
+    turn_gap_sec: float = Field(20.0, gt=0)  # silence that ends a "turn" even if the other side stays quiet
 
 
 def _outgoing_style() -> LaneStyle:
-    return LaneStyle(margin_pct=22, font_px=26, color="#FFFFFF", show_source=False, source_font_px=16,
-                     show_previous=False, label=True)
+    # dimmer and smaller than incoming: the translation into my language is the brightest text (DL-39)
+    return LaneStyle(margin_pct=22, font_px=24, color="#B8C2CC", background="rgba(0,0,0,0.40)", show_source=False,
+                     source_font_px=16, show_previous=False, label=True, scope="utterance")
 
 
 def _assist_style() -> LaneStyle:

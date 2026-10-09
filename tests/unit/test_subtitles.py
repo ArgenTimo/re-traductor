@@ -18,6 +18,9 @@ class Clock:
 def make(**cfg: Any) -> tuple[SubtitleStore, list[dict[str, Any]], Clock]:
     out: list[dict[str, Any]] = []
     clock = Clock()
+    # v1 behaviour: one utterance at a time, fading after 6 s of silence
+    cfg.setdefault("overlay", {"incoming": {"scope": "utterance"}})
+    cfg.setdefault("segment", {"fade_after_sec": 6.0})
     return SubtitleStore(Config(**cfg), out.append, clock), out, clock
 
 

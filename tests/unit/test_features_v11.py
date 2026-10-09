@@ -80,9 +80,63 @@ def test_scope_turn_ends_after_long_silence() -> None:
     assert subs(out)[-1]["text"] == "Два."
 
 
+def test_turn_refinement_replaces_piecewise_translation() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
+    final(st, "incoming", 1, "I think", "Я думаю", 1)
+    assert st.turn_job("incoming") is None  # one utterance: nothing to merge
+    clock.t += 1
+    final(st, "incoming", 2, "we should go.", "мы должны идти.", 2)
+    job = st.turn_job("incoming")
+    assert job is not None and job[1:] == (2, "I think we should go.")
+    assert st.apply_turn_refined("incoming", job[0], job[1], "Думаю, нам пора.")
+    assert subs(out)[-1]["text"] == "Думаю, нам пора."
+    # the next utterance is appended after the refined head while it is being spoken
+    st.on_asr(AsrPartial("incoming", 3, "Now", 0, 0.0))  # type: ignore[arg-type]
+    st.on_mt(MtResult("incoming", 3, 3, "Сейчас", False, "local", unstable_from=0))
+    m = subs(out)[-1]
+    assert m["text"] == "Думаю, нам пора. Сейчас" and m["unstable_from"] == len("Думаю, нам пора. ")
+
+
+def test_stale_turn_refinement_is_ignored() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    clock.t += 1
+    final(st, "incoming", 2, "Two.", "Два.", 2)
+    job = st.turn_job("incoming")
+    assert job is not None
+    final(st, "outgoing", 1, "Да", "Yes", 3)
+    clock.t += 1
+    final(st, "incoming", 3, "Three.", "Три.", 4)  # a new turn began meanwhile
+    assert not st.apply_turn_refined("incoming", job[0], job[1], "Один, два.")
+    assert subs(out)[-1]["text"] == "Три."
+
+
+def test_defaults_never_fade_and_keep_previous_turn() -> None:
+    st, out, clock = make()
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    clock.t += 1
+    final(st, "incoming", 2, "Two.", "Два.", 2)
+    clock.t += 600
+    st.tick()
+    assert subs(out)[-1]["text"] == "Один. Два."  # still on screen after 10 minutes
+    final(st, "outgoing", 1, "Да", "Yes", 3)
+    final(st, "incoming", 3, "Three.", "Три.", 4)
+    m = subs(out)[-1]
+    assert m["text"] == "Три." and m["prev"] == "Один. Два."  # the finished turn stays as context
+
+
+def test_fade_is_configurable() -> None:
+    st, out, clock = make(segment={"fade_after_sec": 3})
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    clock.t += 3.1
+    st.tick()
+    assert out[-1] == {"t": "clear", "lane": "incoming"}
+
+
 def test_set_scope_cycles_and_validates() -> None:
     st, _out, _ = make()
-    assert st.set_scope(["incoming"], "next") == {"incoming": "turn"}
+    assert st.scope["incoming"] == "turn"  # default: the whole turn accumulates (DL-39)
+    assert st.set_scope(["incoming"], "next") == {"incoming": "sentence"}
     assert st.set_scope(["incoming", "outgoing"], "sentence") == {"incoming": "sentence", "outgoing": "sentence"}
     with pytest.raises(ValueError):
         st.set_scope(["incoming"], "everything")
