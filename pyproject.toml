@@ -37,7 +37,7 @@ dev = [
 ]
 
 [project.scripts]
-callsubs = "callsubs.cli:app"
+callsubs = "callsubs.cli:main"
 
 [build-system]
 requires = ["hatchling"]

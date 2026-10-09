@@ -30,7 +30,7 @@ from callsubs.asr import threads_for
 from callsubs.asr.base import StreamingASR
 from callsubs.audio.bleed import BleedFilter
 from callsubs.audio.capture import AudioCapture, DefaultDeviceWatcher, Frame
-from callsubs.audio.vad import EnergyVad, SileroVad, VadModel
+from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
 from callsubs.bus import AsrFinal, AsrPartial, Event, MtResult, SpeechEnd, SpeechStart
 from callsubs.config import LANES, Config, Lane
 from callsubs.health import Health
@@ -50,12 +50,17 @@ def pipeline_params(cfg: Config) -> PipelineParams:
         vad_threshold=cfg.vad.threshold, min_speech_ms=cfg.vad.min_speech_ms, pause_ms=cfg.vad.pause_ms,
         preroll_ms=cfg.vad.preroll_ms, reset_after_silence_sec=cfg.asr.reset_after_silence_sec,
         reset_min_stream_sec=cfg.asr.reset_min_stream_sec,
+        reset_force_stream_sec=cfg.asr.reset_force_stream_sec,
         segment=SegmentParams(cfg.segment.max_utt_sec, cfg.segment.max_words, cfg.asr.late_tail_ms),
     )
 
 
 def make_vad() -> VadModel:
     if models.is_installed("silero-vad"):
+        from callsubs.asr.sherpa_nemotron import cuda_build
+
+        if cuda_build():  # never load a second onnxruntime next to sherpa's CUDA one (DL-26)
+            return SherpaSileroVad(models.model_path("silero-vad"))
         return SileroVad(models.model_path("silero-vad"))
     log.warning("Silero VAD not installed, using an energy VAD: run `callsubs models download`")
     return EnergyVad()
@@ -145,9 +150,13 @@ class App:
             gate_db = self.cfg.audio.mic_gate_dbfs
             out.gate.suppressed = lambda: inc.speaking and out.level_db < gate_db
         if self.cfg.session.save_transcript:
-            paths.transcripts_dir().mkdir(parents=True, exist_ok=True)
-            fn = paths.transcripts_dir() / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-            self._transcript = open(fn, "a", encoding="utf-8")  # noqa: SIM115, ASYNC230 - tiny, closed in shutdown
+            # speech text: private to the user (dir 0700, file 0600 regardless of umask)
+            tdir = paths.transcripts_dir()
+            tdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            tdir.chmod(0o700)
+            fn = tdir / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+            fd = os.open(fn, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+            self._transcript = os.fdopen(fd, "a", encoding="utf-8")
             log.info("saving transcript", path=str(fn))
 
     async def start(self) -> None:

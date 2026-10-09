@@ -15,10 +15,31 @@ class AsrChoice:
     backend: str
     model: str | None
     reason: str
+    device: str = "cpu"
 
 
 def nemotron_model(chunk_ms: int) -> str:
     return f"nemotron-3.5-{chunk_ms}ms-int8"
+
+
+def nemotron_gpu_model(chunk_ms: int) -> str:
+    return f"nemotron-3.5-{chunk_ms}ms-fp32"
+
+
+def sherpa_choice(cfg: Config, chunk: int, why: str) -> AsrChoice:
+    """CPU int8 or CUDA fp32 (DL-26): CUDA when the sherpa wheel has the CUDA provider, an NVIDIA
+    GPU works and the fp32 model is downloaded (or ``asr.device = "cuda"``)."""
+    from callsubs.asr import sherpa_nemotron
+
+    want = cfg.asr.device
+    if want != "cpu":
+        ready = sherpa_nemotron.cuda_build() and models.is_installed(nemotron_gpu_model(chunk))
+        if want == "cuda" and not ready:
+            raise RuntimeError("asr.device=cuda needs the CUDA build of sherpa-onnx and the fp32 model: "
+                               f"scripts/enable-cuda-asr.sh && callsubs models download {nemotron_gpu_model(chunk)}")
+        if ready and (want == "cuda" or models.nvidia_ok()):
+            return AsrChoice("sherpa-nemotron", nemotron_gpu_model(chunk), f"{why}; NVIDIA GPU (CUDA)", "cuda")
+    return AsrChoice("sherpa-nemotron", nemotron_model(chunk), why, "cpu")
 
 
 def _lane_chunk(cfg: Config, lane: Lane) -> int:
@@ -46,8 +67,11 @@ def select(cfg: Config, lane: Lane) -> AsrChoice:
     if backend == "auto":
         if nemo_gpu.nemo_installed() and nemo_gpu.cuda_available():
             return AsrChoice("nemo-gpu", None, "CUDA GPU and NeMo available")
-        if sherpa_nemotron.supports(lang) and models.is_installed(nemotron_model(chunk)):
-            return AsrChoice("sherpa-nemotron", nemotron_model(chunk), f"Nemotron supports {lang!r}")
+        if sherpa_nemotron.supports(lang) and (models.is_installed(nemotron_model(chunk))
+                                               or models.is_installed(nemotron_gpu_model(chunk))):
+            choice = sherpa_choice(cfg, chunk, f"Nemotron supports {lang!r}")
+            if choice.model and models.is_installed(choice.model):
+                return choice
         if whisper_chunked.supports(lang) and whisper_available():
             why = "Nemotron model missing" if sherpa_nemotron.supports(lang) else f"Nemotron lacks {lang!r}"
             return AsrChoice("whisper-chunked", "whisper-large-v3-turbo", why)
@@ -56,7 +80,7 @@ def select(cfg: Config, lane: Lane) -> AsrChoice:
         raise RuntimeError(f"no ASR backend for language {lang!r}: install the whisper extra and "
                            "`callsubs models download whisper-large-v3-turbo`")
     if backend == "sherpa-nemotron":
-        return AsrChoice(backend, nemotron_model(chunk), "configured")
+        return sherpa_choice(cfg, chunk, "configured")
     if backend == "whisper-chunked":
         return AsrChoice(backend, "whisper-large-v3-turbo", "configured")
     return AsrChoice(backend, None, "configured")
@@ -79,7 +103,7 @@ def create(cfg: Config, lane: Lane, choice: AsrChoice, threads: int) -> Streamin
         assert choice.model
         if not models.is_installed(choice.model):
             raise RuntimeError(f"ASR model {choice.model} is not installed: callsubs models download {choice.model}")
-        return SherpaNemotronASR(models.model_dir(choice.model), lang, threads)
+        return SherpaNemotronASR(models.model_dir(choice.model), lang, threads, choice.device)
     if choice.backend == "whisper-chunked":
         from callsubs.asr.whisper_chunked import WhisperChunkedASR
 

@@ -17,7 +17,6 @@ from typing import Any
 
 import numpy as np
 
-from callsubs import models
 from callsubs.config import Config, Lane
 
 SR = 16000
@@ -108,23 +107,15 @@ class LaneStats:
 
 
 def make_vad() -> Any:
-    from callsubs.audio.vad import EnergyVad, SileroVad
+    from callsubs.app import make_vad as app_make_vad
 
-    if models.is_installed("silero-vad"):
-        return SileroVad(models.model_path("silero-vad"))
-    return EnergyVad()
+    return app_make_vad()
 
 
 def pipeline_params(cfg: Config) -> Any:
-    from callsubs.segment import PipelineParams, SegmentParams
+    from callsubs.app import pipeline_params as app_params
 
-    return PipelineParams(
-        vad_threshold=cfg.vad.threshold, min_speech_ms=cfg.vad.min_speech_ms, pause_ms=cfg.vad.pause_ms,
-        preroll_ms=cfg.vad.preroll_ms, reset_after_silence_sec=cfg.asr.reset_after_silence_sec,
-        reset_min_stream_sec=cfg.asr.reset_min_stream_sec,
-        segment=SegmentParams(cfg.segment.max_utt_sec, cfg.segment.max_words, cfg.asr.late_tail_ms),
-    )
-
+    return app_params(cfg)
 
 def run_lane_on_files(pipe: Any, wavs: list[Path], realtime: bool, stats: LaneStats, chunk_ms: int = 20) -> None:
     """Feed fixtures through a SpeechPipeline; measure per-mark latencies (TESTING §3)."""

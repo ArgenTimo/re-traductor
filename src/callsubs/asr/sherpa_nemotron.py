@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -46,26 +48,88 @@ def supports(lang: str) -> bool:
     return language_key(lang) is not None
 
 
-_recognizers: dict[tuple[str, int], Any] = {}
+_recognizers: dict[tuple[str, int, str], Any] = {}
 _lock = threading.Lock()
+used_cuda = False  # see callsubs.cli.main: CUDA sessions must not be torn down by the GC at exit
+# The CUDA recogniser aborts ("double free or corruption") when it is used from more than one OS
+# thread — even strictly serialised. Every CUDA call therefore runs on ONE dedicated thread
+# (DL-26); CPU recognisers stay shared and thread-safe.
+_gpu_pool: ThreadPoolExecutor | None = None
 
 
-def get_recognizer(model_dir: Path, threads: int) -> Any:
+def on_gpu_thread[R](fn: Callable[[], R]) -> R:
+    global _gpu_pool
+    with _lock:
+        if _gpu_pool is None:
+            _gpu_pool = ThreadPoolExecutor(1, thread_name_prefix="asr-cuda")
+    return _gpu_pool.submit(fn).result()
+
+
+def cuda_build() -> bool:
+    """True if the installed sherpa-onnx wheel ships the onnxruntime CUDA provider (DL-26)."""
+    import importlib.util
+
+    spec = importlib.util.find_spec("sherpa_onnx")
+    if spec is None or not spec.submodule_search_locations:
+        return False
+    return any((Path(p) / "lib/libonnxruntime_providers_cuda.so").exists() for p in spec.submodule_search_locations)
+
+
+def preload_cuda_libs() -> int:
+    """dlopen CUDA 12 / cuDNN 9 runtime libraries from the ``nvidia-*-cu12`` wheels (RTLD_GLOBAL),
+    so onnxruntime finds them without LD_LIBRARY_PATH. Returns the number of libraries loaded."""
+    import ctypes
+    import site
+
+    libs: list[Path] = []
+    for sp in site.getsitepackages():
+        libs += sorted(Path(sp).glob("nvidia/*/lib/lib*.so*"))
+    pending, loaded = libs, 0
+    for _ in range(4):  # dependency order is unknown: retry until nothing new loads
+        rest = []
+        for lib in pending:
+            try:
+                ctypes.CDLL(str(lib), mode=ctypes.RTLD_GLOBAL)
+                loaded += 1
+            except OSError:
+                rest.append(lib)
+        if len(rest) == len(pending):
+            break
+        pending = rest
+    return loaded
+
+
+def model_files(model_dir: Path) -> tuple[str, str, str]:
+    """int8 export (CPU) or fp32 export (GPU: int8 ops fall back to CPU on the CUDA provider)."""
+    if (model_dir / "encoder.int8.onnx").exists():
+        return "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx"
+    return "encoder.onnx", "decoder.onnx", "joiner.onnx"
+
+
+def get_recognizer(model_dir: Path, threads: int, provider: str = "cpu") -> Any:
+    if provider == "cuda" and threading.current_thread().name.split("_")[0] != "asr-cuda":
+        return on_gpu_thread(lambda: get_recognizer(model_dir, threads, provider))
     import sherpa_onnx
 
-    key = (str(model_dir), threads)
+    key = (str(model_dir), threads, provider)
     with _lock:
         rec = _recognizers.get(key)
         if rec is None:
+            if provider == "cuda":
+                global used_cuda
+                used_cuda = True
+                preload_cuda_libs()
+            enc, dec, join = model_files(model_dir)
             rec = sherpa_onnx.OnlineRecognizer.from_transducer(
                 tokens=str(model_dir / "tokens.txt"),
-                encoder=str(model_dir / "encoder.int8.onnx"),
-                decoder=str(model_dir / "decoder.int8.onnx"),
-                joiner=str(model_dir / "joiner.int8.onnx"),
+                encoder=str(model_dir / enc),
+                decoder=str(model_dir / dec),
+                joiner=str(model_dir / join),
                 num_threads=threads,
                 sample_rate=SR,
                 decoding_method="greedy_search",
                 enable_endpoint_detection=False,
+                provider=provider,
             )
             _recognizers[key] = rec
         return rec
@@ -81,38 +145,51 @@ class SherpaNemotronASR:
     sample_rate = SR
     continuous = True
 
-    def __init__(self, model_dir: Path, language: str, threads: int = 4) -> None:
+    def __init__(self, model_dir: Path, language: str, threads: int = 4, provider: str = "cpu") -> None:
         key = language_key(language)
         if key is None:
             raise ValueError(f"Nemotron 3.5 does not support language {language!r}")
         self.language = language
         self._key = key
-        self._rec = get_recognizer(model_dir, threads)
+        self.provider = provider
+        self._rec = get_recognizer(model_dir, threads, provider)
+        self._gpu = provider == "cuda"
         self._rtf = RtfMeter()
         self._stream = self._new_stream()
         self._last = ""
 
+    def _run[R](self, fn: Callable[[], R]) -> R:
+        return on_gpu_thread(fn) if self._gpu else fn()
+
     def _new_stream(self) -> Any:
-        st = self._rec.create_stream()
-        st.set_option("language", self._key)
-        return st
+        def make() -> Any:
+            st = self._rec.create_stream()
+            st.set_option("language", self._key)
+            return st
+
+        return self._run(make)
 
     def accept(self, pcm: PCM) -> None:
-        with self._rtf.timed() as t:
-            t.audio = pcm.size / SR
-            self._stream.accept_waveform(SR, np.ascontiguousarray(pcm, dtype=np.float32))
+        data = np.ascontiguousarray(pcm, dtype=np.float32)
+
+        def feed() -> None:
+            self._stream.accept_waveform(SR, data)
             while self._rec.is_ready(self._stream):
                 self._rec.decode_stream(self._stream)
 
+        with self._rtf.timed() as t:
+            t.audio = pcm.size / SR
+            self._run(feed)
+
     def poll(self) -> ASRUpdate | None:
-        text: str = self._rec.get_result(self._stream)
+        text: str = self._run(lambda: str(self._rec.get_result(self._stream)))
         if text == self._last:
             return None
         self._last = text
         return ASRUpdate(text, stable_prefix_rnnt(text))
 
     def finalize(self) -> str:
-        return str(self._rec.get_result(self._stream))
+        return self._run(lambda: str(self._rec.get_result(self._stream)))
 
     def reset(self) -> None:
         self._stream = self._new_stream()

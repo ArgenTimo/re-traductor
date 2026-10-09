@@ -55,20 +55,7 @@ def resolve_gpu_layers(cfg: MtLocalConfig, binary: Path | None) -> int:
     if cfg.gpu_layers != "auto":
         return int(cfg.gpu_layers)
     gpu_build = binary is not None and models.llama_server_has_gpu_backend(binary)
-    return 99 if gpu_build and (models.has_vulkan_gpu() or _nvidia_ok()) else 0
-
-
-def _nvidia_ok() -> bool:
-    import shutil
-    import subprocess
-
-    exe = shutil.which("nvidia-smi")
-    if not exe:
-        return False
-    try:
-        return subprocess.run([exe, "-L"], capture_output=True, timeout=5).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+    return 99 if gpu_build and (models.has_vulkan_gpu() or models.nvidia_ok()) else 0
 
 
 def list_devices(binary: Path) -> list[tuple[str, str]]:
@@ -136,8 +123,10 @@ class LlamaServer:
         if not mf.is_file():
             raise TranslatorError(f"model {self.cfg.model} not downloaded: callsubs models download {self.cfg.model}")
         self.gpu_layers = resolve_gpu_layers(self.cfg, binary)
+        # CPU: 2 slots (concurrent generations divide the cores); GPU: 4 (partial + final per lane)
+        slots = "4" if self.gpu_layers else "2"
         argv = [str(binary), "-m", str(mf), "--host", self.host, "--port", str(self.port),
-                "-c", "4096", "-np", "4", "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
+                "-c", "4096", "-np", slots, "--cont-batching", "--no-webui", "-t", str(self.cfg.threads),
                 "-ngl", str(self.gpu_layers), "--log-disable"]
         self.device = pick_device(self.cfg.device, list_devices(binary)) if self.gpu_layers else None
         if self.device:
@@ -159,8 +148,7 @@ class LlamaServer:
             log.info("starting llama-server", model=self.cfg.model, ngl=self.gpu_layers, device=self.device,
                      threads=self.cfg.threads)
             env = {**os.environ, "LLAMA_ARG_LOG_DISABLE": "1"}
-            # on CPU, yield to the ASR threads: a late translation is better than a dropped audio frame
-            self.proc = await proc.spawn(argv, nice=5 if self.gpu_layers == 0 else 0,
+            self.proc = await proc.spawn(argv,
                                          stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
                                          stdin=asyncio.subprocess.DEVNULL, env=env)
             if await self._wait_healthy(timeout=60):

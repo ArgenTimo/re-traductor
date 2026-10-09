@@ -277,3 +277,23 @@ async def test_slow_refine_does_not_block_next_final() -> None:
     await settle(2.0)
     assert any(r.translator == "claude-cli" for r in out)
     task.cancel()
+
+
+async def test_partials_wait_for_pending_finals_of_any_lane() -> None:
+    gate = PriorityGate()
+    slow = FakeTr(delay=0.08)
+    fast = FakeTr(delay=0.001)
+    inc, inc_out = make(TranslatorSet(slow, slow, debounce_ms=0), gate=gate)
+    outg, _ = make(TranslatorSet(fast, fast, debounce_ms=0), gate=gate)
+    outg.lane = "outgoing"
+    t1, t2 = asyncio.create_task(inc.run()), asyncio.create_task(outg.run())
+    inc.on_final(AsrFinal("incoming", 1, "one two three four", 1.0))  # ~0.4 s on the slow backend
+    await asyncio.sleep(0.02)
+    outg.on_partial(AsrPartial("outgoing", 1, "x y z", 2, 1.1))
+    await asyncio.sleep(0.15)
+    assert fast.reqs == []  # waits for the final
+    await settle(0.8)
+    assert any(r.final for r in inc_out) and fast.reqs
+    assert gate.finals_idle.is_set()
+    t1.cancel()
+    t2.cancel()

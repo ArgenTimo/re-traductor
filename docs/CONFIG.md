@@ -60,6 +60,7 @@ threads_outgoing = 2             # при общей модели: num_threads =
 late_tail_ms = 1000              # поздний хвост ASR дописывается к финалу (DL-5)
 reset_after_silence_sec = 3.0    # reset стрима только в длинной тишине (DL-4)
 reset_min_stream_sec = 60.0
+reset_force_stream_sec = 120.0   # старше — сброс в любой паузе длиннее late_tail (DL-27)
 
 [mt]
 backend = "auto"             # auto | local | claude-cli | claude-api | hybrid

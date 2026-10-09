@@ -127,3 +127,45 @@ async def test_second_instance_refused(fake_app: app_mod.App) -> None:
     with pytest.raises(ControlError):
         await other.setup()
     await fake_app.shutdown()
+
+
+async def test_transcript_is_private_and_only_when_enabled(fake_app: app_mod.App) -> None:
+    import os
+
+    from callsubs import paths
+
+    await fake_app.setup()
+    assert fake_app._transcript is None and not paths.transcripts_dir().exists()
+    await fake_app.shutdown()
+    fake_app.cfg.session.save_transcript = True
+    app2 = app_mod.App(fake_app.cfg, tray=False, overlay=False, hotkeys=False)
+    await app2.setup()
+    files = list(paths.transcripts_dir().iterdir())
+    assert len(files) == 1
+    assert oct(os.stat(files[0]).st_mode & 0o777) == "0o600"
+    assert oct(os.stat(paths.transcripts_dir()).st_mode & 0o777) == "0o700"
+    await app2.shutdown()
+
+
+async def test_bleed_of_incoming_into_mic_is_hidden(fake_app: app_mod.App, monkeypatch: pytest.MonkeyPatch) -> None:
+    same = "hello there friend. how are you doing today? " * 10
+    monkeypatch.setattr(app_mod, "create_asr", lambda cfg, ln, ch, th: FakeASR(same, lag_sec=0.2))
+    app = fake_app
+    got: list[dict[str, Any]] = []
+    app.overlay_server.broadcast = got.append  # type: ignore[method-assign]
+    app.store.send = got.append
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()
+    try:
+        pcm = tone_bursts([(0.3, 2.0)], total=3.5)
+        await feed(app, "incoming", pcm)
+        await asyncio.sleep(0.2)
+        await feed(app, "outgoing", pcm * 0.5)  # the mic hears the same words from the speakers
+        await asyncio.sleep(1.0)
+        assert any(m.get("lane") == "incoming" and m["t"] == "sub" for m in got)
+        assert not any(m.get("lane") == "outgoing" and m["t"] == "sub" and m.get("final") for m in got)
+        assert app.bleed.suppressed >= 1
+    finally:
+        await app.shutdown()

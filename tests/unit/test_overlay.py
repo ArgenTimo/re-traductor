@@ -195,6 +195,7 @@ def test_x11_window_is_click_through_and_does_not_steal_focus(tmp_path: Path) ->
     if not os.environ.get("DISPLAY"):
         pytest.skip("no X display")
     import subprocess
+    import sys
 
     from Xlib import X, display
     from Xlib.ext import shape
@@ -208,8 +209,8 @@ def test_x11_window_is_click_through_and_does_not_steal_focus(tmp_path: Path) ->
         root = d.screen().root
         active = root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
         before = int(active.value[0]) if active else 0
-        proc = subprocess.Popen([  # noqa: ASYNC220 - test helper processsys.executable, "-m", "callsubs.overlay", "--backend", "x11",
-                                 "--socket", str(server.path)])
+        argv = [sys.executable, "-m", "callsubs.overlay", "--backend", "x11", "--socket", str(server.path)]
+        proc = subprocess.Popen(argv)  # noqa: ASYNC220 - test helper process
         try:
             await asyncio.wait_for(ready.wait(), 15)
             server.broadcast({"t": "sub", "lane": "incoming", "id": 1, "rev": 1, "text": "Тест субтитров",

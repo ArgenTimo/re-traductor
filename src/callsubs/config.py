@@ -71,6 +71,7 @@ class SegmentConfig(_Section):
 
 class AsrConfig(_Section):
     backend: ASRName = "auto"
+    device: Literal["auto", "cpu", "cuda"] = "auto"  # sherpa-nemotron: cuda needs the CUDA wheel + fp32 model
     incoming_model: str = "auto"
     outgoing_model: str = "auto"
     incoming_chunk_ms: int = 320
@@ -80,6 +81,7 @@ class AsrConfig(_Section):
     late_tail_ms: int = Field(1000, ge=0, le=5000)
     reset_after_silence_sec: float = Field(3.0, gt=0.0)
     reset_min_stream_sec: float = Field(60.0, ge=0.0)
+    reset_force_stream_sec: float = Field(120.0, gt=0.0)
 
     @field_validator("incoming_chunk_ms", "outgoing_chunk_ms")
     @classmethod

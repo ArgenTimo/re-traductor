@@ -33,6 +33,12 @@ class ASRUpdate:
 - **Язык:** модель обусловливается языком через prompt-вектор; в sherpa-onnx — per-stream: `stream.set_option("language", "ru")` (DL-3). Допустимые коды — ключи `prompt_dictionary` из метаданных encoder; `auto`/пусто — автоопределение. Если язык дорожки не в словаре — бэкенд не выбирается (`auto` → whisper-chunked).
 - Поддерживаемые «готовые» языки (по карточке/обзорам): en, es, fr, it, pt, nl, de, tr, ru, uk, ar, hi, ja, ko, vi и др. Для остальных — fallback.
 
+### 2.1a `sherpa-nemotron` на NVIDIA GPU (CUDA) — DL-26
+- `asr.device = auto | cpu | cuda`. `auto` выбирает CUDA, если установлена CUDA-сборка sherpa-onnx (`scripts/enable-cuda-asr.sh`: `sherpa-onnx 1.13.8+cuda12.cudnn9` + рантайм из `nvidia-*-cu12`), `nvidia-smi` работает и скачана fp32-модель `nemotron-3.5-320ms-fp32` (2.5 ГБ; int8-операции CUDA-провайдер не поддерживает — с int8 RTF 3.8).
+- Библиотеки CUDA/cuDNN подгружаются из wheel'ов через `ctypes` (`RTLD_GLOBAL`), без `LD_LIBRARY_PATH`.
+- Ограничения рантайма: CUDA-распознаватель падает («double free or corruption»), если им пользуются из **нескольких потоков ОС** (даже строго по очереди) → все его вызовы идут через один выделенный поток `asr-cuda`; pip-`onnxruntime` нельзя грузить в тот же процесс → Silero VAD считается через `sherpa_onnx.VadModel` (окно 576 = 64 контекста + 512); уничтожение сессии сборщиком мусора на выходе тоже падает → `callsubs` после штатного завершения выходит через `os._exit`.
+- Замер (`bench asr`, load 27–28 из-за работы пользователя): RTF двух дорожек **0.33** (CPU int8 в тех же условиях — 0.93), WER en 8.4 %, ru 14.2 %, первый partial p50 0.7 с.
+
 ### 2.2 `nemo-gpu` (NVIDIA GPU)
 - **Статус:** реализован по API NeMo cache-aware streaming (`conformer_stream_step`, язык через `prompt_index` из `prompt_dictionary` модели), но **не проверен** на машине разработки — драйвер NVIDIA в рассинхроне (см. PROGRESS). Любая ошибка воркера → исключение, `auto` его выбирает только при рабочем CUDA и установленном NeMo.
 - Отдельный процесс `python -m callsubs.asr.nemo_gpu` (extra `gpu`: `nemo_toolkit[asr]`, torch CUDA). IPC — `multiprocessing` Pipe с numpy-буферами.
@@ -67,7 +73,7 @@ class ASRUpdate:
 
 - **Silero VAD v5 ONNX** (`onnxruntime`, 512 сэмплов = 32 мс), порог 0.5, гистерезис: start при 3 кадрах речи подряд (~96 мс), end при `pause_ms` тишины.
 - **Segmenter** (на дорожку) — конечный автомат из ARCHITECTURE §5:
-  - ASR-стрим непрерывный для всех бэкендов; высказывание = текст стрима от смещения `offset` (DL-4). `asr.reset()` — только когда тишина ≥ `reset_after_silence_sec` (3 с) и стрим старше `reset_min_stream_sec` (60 с), чтобы ограничить рост буферов.
+  - ASR-стрим непрерывный для всех бэкендов; высказывание = текст стрима от смещения `offset` (DL-4). `asr.reset()` — когда тишина ≥ `reset_after_silence_sec` (3 с) и стрим старше `reset_min_stream_sec` (60 с); если же говорящий не делает таких пауз, то стрим старше `reset_force_stream_sec` (120 с) сбрасывается в любой паузе длиннее окна позднего хвоста (1 с) — иначе память и стоимость декода растут неограниченно (DL-27). Тишина считается от фактического конца речи.
   - `SILENCE → SPEECH`: открыть высказывание, `offset` = текущая длина текста стрима.
   - В `SPEECH`: пробрасывать `partial`, отслеживать `stable_len`.
   - `SPEECH → SILENCE` (VAD `pause_ms` **или** `is_endpoint`): эмит `final` с текстом `[offset:]`, `offset` сдвигается в конец.

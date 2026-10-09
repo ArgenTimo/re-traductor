@@ -56,6 +56,36 @@ class SileroVad:
         return float(out[0, 0])
 
 
+class SherpaSileroVad:
+    """Silero v5 through sherpa-onnx's own onnxruntime (DL-26).
+
+    With the CUDA build of sherpa-onnx, loading the pip ``onnxruntime`` too puts two different
+    onnxruntime versions into one process → "double free or corruption". sherpa's VadModel gives a
+    thresholded decision instead of a probability; ``VadGate`` hysteresis still works on 0/1.
+    """
+
+    def __init__(self, model_path: Path, threshold: float = 0.5) -> None:
+        import sherpa_onnx
+
+        cfg = sherpa_onnx.VadModelConfig(
+            silero_vad=sherpa_onnx.SileroVadModelConfig(model=str(model_path), threshold=threshold,
+                                                        min_silence_duration=0.0, min_speech_duration=0.0,
+                                                        window_size=WINDOW),
+            sample_rate=SR, num_threads=1)
+        self._m = sherpa_onnx.VadModel.create(cfg)
+        self._n = int(self._m.window_size())  # 576 for v5: 64 samples of context + 512 new
+        self.reset()
+
+    def reset(self) -> None:
+        self._m.reset()
+        self._context = np.zeros(self._n - WINDOW, dtype=np.float32)
+
+    def prob(self, window: npt.NDArray[np.float32]) -> float:
+        x = np.concatenate([self._context, window]) if self._context.size else window
+        self._context = window[WINDOW - (self._n - WINDOW):].copy() if self._n > WINDOW else self._context
+        return 1.0 if self._m.is_speech(np.ascontiguousarray(x, dtype=np.float32)) else 0.0
+
+
 class EnergyVad:
     """Deterministic stand-in used in tests and when the Silero model is missing."""
 

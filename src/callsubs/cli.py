@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Annotated, Any
@@ -306,7 +307,20 @@ def devices(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
 
 
 def main() -> None:
-    app()
+    code = 0
+    try:
+        app()
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+    from callsubs.asr import sherpa_nemotron
+
+    if sherpa_nemotron.used_cuda:
+        # onnxruntime-CUDA aborts ("double free or corruption") when the GC destroys its session
+        # after the CUDA libraries were unloaded at interpreter exit: leave without finalisation
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    raise SystemExit(code)
 
 
 if __name__ == "__main__":

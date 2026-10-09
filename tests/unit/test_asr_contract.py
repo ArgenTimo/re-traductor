@@ -159,7 +159,9 @@ def test_whisper_chunked_with_fake_model() -> None:
 
 def test_auto_selection(monkeypatch: pytest.MonkeyPatch) -> None:
     from callsubs import models
-    from callsubs.asr import nemo_gpu
+    from callsubs.asr import nemo_gpu, sherpa_nemotron
+
+    monkeypatch.setattr(sherpa_nemotron, "cuda_build", lambda: False)
 
     monkeypatch.setattr(nemo_gpu, "nemo_installed", lambda: False)
     monkeypatch.setattr(models, "is_installed", lambda name, root=None: name.startswith("nemotron"))
@@ -194,3 +196,24 @@ def test_shared_threads_for_shared_model() -> None:
     assert asr_mod.threads_for(cfg, "outgoing", choices) == 4  # type: ignore[arg-type]
     cfg.session.outgoing_enabled = False
     assert asr_mod.threads_for(cfg, "incoming", choices) == 4  # type: ignore[arg-type]
+
+
+def test_auto_selects_cuda_when_build_gpu_and_fp32_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs import models
+    from callsubs.asr import nemo_gpu, sherpa_nemotron
+
+    monkeypatch.setattr(nemo_gpu, "nemo_installed", lambda: False)
+    monkeypatch.setattr(sherpa_nemotron, "cuda_build", lambda: True)
+    monkeypatch.setattr(models, "nvidia_ok", lambda: True)
+    monkeypatch.setattr(models, "is_installed", lambda name, root=None: name.startswith("nemotron"))
+    c = asr_mod.select(Config(), "incoming")
+    assert (c.model, c.device) == ("nemotron-3.5-320ms-fp32", "cuda")
+    monkeypatch.setattr(models, "nvidia_ok", lambda: False)  # driver broken → CPU int8
+    c = asr_mod.select(Config(), "incoming")
+    assert (c.model, c.device) == ("nemotron-3.5-320ms-int8", "cpu")
+    cfg = Config(asr={"device": "cpu"})  # type: ignore[arg-type]
+    monkeypatch.setattr(models, "nvidia_ok", lambda: True)
+    assert asr_mod.select(cfg, "incoming").device == "cpu"
+    monkeypatch.setattr(sherpa_nemotron, "cuda_build", lambda: False)
+    with pytest.raises(RuntimeError, match="enable-cuda-asr"):
+        asr_mod.select(Config(asr={"device": "cuda"}), "incoming")  # type: ignore[arg-type]

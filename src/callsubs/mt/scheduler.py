@@ -88,11 +88,27 @@ class Metrics:
 
 
 class PriorityGate:
-    """Shared between lanes: outgoing partials wait while incoming has a job in flight."""
+    """Shared between lanes: finals before partials (any lane), incoming partials before outgoing.
+
+    On a CPU-bound translator concurrent generations slow each other down; without this, partials
+    of the next utterance kept the previous final waiting for seconds (DL-28).
+    """
 
     def __init__(self) -> None:
         self.incoming_idle = asyncio.Event()
         self.incoming_idle.set()
+        self.finals_idle = asyncio.Event()
+        self.finals_idle.set()
+        self._finals = 0
+
+    def final_enter(self) -> None:
+        self._finals += 1
+        self.finals_idle.clear()
+
+    def final_exit(self) -> None:
+        self._finals = max(0, self._finals - 1)
+        if self._finals == 0:
+            self.finals_idle.set()
 
 
 Publish = Callable[[MtResult], None]
@@ -148,6 +164,7 @@ class LaneTranslator:
         self._wake.set()
 
     def on_final(self, ev: AsrFinal) -> None:
+        self.gate.final_enter()
         self._finalized.add(ev.utt_id)
         if len(self._finalized) > 200:
             self._finalized = set(sorted(self._finalized)[-100:])
@@ -214,6 +231,10 @@ class LaneTranslator:
                 self._wake.clear()
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._wake.wait(), delay)
+                continue
+            if not self.gate.finals_idle.is_set():
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self.gate.finals_idle.wait(), 0.5)
                 continue
             if self.lane == "outgoing" and not self.gate.incoming_idle.is_set():
                 with contextlib.suppress(TimeoutError):
@@ -315,6 +336,8 @@ class LaneTranslator:
                 raise
             except Exception as e:  # never let one utterance kill the lane
                 log.exception("final translation failed", lane=self.lane, error=str(e))
+            finally:
+                self.gate.final_exit()
 
     async def _translate_full(self, tr: Translator, req: MTRequest, timeout: float,
                               stream_to: int | None = None) -> str:

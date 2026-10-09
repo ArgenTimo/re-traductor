@@ -296,7 +296,10 @@ class Doctor:
 
         try:
             v = importlib.metadata.version("sherpa-onnx")
-            ok = tuple(int(x) for x in v.split(".")[:3]) >= (1, 13, 4)
+            import re
+
+            nums = tuple(int(x) for x in re.findall(r"\d+", v.split("+")[0])[:3])
+            ok = nums >= (1, 13, 4)
             self.add("asr", "sherpa-onnx", "ok" if ok else "fail", v,
                      [] if ok else ["uv sync --upgrade-package sherpa-onnx"])
         except importlib.metadata.PackageNotFoundError:
@@ -306,7 +309,7 @@ class Doctor:
                 continue
             try:
                 ch = select(self.cfg, ln)
-                self.add("asr", ln, "ok", f"{ch.backend} {ch.model or ''} ({ch.reason}), language "
+                self.add("asr", ln, "ok", f"{ch.backend} on {ch.device} {ch.model or ''} ({ch.reason}), language "
                          f"{self.cfg.lane_langs(ln)[0]}")
             except RuntimeError as e:
                 self.add("asr", ln, "fail", str(e), ["callsubs models download"])

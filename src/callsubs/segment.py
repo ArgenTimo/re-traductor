@@ -199,6 +199,7 @@ class PipelineParams:
     feed_tail_ms: int = 1500
     reset_after_silence_sec: float = 3.0
     reset_min_stream_sec: float = 60.0
+    reset_force_stream_sec: float = 120.0
     segment: SegmentParams = field(default_factory=SegmentParams)
 
 
@@ -255,7 +256,7 @@ class SpeechPipeline:
                 events.extend(self.seg.speech_start(d.t))
             else:
                 self.feed.speech(False, pos)
-                self._last_speech_end = pos
+                self._last_speech_end = d.t  # actual end of speech, not the VAD decision time
                 events.append(SpeechEnd(self.lane, d.t))
                 events.extend(self._end_utterance(pos))
         self._t = t_end
@@ -268,7 +269,7 @@ class SpeechPipeline:
             self._stream_audio += chunk.size / 16000
             if upd is not None:
                 events.extend(self._filter(self.seg.text(upd.text, upd.stable_len, t_end)))
-        elif self._should_reset(t_end):
+        if self._should_reset(t_end):
             self.asr.reset()
             self.seg.asr_reset()
             self._stream_audio = 0.0
@@ -290,12 +291,16 @@ class SpeechPipeline:
         return [e for e in evs if not isinstance(e, AsrPartial)]
 
     def _should_reset(self, t: float) -> bool:
-        return (
-            self.asr.continuous
-            and not self.gate.speaking
-            and self._stream_audio >= self.p.reset_min_stream_sec
-            and t - self._last_speech_end >= self.p.reset_after_silence_sec
-        )
+        """Bound the continuous stream (memory, decode cost): reset in a long pause, or — when the
+        speaker never pauses that long — in any pause longer than the late-tail window once the
+        stream is older than ``reset_force_stream_sec`` (DL-27)."""
+        if not self.asr.continuous or self.gate.speaking or self._stream_audio <= 0:
+            return False
+        silence = t - self._last_speech_end
+        if self._stream_audio >= self.p.reset_min_stream_sec and silence >= self.p.reset_after_silence_sec:
+            return True
+        tail = self.p.segment.late_tail_ms / 1000
+        return self._stream_audio >= self.p.reset_force_stream_sec and silence >= tail
 
     def force_end(self, t: float) -> list[Event]:
         """Close the open utterance (device switch, pause, shutdown)."""

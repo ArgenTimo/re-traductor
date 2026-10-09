@@ -77,6 +77,17 @@ REGISTRY: dict[str, ModelSpec] = {
         _nemotron(320, "424ce58898995b713f84341f2e1492f9207a26aa", True),
         _nemotron(160, "b3a4dbde84fba1a13cb4270e6730b525ac6a2db6", False),
         ModelSpec(
+            name="nemotron-3.5-320ms-fp32",
+            kind="asr",
+            repo="csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-320ms-2026-06-11",
+            revision="9fafa57a2ba5f3bab0823274b7543fb353e53ffd",
+            files=("encoder.onnx", "encoder.data", "decoder.onnx", "joiner.onnx", "tokens.txt"),
+            size_mb=2480,
+            license="NVIDIA OpenMDW 1.1",
+            description="Nemotron 3.5 fp32, chunk 320 ms — for the CUDA build of sherpa-onnx "
+                        "(scripts/enable-cuda-asr.sh)",
+        ),
+        ModelSpec(
             name="hy-mt2-1.8b-q4",
             kind="mt",
             repo="tencent/Hy-MT2-1.8B-GGUF",
@@ -290,6 +301,17 @@ def vulkan_devices() -> tuple[str, ...]:
         log.warning("vulkaninfo failed", error=str(e))
         return ()
     return tuple(ln.split("=", 1)[1].strip() for ln in out.splitlines() if "deviceName" in ln)
+
+
+def nvidia_ok() -> bool:
+    """An NVIDIA GPU with a working driver (``nvidia-smi -L`` succeeds)."""
+    exe = shutil.which("nvidia-smi")
+    if not exe:
+        return False
+    try:
+        return subprocess.run([exe, "-L"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def has_vulkan_gpu() -> bool:
