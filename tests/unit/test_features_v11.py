@@ -81,7 +81,7 @@ def test_scope_turn_ends_after_long_silence() -> None:
 
 
 def test_set_scope_cycles_and_validates() -> None:
-    st, out, _ = make()
+    st, _out, _ = make()
     assert st.set_scope(["incoming"], "next") == {"incoming": "turn"}
     assert st.set_scope(["incoming", "outgoing"], "sentence") == {"incoming": "sentence", "outgoing": "sentence"}
     with pytest.raises(ValueError):
