@@ -188,3 +188,25 @@ async def test_ctl_hide_all_scope_and_assist(fake_app: app_mod.App) -> None:
         assert st["hidden_all"] and st["scope"]["incoming"] == "turn"
     finally:
         await app.shutdown()
+
+
+async def test_auto_share_detection_restores_only_its_own_change(fake_app: app_mod.App) -> None:
+    app = fake_app
+    await app.setup()
+    try:
+        app._on_share_detected(True)
+        assert app.store.share_active
+        app._on_share_detected(False)
+        assert not app.store.share_active  # restored
+        await app._on_control({"cmd": "share_mode", "arg": "on"})  # user turned it on by hand
+        app._on_share_detected(True)
+        app._on_share_detected(False)
+        assert app.store.share_active  # the detector does not undo a manual choice
+        app.cfg.share_mode.auto_action = "hide_all"
+        await app._on_control({"cmd": "share_mode", "arg": "off"})
+        app._on_share_detected(True)
+        assert app.store.hidden_all
+        app._on_share_detected(False)
+        assert not app.store.hidden_all
+    finally:
+        await app.shutdown()

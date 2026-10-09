@@ -42,6 +42,7 @@ from callsubs.mt import hybrid
 from callsubs.mt.glossary import Glossary
 from callsubs.mt.scheduler import LaneTranslator, PriorityGate, SchedParams
 from callsubs.segment import PipelineParams, SegmentParams, SpeechPipeline
+from callsubs.sharewatch import ShareWatcher
 from callsubs.subtitles import SubtitleStore
 
 log = logs.get("app")
@@ -107,6 +108,8 @@ class App:
         self.bleed = BleedFilter()
         self.factory = hybrid.TranslatorFactory(cfg, self.health.backend)
         self.assistant: Assistant | None = None
+        self.share_watcher: ShareWatcher | None = None
+        self._auto_share = False  # the share preset / hide-all was switched on by the watcher
         self.hotkeys = HotkeyManager(cfg.hotkeys, self._on_hotkey)
         self.watcher: DefaultDeviceWatcher | None = None
         self.overlay_cmd = overlay_cmd
@@ -192,6 +195,10 @@ class App:
                 asyncio.create_task(self._lane_loop(lane), name=f"lane-{ln}"),
                 asyncio.create_task(lane.translator.run(), name=f"mt-{ln}"),
             ]
+        sm = self.cfg.share_mode
+        if sm.auto_detect and (os.environ.get("DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"):
+            self.share_watcher = ShareWatcher(self._on_share_detected, sm.detect_patterns)
+            self._tasks.append(asyncio.create_task(self.share_watcher.run(), name="share-watcher"))
         self.watcher = DefaultDeviceWatcher([lane.capture for lane in self.lanes.values()])
         self._tasks.append(asyncio.create_task(self.watcher.run(), name="device-watcher"))
         self._tasks.append(asyncio.create_task(self._ticker(), name="ticker"))
@@ -330,6 +337,17 @@ class App:
         elif m.get("t") == "error":
             log.warning("overlay error", msg=m.get("msg"))
 
+    def _on_share_detected(self, sharing: bool) -> None:
+        hide = self.cfg.share_mode.auto_action == "hide_all"
+        if sharing:
+            already = self.store.hidden_all if hide else self.store.share_active
+            if not already:
+                self.store.hide_all("on") if hide else self.store.share_mode("on")
+                self._auto_share = True
+        elif self._auto_share:
+            self.store.hide_all("off") if hide else self.store.share_mode("off")
+            self._auto_share = False
+
     def _on_hotkey(self, action: str) -> None:
         cmd = {"toggle_incoming": {"cmd": "toggle", "lane": "incoming"},
                "toggle_outgoing": {"cmd": "toggle", "lane": "outgoing"},
@@ -354,6 +372,8 @@ class App:
                 self.store.set_visible(lane, cmd == "show")
                 visible = self.store.views[lane].visible
             return {"ok": True, "lane": lane, "visible": visible}
+        if cmd in ("share_mode", "hide_all"):
+            self._auto_share = False  # a manual choice wins over the detector
         if cmd == "share_mode":
             arg = str(req.get("arg") or "toggle")
             if arg not in ("on", "off", "toggle"):
@@ -388,7 +408,8 @@ class App:
             st = self.store.state()
             st.update({"ok": True, "translator": self.plan.mode if self.plan else None,
                        "uptime_sec": round(time.monotonic() - self.started),
-                       "overlay_clients": self.overlay_server.connected})
+                       "overlay_clients": self.overlay_server.connected,
+                       "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing)})
             return st
         if cmd == "stats":
             return {"ok": True, **self.health.stats()}

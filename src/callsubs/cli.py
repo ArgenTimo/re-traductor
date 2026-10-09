@@ -311,6 +311,28 @@ def bench_e2e(
     raise typer.Exit(run(cfg, lang=lang, realtime=realtime))
 
 
+@app.command("share-detect")
+def share_detect(
+    titles: Annotated[bool, typer.Option("--titles", help="print all window titles (to write a pattern)")] = False,
+    config: ConfigOpt = None,
+) -> None:
+    """Is screen sharing detected right now? (the indicator window of Chrome/Firefox/Zoom)"""
+    cfg = _load(config)
+    from callsubs import sharewatch
+
+    pats = sharewatch.compile_patterns(cfg.share_mode.detect_patterns)
+    all_titles = sharewatch.x11_titles()
+    hits = [t for t in all_titles if any(p.search(t) for p in pats)]
+    cast = sharewatch.pipewire_screencast()
+    typer.echo(f"sharing detected: {bool(hits) or cast}" + ("  (PipeWire screencast)" if cast else ""))
+    for t in hits:
+        typer.echo(f"  matched window: {t}")
+    if titles:
+        typer.echo("window titles:")
+        for t in all_titles:
+            typer.echo(f"  {t}")
+
+
 @app.command()
 def devices(as_json: Annotated[bool, typer.Option("--json")] = False) -> None:
     """Output/input devices and applications currently playing audio."""

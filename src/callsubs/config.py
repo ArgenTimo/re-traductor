@@ -187,6 +187,9 @@ class OverlayConfig(_Section):
 class ShareModeConfig(_Section):
     incoming: str = "auto"
     outgoing: str = "keep"
+    auto_detect: bool = True  # watch for the browser/Zoom "you are sharing" indicator window
+    auto_action: Literal["share", "hide_all"] = "share"  # what to do while sharing is detected
+    detect_patterns: list[str] = Field(default_factory=list)  # extra title regexes (case-insensitive)
 
     @field_validator("incoming", "outgoing")
     @classmethod
