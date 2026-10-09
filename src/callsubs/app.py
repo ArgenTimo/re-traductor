@@ -203,6 +203,8 @@ class App:
         self._tasks.append(asyncio.create_task(self.watcher.run(), name="device-watcher"))
         self._tasks.append(asyncio.create_task(self._ticker(), name="ticker"))
         method = await self.hotkeys.start() if self.want_hotkeys else "off"
+        if paths.on_battery():
+            log.warning("on battery: CPU/GPU are power-limited, expect slower subtitles — plug in the charger")
         log.info("ready", lanes=list(self.lanes), hotkeys=method, overlay_socket=str(self.overlay_server.path))
 
     # ================================================================== lane processing

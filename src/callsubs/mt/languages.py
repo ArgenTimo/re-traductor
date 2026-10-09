@@ -29,11 +29,15 @@ def _key(code: str) -> str:
 
 def name(code: str) -> str:
     k = _key(code)
+    if k == "auto":
+        return "the speaker's language"
     return HYMT2.get(k) or OTHER.get(k) or HYMT2.get(k.split("-")[0]) or OTHER.get(k.split("-")[0]) or code
 
 
 def hymt2_supports(code: str) -> bool:
     k = _key(code)
+    if k == "auto":
+        return True  # Hy-MT2 prompts name only the target language
     return k in HYMT2 or k.split("-")[0] in HYMT2
 
 

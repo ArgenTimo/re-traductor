@@ -25,7 +25,7 @@ WHISPER_LANGS = frozenset(_WHISPER_CODES.split())
 
 
 def supports(lang: str) -> bool:
-    return lang.split("-")[0].lower() in WHISPER_LANGS
+    return lang == "auto" or lang.split("-")[0].lower() in WHISPER_LANGS
 
 
 def agreement(a: str, b: str) -> int:
@@ -74,7 +74,7 @@ class WhisperChunkedASR:
         with self._rtf.timed() as t:
             t.audio = audio.size / SR
             segments, _ = self._model.transcribe(
-                audio, language=self.language, beam_size=1, vad_filter=False,
+                audio, language=None if self.language == "auto" else self.language, beam_size=1, vad_filter=False,
                 condition_on_previous_text=False, no_speech_threshold=0.6, without_timestamps=True,
             )
             text = " ".join(s.text.strip() for s in segments).strip()

@@ -56,6 +56,9 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
         return c
 
     their, mine = lang_combo(cfg.session.their), lang_combo(cfg.session.mine)
+    their.insertItem(0, "Auto-detect (auto)", "auto")
+    if cfg.session.their == "auto":
+        their.setCurrentIndex(0)
     swap = QPushButton("⇄")
     swap.setFixedWidth(40)
     swap.setToolTip("swap languages")

@@ -351,6 +351,14 @@ class Doctor:
                     self.add("translation", f"language {lang}", "warn", "Hy-MT2 does not support it: use "
                              "--translator claude-cli or claude-api")
 
+    def power(self) -> None:
+        if paths.on_battery():
+            self.add("system", "power", "warn", "running on battery: CPU and GPU are power-limited, subtitles "
+                     "and translation get noticeably slower (measured: translation 0.25 s → 2.6 s)",
+                     ["plug in the charger for calls"])
+        else:
+            self.add("system", "power", "ok", "on mains power")
+
     def misc(self) -> None:
         try:
             paths.ensure_runtime_dir()
@@ -365,7 +373,7 @@ class Doctor:
 
     def run_all(self) -> list[Check]:
         steps: list[Callable[[], None]] = [self.session, self.audio, self.models_and_gpu, self.asr, self.mt,
-                                           self.hotkeys, self.misc]
+                                           self.hotkeys, self.power, self.misc]
         for step in steps:
             try:
                 step()

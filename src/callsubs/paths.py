@@ -71,6 +71,12 @@ def ensure_runtime_dir() -> Path:
     return d
 
 
+def on_battery(supplies: Path = Path("/sys/class/power_supply")) -> bool:
+    """True if the machine runs on battery (CPU/GPU are power-limited: everything gets slower)."""
+    mains = [p for p in supplies.glob("*") if (p / "type").is_file() and (p / "type").read_text().strip() == "Mains"]
+    return bool(mains) and all((p / "online").is_file() and (p / "online").read_text().strip() == "0" for p in mains)
+
+
 def overlay_socket() -> Path:
     return runtime_dir() / "overlay.sock"
 

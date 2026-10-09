@@ -122,7 +122,7 @@ class Assistant:
     async def _suggest(self, history: list[tuple[str, str]]) -> None:
         if not self.server.ready.is_set() or self._client is None:
             return
-        lang = self.cfg.session.mine if self.a.language == "mine" else self.cfg.session.their
+        lang = self.cfg.session.mine if self.a.language == "mine" else self.cfg.lane_langs("outgoing")[1]
         body = {"messages": build_messages(history, lang), "stream": True, "temperature": 0.4,
                 "top_p": 0.9, "max_tokens": 80, "cache_prompt": True}
         url = f"http://{self.server.host}:{self.server.port}/v1/chat/completions"

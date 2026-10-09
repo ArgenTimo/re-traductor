@@ -38,6 +38,8 @@ NEMOTRON_LANGS: dict[str, str] = {
 
 def language_key(lang: str) -> str | None:
     lang = lang.lower()
+    if lang == "auto":
+        return "auto"  # the encoder's auto-detect prompt
     if lang in NEMOTRON_LANGS:
         return NEMOTRON_LANGS[lang]
     base = lang.split("-")[0]

@@ -68,6 +68,7 @@ def test_lane_langs() -> None:
 def test_save_roundtrip(tmp_path: Path) -> None:
     cfg = Config(session={"their": "de", "outgoing_enabled": False}, mt={"backend": "hybrid"})  # type: ignore[arg-type]
     cfg.overlay.outgoing.color = '#FF"00'
+    cfg.share_mode.detect_patterns = [r"^my app \\| presenting", 'quote"d']
     p = save_config(cfg, tmp_path / "c.toml")
     again = load_config(p)
     assert again.model_dump() == cfg.model_dump()
@@ -85,3 +86,19 @@ def test_runtime_dir_is_private(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     (tmp_path / "callsubs-4242").symlink_to(planted)
     with pytest.raises(PermissionError):
         paths.ensure_runtime_dir()
+
+
+def test_on_battery(tmp_path: Path) -> None:
+    def supply(name: str, kind: str, online: str | None = None) -> None:
+        d = tmp_path / name
+        d.mkdir()
+        (d / "type").write_text(kind + "\n")
+        if online is not None:
+            (d / "online").write_text(online + "\n")
+
+    assert not paths.on_battery(tmp_path)  # desktop without supplies
+    supply("BAT0", "Battery")
+    supply("ACAD", "Mains", "0")
+    assert paths.on_battery(tmp_path)
+    (tmp_path / "ACAD/online").write_text("1\n")
+    assert not paths.on_battery(tmp_path)

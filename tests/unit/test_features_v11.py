@@ -163,3 +163,29 @@ async def test_assistant_suggests_and_cancels() -> None:
     await asyncio.sleep(0.1)
     assert len(shown) == 1
     await a._client.aclose()
+
+
+# ------------------------------------------------------------------ their = auto
+
+
+def test_auto_language_for_the_other_side(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs import asr as asr_mod
+    from callsubs import models
+    from callsubs.asr import nemo_gpu, sherpa_nemotron
+    from callsubs.mt import languages
+    from callsubs.mt.base import MTRequest
+    from callsubs.mt.llamacpp import build_prompt
+
+    cfg = Config(session={"their": "auto", "mine": "ru", "their_default": "de"})  # type: ignore[arg-type]
+    assert cfg.lane_langs("incoming") == ("auto", "ru")
+    assert cfg.lane_langs("outgoing") == ("ru", "de")
+    with pytest.raises(ValueError):
+        Config(session={"mine": "auto"})  # type: ignore[arg-type]
+    assert sherpa_nemotron.language_key("auto") == "auto"
+    assert languages.hymt2_supports("auto")
+    monkeypatch.setattr(nemo_gpu, "nemo_installed", lambda: False)
+    monkeypatch.setattr(sherpa_nemotron, "cuda_build", lambda: False)
+    monkeypatch.setattr(models, "is_installed", lambda name, root=None: name.startswith("nemotron"))
+    assert asr_mod.select(cfg, "incoming").backend == "sherpa-nemotron"
+    p = build_prompt(MTRequest("incoming", 1, 0, "auto", "ru", "Hola", False), False)
+    assert p.startswith("Translate the following text into Russian.")

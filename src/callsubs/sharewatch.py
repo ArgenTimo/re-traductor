@@ -108,8 +108,11 @@ class ShareWatcher:
             try:
                 now = await asyncio.to_thread(self._poll)
             except Exception as e:
+                # fail closed: a failed poll never ends a detected share (that would reveal the
+                # overlays mid-presentation); it just keeps the current state
                 log.warning("share detection failed", error=str(e))
-                now = False
+                await asyncio.sleep(self.interval)
+                continue
             if now and not self.sharing:
                 self.sharing = True
                 self._off_count = 0

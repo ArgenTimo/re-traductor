@@ -53,3 +53,23 @@ async def test_watcher_switches_on_and_off_with_debounce(monkeypatch: pytest.Mon
     # the single False between Trues is ignored (blinking indicator); two in a row end sharing
     assert events == [True, False]
     _ = sharewatch
+
+
+async def test_failed_polls_never_end_a_detected_share(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = iter(["on", "err", "err", "err"])
+    events: list[bool] = []
+    w = ShareWatcher(events.append, interval=0)
+
+    def poll() -> bool:
+        try:
+            c = next(calls)
+        except StopIteration:
+            raise _Done from None
+        if c == "err":
+            raise OSError("X connection lost")
+        return True
+
+    monkeypatch.setattr(w, "_poll", poll)
+    with pytest.raises(_Done):
+        await w.run()
+    assert events == [True] and w.sharing

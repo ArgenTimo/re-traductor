@@ -35,16 +35,19 @@ class _Section(BaseModel):
 
 
 class SessionConfig(_Section):
-    their: str = "en"
+    their: str = "en"  # or "auto": the speaker's language is detected by the ASR
     mine: str = "ru"
+    their_default: str = "en"  # with their = "auto": the language my speech is translated into
     incoming_enabled: bool = True
     outgoing_enabled: bool = True
     save_transcript: bool = False
 
-    @field_validator("their", "mine")
+    @field_validator("their", "mine", "their_default")
     @classmethod
-    def _lang(cls, v: str) -> str:
+    def _lang(cls, v: str, info: ValidationInfo) -> str:
         v = v.strip().lower()
+        if v == "auto" and info.field_name == "their":
+            return v
         if not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", v):
             raise ValueError(f"invalid language code: {v!r}")
         return v
@@ -275,7 +278,9 @@ class Config(BaseSettings):
     def lane_langs(self, lane: Lane) -> tuple[str, str]:
         """(source, destination) language for a lane (TRANSLATION §3)."""
         s = self.session
-        return (s.their, s.mine) if lane == "incoming" else (s.mine, s.their)
+        if lane == "incoming":
+            return s.their, s.mine
+        return s.mine, (s.their_default if s.their == "auto" else s.their)
 
     def lane_enabled(self, lane: Lane) -> bool:
         return self.session.incoming_enabled if lane == "incoming" else self.session.outgoing_enabled
@@ -312,6 +317,8 @@ def nest(flat: dict[str, Any]) -> dict[str, Any]:
 
 
 def _toml_value(v: Any) -> str:
+    if isinstance(v, list | tuple):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int | float):
