@@ -20,6 +20,7 @@ callsubs doctor [--setup-echo-cancel] [--json]
 callsubs models list|download [NAME...]|verify|path
 callsubs bench asr|mt|e2e [--lang en] [--realtime]
 callsubs devices                     # устройства и играющие приложения
+callsubs share-detect [--titles]     # идёт ли сейчас демонстрация экрана (по окнам-индикаторам)
 ```
 
 Приоритет: флаги CLI > переменные окружения `CALLSUBS_*` (вложенность через `__`, напр. `CALLSUBS_MT__BACKEND=local`) > `config.toml` > значения по умолчанию.
@@ -28,7 +29,8 @@ callsubs devices                     # устройства и играющие 
 
 ```toml
 [session]
-their = "en"                 # язык собеседника
+their = "en"                 # язык собеседника; "auto" — определять по речи (DL-33)
+their_default = "en"         # при their = "auto": на какой язык переводить мою речь
 mine = "ru"                  # мой язык
 incoming_enabled = true
 outgoing_enabled = true
@@ -163,6 +165,9 @@ timeout_sec = 8.0
 [share_mode]
 incoming = "auto"            # auto | hide | keep | "move:<монитор>"
 outgoing = "keep"
+auto_detect = true           # ловить окно-индикатор демонстрации (Chrome/Firefox/Zoom; PipeWire на Wayland)
+auto_action = "share"        # share — пресет «Демонстрация» | hide_all — спрятать всё
+detect_patterns = []         # свои регулярки заголовков окон (callsubs share-detect --titles)
 
 [hotkeys]
 toggle_incoming = "<Ctrl><Alt>1"
