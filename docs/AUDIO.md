@@ -33,8 +33,8 @@ pw-record --target <node.serial|node.name> --rate 16000 --channels 1 --format s1
 
 ## 3. Перечисление устройств и приложений
 
-- `pactl -f json list sinks|sources|sink-inputs` — устройства и играющие приложения (имя, `application.name`, `media.name`, индекс).
-- `pw-dump` — полный граф (нужен для `node.serial` при захвате приложения).
+- `pw-dump` — граф целиком: устройства (`Audio/Sink`, `Audio/Source`) и играющие приложения (`Stream/Output/Audio`: `application.name`, `media.name`, `object.serial`). Вывод может содержать несколько JSON-массивов подряд (граф меняется во время дампа) — парсер склеивает их.
+- `pactl get-default-sink|source` — устройства по умолчанию. `pactl -f json list …` **не используется** (DL-12): на PipeWire 1.0.5 он падает с «Invalid non-ASCII character» на кириллических `media.name`.
 - Выбор «только звук звонка»: в лаунчере список активных `sink-inputs` (Firefox/Chrome/Telegram/Discord/zoom). Захват через `pw-record --target <serial>` выхода этого приложения. При закрытии/перезапуске приложения — повторный поиск по `application.name` каждые 2 с.
 
 ## 4. Смена устройств по умолчанию

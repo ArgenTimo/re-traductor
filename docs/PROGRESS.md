@@ -48,3 +48,11 @@
 - `models.py` — реестр (Silero v5, Nemotron 3.5 160/320 мс, Hy-MT2 1.8B/7B/2-bit, TranslateGemma 4B, faster-whisper turbo, llama-server), докачка, `models.lock.json` с sha256 (LFS-хеши HF + digest GitHub, `scripts/pin_models.py`), пользовательский lock для незакреплённых файлов, установка llama.cpp (Vulkan-сборка при Vulkan-GPU). Локальные модели сверены: всё `ok`.
 - Silero VAD: скачанный в Фазе 0 файл оказался v4 (k2-fsa) → реестр указывает на v5 (`onnx-community/silero-vad`).
 - Тесты: 18 unit (конфиг, bus, модели с фейковой загрузкой, CLI). ruff/mypy — без ошибок.
+
+## Фаза 2 — аудио и сегментация (2026-10-09)
+
+- `audio/capture.py`: `parec` (основной) / `pw-record` (запасной, обязателен для `app:<name>`), кадры 20 мс в очереди 5 с с отбросом старого и `on_backlog`, перезапуск с бэкоффом 0.5→5 с, `DefaultDeviceWatcher` на `pactl subscribe` (смена default sink/source → перезапуск только «следующих за default» захватов; новый sink-input → повторный поиск приложения).
+- `audio/devices.py` на `pw-dump` (DL-12), `audio/vad.py` — Silero v5 ONNX (контекст 64 сэмпла), `VadGate` с гистерезисом, `AsrFeedGate` (DL-13), `EnergyVad` для тестов; `audio/virtual.py` — заглушка v2.
+- `segment.py`: `Segmenter` по ARCHITECTURE §5 с непрерывным стримом и смещением (DL-4), поздним хвостом (DL-5), принудительным разрезом по `.?!…` → запятая → граница слова (только в стабильном префиксе); `SpeechPipeline` — VAD → подача → ASR → сегментатор одной дорожки (синхронно, для потока дорожки, тестов и бенчмарков).
+- Тесты: 44 unit/integration без моделей (сегментатор, VAD-гистерезис, pre-roll, захват с фейковым процессом и отбросом, watcher, pw-dump, WAV-всплески → события); `@models`: Silero на фикстурах — все границы с паузой ≥ 1 с найдены (начало ±0.35 с, конец ±0.6 с); `@pipewire`: null-sink + `pw-play` → захват `parec` и `pw-record` (уровень > −40 dBFS).
+- Фикстуры перегенерированы (DL-14).

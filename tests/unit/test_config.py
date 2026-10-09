@@ -71,3 +71,17 @@ def test_save_roundtrip(tmp_path: Path) -> None:
     p = save_config(cfg, tmp_path / "c.toml")
     again = load_config(p)
     assert again.model_dump() == cfg.model_dump()
+
+
+def test_runtime_dir_is_private(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    d = paths.ensure_runtime_dir()
+    assert oct(d.stat().st_mode & 0o777) == "0o700"
+    # fallback without XDG_RUNTIME_DIR: a pre-planted symlink is refused
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    monkeypatch.setattr(paths.os, "getuid", lambda: 4242)
+    planted = tmp_path / "evil"
+    planted.mkdir()
+    monkeypatch.setattr(paths, "runtime_dir", lambda: tmp_path / "callsubs-4242" / "callsubs")
+    (tmp_path / "callsubs-4242").symlink_to(planted)
+    with pytest.raises(PermissionError):
+        paths.ensure_runtime_dir()

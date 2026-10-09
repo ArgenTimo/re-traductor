@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
+import stat
 from pathlib import Path
 
 
@@ -46,6 +48,27 @@ def state_dir() -> Path:
 def runtime_dir() -> Path:
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/callsubs-{os.getuid()}"
     return Path(base) / "callsubs"
+
+
+def ensure_runtime_dir() -> Path:
+    """Create the socket directory 0700 and refuse one we do not exclusively own.
+
+    Without XDG_RUNTIME_DIR the fallback lives in /tmp under a predictable name, so another
+    local user could pre-create it or plant a symlink there.
+    """
+    d = runtime_dir()
+    d.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        d.mkdir(mode=0o700)
+    for p in (d.parent, d) if d.parent.name.startswith("callsubs-") else (d,):
+        st = os.lstat(p)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+            raise PermissionError(f"{p} is not a real directory")
+        if st.st_uid != os.getuid():
+            raise PermissionError(f"{p} is owned by uid {st.st_uid}, not by us")
+        if st.st_mode & 0o077:
+            raise PermissionError(f"{p} is accessible by other users (mode {oct(st.st_mode & 0o777)})")
+    return d
 
 
 def overlay_socket() -> Path:

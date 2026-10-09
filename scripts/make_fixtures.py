@@ -1,6 +1,7 @@
 """Build dialog-like WAV fixtures from FLEURS (CC-BY-4.0).
 
-Concatenates FLEURS dev utterances with pauses (0.7–1.4 s) into ~70 s files:
+Concatenates FLEURS dev utterances (silence-trimmed, levelled to -24 dBFS RMS) with pauses
+(0.7–1.4 s) into ~70 s files:
 
     tests/fixtures/<lang>/dialog_NN.wav   16 kHz mono s16
     tests/fixtures/<lang>/dialog_NN.txt   reference transcript (one utterance per line)
@@ -36,8 +37,16 @@ def read_wav(data: bytes) -> np.ndarray:
 
     audio, sr = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
     assert sr == SR, sr
-    mono = audio.mean(axis=1)
-    return (np.clip(trim_silence(mono), -1.0, 1.0) * 32767).astype(np.int16)
+    mono = normalize_loudness(trim_silence(audio.mean(axis=1)))
+    return (np.clip(mono, -1.0, 1.0) * 32767).astype(np.int16)
+
+
+def normalize_loudness(x: np.ndarray, target_dbfs: float = -24.0, peak: float = 0.9) -> np.ndarray:
+    """Some FLEURS clips are recorded at -55 dBFS; call apps deliver AGC-levelled speech."""
+    rms = float(np.sqrt(np.mean(x.astype(np.float64) ** 2)) + 1e-12)
+    gain = 10 ** (target_dbfs / 20) / rms
+    gain = min(gain, peak / (float(np.abs(x).max()) + 1e-12))
+    return (x * gain).astype(np.float32)
 
 
 def trim_silence(x: np.ndarray, margin_s: float = 0.05) -> np.ndarray:
@@ -48,7 +57,7 @@ def trim_silence(x: np.ndarray, margin_s: float = 0.05) -> np.ndarray:
         return x
     rms = np.sqrt(np.mean(x[: n * frame].reshape(n, frame) ** 2, axis=1) + 1e-12)
     db = 20 * np.log10(rms)
-    loud = db > db.max() - 30.0
+    loud = db > db.max() - 22.0
     # require 3 consecutive loud frames so that clicks/breaths are not taken as onset
     run = np.convolve(loud.astype(int), np.ones(3, dtype=int), mode="valid") == 3
     voiced = np.nonzero(run)[0]

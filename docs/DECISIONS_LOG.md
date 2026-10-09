@@ -53,3 +53,16 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
 
 ### DL-11. Горячие клавиши на GNOME 46: XGrabKey
 - `busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop` — интерфейса `GlobalShortcuts` нет. На X11 работает `XGrabKey`; на GNOME Wayland без портала — только `callsubs ctl` + пользовательские сочетания (doctor печатает команды `gsettings`).
+
+## 2026-10-09 · Фаза 2
+
+### DL-12. Перечисление устройств через `pw-dump`, а не `pactl -f json`
+- **Доказательство:** `pactl -f json list sink-inputs` → `Invalid non-ASCII character: 0xffffffd0` (PipeWire 1.0.5, вкладка браузера с кириллическим заголовком). `pw-dump` всегда отдаёт валидный JSON, но иногда несколько массивов подряд (`json.decoder.JSONDecodeError: Extra data` в первом прогоне `@pipewire`-теста) — парсер обрабатывает поток массивов и уведомления об удалении (`"info": null`).
+
+### DL-13. ASR не кормится тишиной; pre-roll и хвост подачи
+- **Причина:** непрерывный стрим (DL-4) иначе тратит CPU (RTF ≈ 0.45 на дорожку) и в тишине; в звонке каждая дорожка молчит большую часть времени.
+- **Решение:** `AsrFeedGate` — подача только во время речи + 200 мс pre-roll + 1.5 с хвоста после конца речи. Тест `test_long_silence_resets_continuous_stream`: на 10 с аудио с 2.5 с речи в ASR уходит < 5.5 с.
+
+### DL-14. Фикстуры: выравнивание громкости и обрезка по −22 dB от пика
+- **Причина:** часть клипов FLEURS записана на −52…−55 dBFS — Silero их не детектирует (max p = 0.48), а в звонке после AGC мессенджера такого уровня нет; обрезка по −30 dB оставляла в начале клипа до 0.6 с фонового шума −40 dB, и метки разметки «начала речи» были раньше реального начала (это завышало задержку первого partial в Фазе 0).
+- **Решение:** `scripts/make_fixtures.py` — RMS −24 dBFS с ограничением пика 0.9, обрезка по −22 dB от пика. Цифры ASR Фазы 0 получены на старых фикстурах; итоговые — в `callsubs bench asr` (Фаза 3).
