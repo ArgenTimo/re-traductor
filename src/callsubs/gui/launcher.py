@@ -34,7 +34,12 @@ def run_launcher(cfg: Config, config_path: Path | None) -> Config | None:
 
     from callsubs.audio.devices import list_devices_sync
 
-    app = QApplication.instance() or QApplication(sys.argv[:1])
+    from PySide6.QtGui import QGuiApplication, QIcon
+
+    QGuiApplication.setApplicationName("callsubs")
+    QGuiApplication.setDesktopFileName("callsubs")  # WM_CLASS / app id → matches callsubs.desktop for docks
+    app = QApplication.instance() or QApplication(["callsubs"])
+    app.setWindowIcon(QIcon.fromTheme("callsubs"))
     devs = list_devices_sync()
     dlg = QDialog()
     dlg.setWindowTitle("CallSubs")

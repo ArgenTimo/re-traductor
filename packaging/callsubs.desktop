@@ -4,8 +4,14 @@ Name=CallSubs
 GenericName=Live call subtitles
 Comment=Live translated subtitles for voice calls
 Exec=callsubs gui
-Icon=accessories-character-map
+Icon=callsubs
 Terminal=false
-Categories=AudioVideo;Audio;Utility;Accessibility;
+Categories=AudioVideo;Audio;
 Keywords=subtitles;translation;call;captions;
-StartupNotify=false
+StartupNotify=true
+StartupWMClass=callsubs
+Actions=Stop;
+
+[Desktop Action Stop]
+Name=Stop CallSubs
+Exec=callsubs ctl quit

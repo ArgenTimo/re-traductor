@@ -26,6 +26,15 @@ uv run callsubs doctor                    # проверка окружения 
 
 Модели и `llama-server` кладутся в `~/.local/share/callsubs/`, контрольные суммы сверяются с `src/callsubs/models.lock.json`. Для KDE/Sway/Hyprland (Wayland с layer-shell) — `scripts/install-system-deps.sh --layershell` и `uv sync --extra layershell`.
 
+### Установка в систему (ярлык в меню, закрепление в доке)
+
+```bash
+scripts/install-desktop.sh          # callsubs в ~/.local/bin (uv tool, editable) + ярлык и иконка
+scripts/install-desktop.sh --cuda   # то же + распознавание на NVIDIA GPU (CUDA-сборка sherpa-onnx)
+```
+
+После этого CallSubs есть в меню приложений; в GNOME: «Обзор» → найти CallSubs → правый клик → «Закрепить на панели». Ярлык открывает лаунчер; пункт «Stop CallSubs» в контекстном меню значка останавливает сессию. Установка editable: после `git pull` переустанавливать не нужно (кроме смены зависимостей).
+
 ## Первый запуск
 
 ```bash
