@@ -68,6 +68,14 @@ def make_vad() -> VadModel:
     return EnergyVad()
 
 
+def _warm_up_asr(asr: StreamingASR) -> None:
+    """One silent decode (CUDA kernels, onnxruntime arenas), then a fresh stream."""
+    with contextlib.suppress(Exception):
+        asr.accept(np.zeros(16000 * 2 // 3, dtype=np.float32))
+        asr.poll()
+        asr.reset()
+
+
 def _nice_thread(increment: int) -> None:
     with contextlib.suppress(OSError, AttributeError):
         os.setpriority(os.PRIO_PROCESS, threading.get_native_id(), increment)
@@ -126,14 +134,19 @@ class App:
         glossary = Glossary.load()
         params = pipeline_params(self.cfg)
         loop = asyncio.get_running_loop()
+        # translation servers load their models while the ASR model loads below (faster start)
+        tsets = {ln: self.factory.lane_set(self.plan, ln) for ln in enabled}
+        await self.factory.start_all()
+        self._background(self._warm_up_translation())
         for ln in enabled:
             ex = ThreadPoolExecutor(1, thread_name_prefix=f"asr-{ln}",
                                     initializer=_nice_thread, initargs=(0 if ln == "incoming" else 5,))
             asr: StreamingASR = await loop.run_in_executor(
                 ex, create_asr, self.cfg, ln, choices[ln], threads_for(self.cfg, ln, choices))
+            await loop.run_in_executor(ex, _warm_up_asr, asr)
             pipe = SpeechPipeline(ln, asr, make_vad(), params)
             src, dst = self.cfg.lane_langs(ln)
-            tset = self.factory.lane_set(self.plan, ln)
+            tset = tsets[ln]
             partials = self.cfg.mt.translate_outgoing_partials or ln == "incoming"
             sched = SchedParams(min_words=self.cfg.mt.min_words_partial,
                                 final_timeout_sec=self.cfg.mt.final_timeout_sec,
@@ -164,7 +177,6 @@ class App:
 
     async def start(self) -> None:
         await self.overlay_server.start()
-        await self.factory.start_all()
         if assist_available(self.cfg) and "incoming" in self.lanes:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
             self._background(self._start_assistant())
@@ -393,6 +405,20 @@ class App:
             self.store.clear_all()
         self.store.paused = on
         log.info("paused" if on else "resumed")
+
+    async def _warm_up_translation(self) -> None:
+        """First real request is slow (cold GPU kernels, empty prompt cache): pay it at startup."""
+        local = getattr(self.factory, "_local", None)
+        if local is None or not await local.wait_ready(90):
+            return
+        from callsubs.mt.base import MTRequest
+
+        t0 = time.monotonic()
+        for ln in self.cfg.lane_langs("incoming"), self.cfg.lane_langs("outgoing"):
+            with contextlib.suppress(Exception):
+                async for _ in local.translate(MTRequest("incoming", 0, 0, ln[0], ln[1], "Hello, how are you?", False)):
+                    pass
+        log.info("translation warmed up", ms=round((time.monotonic() - t0) * 1000))
 
     async def _start_assistant(self) -> None:
         """Translation first: the suggestion model takes only the VRAM that is left (DL-30)."""

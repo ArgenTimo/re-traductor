@@ -9,6 +9,7 @@ A new incoming utterance cancels a suggestion that is still being generated.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
 from collections import deque
@@ -67,15 +68,31 @@ class Assistant:
                                   name="llama-server-assist", fit=True)
         self.history: deque[tuple[str, str]] = deque(maxlen=max(2, self.a.context_turns * 2))
         self._job: asyncio.Task[None] | None = None
+        self._warm: asyncio.Task[None] | None = None
         self._client: httpx.AsyncClient | None = None
         self.latency_ms: deque[float] = deque(maxlen=200)
 
     async def start(self) -> None:
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(self.a.timeout_sec, connect=2.0))
         await self.server.start()
+        self._warm = asyncio.create_task(self._warm_up(), name="assist-warmup")
+
+    async def _warm_up(self) -> None:
+        """Load the prompt cache with the system prompt: the first real suggestion is then fast."""
+        try:
+            await asyncio.wait_for(self.server.ready.wait(), 120)
+        except TimeoutError:
+            return
+        assert self._client is not None
+        body = {"messages": build_messages([("THEM", "Hello!")], self.cfg.session.mine), "max_tokens": 1,
+                "cache_prompt": True}
+        with contextlib.suppress(httpx.HTTPError):
+            await self._client.post(f"http://{self.server.host}:{self.server.port}/v1/chat/completions", json=body)
 
     async def close(self) -> None:
         self.cancel()
+        if self._warm is not None:
+            self._warm.cancel()
         await self.server.stop()
         if self._client is not None:
             await self._client.aclose()
