@@ -104,6 +104,36 @@ def test_broadcast_page_picks_a_source_window(panel: Any, monkeypatch: pytest.Mo
     panel._fill_windows()
     i = next(i for i in range(panel.win_combo.count()) if panel.win_combo.itemData(i)[0] == "mpv")
     panel.win_combo.setCurrentIndex(i)
-    assert panel.cfg.broadcast.window_class == "mpv"
+    assert panel.cfg.broadcast.window_class == "mpv" and panel.cfg.broadcast.window_id == 2
     assert windows.pick(windows.list_windows(), "google-chrome", "youtube").wid == 1
     assert windows.pick(windows.list_windows(), "", "") is None
+
+
+def test_closed_source_window_is_never_replaced_by_another(panel: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.overlay import windows, x11_qt
+
+    wins = [windows.WinInfo(5, "google-chrome", "Film", 1280, 720)]
+    monkeypatch.setattr(windows, "list_windows", lambda: list(wins))
+    sent: list[dict[str, Any]] = []
+
+    class Owner:
+        ru, families, windows, is_xcb = False, ("Noto Sans",), {}, True
+
+        class client:
+            @staticmethod
+            def send(m: dict[str, Any]) -> None:
+                sent.append(m)
+
+    b = x11_qt.BroadcastWindow(Owner())  # type: ignore[arg-type]
+    b.configure({"enabled": True, "window_class": "google-chrome", "window_id": 5, "fps": 1, "lanes": {}})
+    b.tick()  # offscreen: the grab is empty, as if the window had been closed
+    assert b.lost and b.wid is None and sent == [{"t": "broadcast_lost"}]
+    wins.append(windows.WinInfo(6, "google-chrome", "Mail — private", 2560, 1400))  # a bigger window appears
+    b._resolve_at = 0
+    b.tick()
+    assert b.wid is None and b.frame is None  # no fallback to the other window
+    assert windows.resolve_source(wins, 5, "google-chrome", "") is not None
+    assert windows.resolve_source(wins, 5, "firefox", "") is None  # the id now belongs to another app
+    assert windows.resolve_source(wins, 9, "google-chrome", "") is None
+    b._timer.stop()
+    b.close()

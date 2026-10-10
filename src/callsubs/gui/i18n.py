@@ -121,6 +121,8 @@ RU: dict[str, str] = {
     "Max block size, characters": "Размер блока, символов",
     "Context: earlier refined blocks": "Контекст: сколько прошлых блоков учитывать",
     "Session text": "Текст сессии",
+    "choose the window again": "выберите окно заново",
+    "The broadcast source window was closed: choose it again in «Broadcast»": "Окно-источник трансляции закрыто: выберите его заново в разделе «Трансляция»",
     "Lane 1 subtitles": "Субтитры дорожки 1",
     "Lane 2 subtitles": "Субтитры дорожки 2",
     "Left": "Слева",

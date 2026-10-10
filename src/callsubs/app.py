@@ -445,6 +445,9 @@ class App:
         elif m.get("t") == "broadcast_closed":
             self.cfg.broadcast.enabled = False  # the user closed the window: off until switched on again
             log.info("broadcast window closed")
+        elif m.get("t") == "broadcast_lost":
+            log.warning("broadcast source window closed: choose it again in the panel")
+            self.store.broadcast_lost = True
         elif m.get("t") == "moved":
             lane, mon = str(m.get("lane") or ""), str(m.get("monitor") or "")
             try:

@@ -815,23 +815,24 @@ class Panel(QMainWindow):
             wins = list_windows()
         except Exception:
             wins = []
-        seen: set[str] = set()
         for wi in sorted(wins, key=lambda x: -x.width * x.height):
-            if not wi.wm_class or wi.wm_class in seen:
+            if not wi.wm_class:
                 continue
-            seen.add(wi.wm_class)
-            self.win_combo.addItem(f"{wi.wm_class} — {wi.title[:60]}", (wi.wm_class, ""))
-        if b.window_class and b.window_class not in seen:
-            self.win_combo.addItem(f"{b.window_class} ({self.tr_('not open now')})", (b.window_class, ""))
-        idx = next((i for i in range(self.win_combo.count())
-                    if self.win_combo.itemData(i)[0] == b.window_class), 0)
+            self.win_combo.addItem(f"{wi.wm_class} — {wi.title[:70]}", (wi.wm_class, wi.wid))
+        idx = next((i for i in range(1, self.win_combo.count())
+                    if self.win_combo.itemData(i)[1] == b.window_id), 0)
+        if idx == 0 and b.window_class:
+            self.win_combo.addItem(f"{b.window_class} ({self.tr_('choose the window again')})", ("", 0))
+            idx = self.win_combo.count() - 1
         self.win_combo.setCurrentIndex(idx)
         self.win_combo.blockSignals(False)
 
     def _pick_window(self, _i: int) -> None:
         data = self.win_combo.currentData()
         if data and data[0]:
+            # the exact window: the broadcast never falls back to another one (privacy, DL-53)
             self._changed("broadcast.window_class", data[0])
+            self._changed("broadcast.window_id", int(data[1]))
 
     def _page_providers(self) -> QWidget:
         self.providers_page = ProvidersPage(self.cfg, self.tr_, lambda: self.save_timer.start(350),
@@ -1152,6 +1153,13 @@ class Panel(QMainWindow):
             self.share_btn.setChecked(bool(st.get("share_mode")))
             self.move_btn.setChecked(bool(st.get("move_mode")))
             self.bc_btn.setChecked(bool(st.get("broadcast")))
+            if st.get("broadcast_lost") and not getattr(self, "_lost_shown", False):
+                self._lost_shown = True
+                self.statusBar().showMessage(t("The broadcast source window was closed: choose it again "
+                                               "in «Broadcast»"), 10000)
+                self._fill_windows()
+            elif not st.get("broadcast_lost"):
+                self._lost_shown = False
             ver = int(st.get("placement_ver") or 0)
             if ver != self._placement_ver:
                 self._placement_ver = ver

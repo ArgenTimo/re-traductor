@@ -159,6 +159,7 @@ class SubtitleStore:
         self.mirror_lanes: set[Lane] = set()  # lanes translating the same speech: no turn-taking between them
         self.preview_until: float | None = None
         self.move_mode = False  # overlays take the mouse and can be dragged (DL-47)
+        self.broadcast_lost = False  # the broadcast source window closed (the panel asks to choose again)
         self.placement_ver = 0  # bumped when a drag changed a saved position (the panel re-reads it)
 
     def _label(self, lane: Lane) -> str | None:
@@ -532,6 +533,7 @@ class SubtitleStore:
 
     def restyle(self) -> None:
         """The overlay settings changed (control panel): resend styles, placement and subtitles."""
+        self.broadcast_lost = False
         for ln in LANES:
             st = self.cfg.overlay.lane(ln)
             self.scope[ln] = st.scope
@@ -588,6 +590,7 @@ class SubtitleStore:
     def set_broadcast(self, state: str = "toggle") -> bool:
         b = self.cfg.broadcast
         b.enabled = (not b.enabled) if state == "toggle" else state == "on"
+        self.broadcast_lost = False
         self.send({"t": "broadcast", "config": self.broadcast_config()})
         return b.enabled
 
@@ -746,6 +749,7 @@ class SubtitleStore:
             "assist": self.assist_on,
             "move_mode": self.move_mode,
             "broadcast": self.cfg.broadcast.enabled,
+            "broadcast_lost": self.broadcast_lost,
             "placement_ver": self.placement_ver,
             "paused": self.paused,
             "status": {"state": self.status[0], "msg": self.status[1]},

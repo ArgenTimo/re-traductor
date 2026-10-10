@@ -398,6 +398,7 @@ class BroadcastWindow(QWidget):
         self._frame_size: Any = None
         self._layers: dict[str, tuple[Any, Any, int, int]] = {}  # lane → (cache key, QImage, x, y)
         self.wid: int | None = None
+        self.lost = False  # the source window disappeared: show nothing until the user chooses again
         self._resolve_at = 0.0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.tick)
@@ -406,8 +407,11 @@ class BroadcastWindow(QWidget):
     def configure(self, cfg: dict[str, Any]) -> None:
         old = self.cfg
         self.cfg = dict(cfg)
-        if (old.get("window_class"), old.get("window_title")) != (cfg.get("window_class"), cfg.get("window_title")):
-            self.wid, self._resolve_at = None, 0.0
+        source = ("window_class", "window_title", "window_id")
+        switched_on = bool(cfg.get("enabled")) and not old.get("enabled")
+        if [old.get(k) for k in source] != [cfg.get(k) for k in source] or switched_on:
+            # a new choice (or switched on again): look for the source once more
+            self.wid, self._resolve_at, self.lost, self.frame = None, 0.0, False, None
         self.setWindowTitle("CallSubs — трансляция" if self.owner.ru else "CallSubs — broadcast")
         below = bool(cfg.get("keep_below"))
         if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnBottomHint) != below:
@@ -428,21 +432,25 @@ class BroadcastWindow(QWidget):
     # -------------------------------------------------------------- source
 
     def _resolve(self) -> None:
-        from callsubs.overlay.windows import list_windows, pick
+        from callsubs.overlay.windows import list_windows, resolve_source
 
-        w = pick(list_windows(), str(self.cfg.get("window_class") or ""), str(self.cfg.get("window_title") or ""))
+        w = resolve_source(list_windows(), int(self.cfg.get("window_id") or 0),
+                           str(self.cfg.get("window_class") or ""), str(self.cfg.get("window_title") or ""))
         self.wid = w.wid if w is not None else None
 
     def tick(self) -> None:
         now = time.monotonic()
-        if self.wid is None and now >= self._resolve_at:
+        if self.wid is None and not self.lost and now >= self._resolve_at:
             self._resolve_at = now + 2.0
             self._resolve()
         img = None
         if self.wid is not None:
             pm = QGuiApplication.primaryScreen().grabWindow(self.wid)
             if pm.isNull() or pm.width() <= 1:
-                self.wid = None  # the window was closed: look for it again
+                # the window was closed: never switch to another one on our own (privacy) and do not keep
+                # showing its last frame; the user picks the source again in the panel
+                self.wid, self.lost, self.frame = None, True, None
+                self.owner.client.send({"t": "broadcast_lost"})
             else:
                 img = pm.toImage()
         if img is not None:
@@ -475,8 +483,12 @@ class BroadcastWindow(QWidget):
         else:
             p.fillRect(0, 0, fw, fh, QColor("#101010"))
             p.setPen(QColor("#BBBBBB"))
-            hint = ("Окно-источник не найдено: выберите его в панели (раздел «Трансляция»)" if self.owner.ru
-                    else "Source window not found: choose it in the control panel (Broadcast)")
+            if self.lost:
+                hint = ("Окно-источник закрыто. Выберите окно заново в панели (раздел «Трансляция»)" if self.owner.ru
+                        else "The source window was closed. Choose it again in the control panel (Broadcast)")
+            else:
+                hint = ("Окно-источник не найдено: выберите его в панели (раздел «Трансляция»)" if self.owner.ru
+                        else "Source window not found: choose it in the control panel (Broadcast)")
             p.drawText(QRect(0, 0, fw, fh), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, hint)
         for lane in ("incoming", "outgoing"):
             layer = self._layer(lane, fw, fh)

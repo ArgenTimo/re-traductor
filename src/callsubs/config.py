@@ -375,6 +375,9 @@ class BroadcastConfig(_Section):
     enabled: bool = False
     window_class: str = ""  # WM_CLASS of the source window, e.g. "google-chrome", "mpv", "vlc"
     window_title: str = ""  # part of its title (case-insensitive); "" = the largest window of that class
+    # the exact window picked in the panel (X11 id, valid for that window's lifetime): while set, only that
+    # window is copied; when it closes the broadcast shows a notice instead of picking another window
+    window_id: int = Field(0, ge=0)
     fps: int = Field(20, ge=1, le=60)  # each frame copies the source window (~15 ms at 2.5K): 20 fps ≈ 40 % of a core
     max_width: int = Field(1920, ge=320, le=7680)  # the picture is scaled down to this width
     crop_left_pct: float = Field(0.0, ge=0.0, le=45.0)
