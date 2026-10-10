@@ -162,6 +162,14 @@ def ctl_move_mode(state: Annotated[str, typer.Argument(help="on|off|toggle")] = 
     _ctl({"cmd": "move_mode", "arg": state})
 
 
+@ctl_app.command("speaker-name")
+def ctl_speaker_name(speaker: Annotated[int, typer.Argument(help="voice number (1, 2, …)")],
+                     name: Annotated[str, typer.Argument(help="empty: back to the number")] = "",
+                     lane: Annotated[str, typer.Option(help="incoming|outgoing")] = "incoming") -> None:
+    """Name a speaker for this session ("Voice 2" → "Anna")."""
+    _ctl({"cmd": "speaker_name", "lane": lane, "speaker": speaker, "name": name})
+
+
 @ctl_app.command("assist")
 def ctl_assist(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
     """Reply suggestions (local LLM, shown only to you)."""

@@ -130,6 +130,9 @@ RU: dict[str, str] = {
     "Between sentences, s": "Между предложениями, с",
     "A different voice for each speaker (by sex, installed voices)":
         "Каждому говорящему свой голос (по полу, из установленных)",
+    "Name of voice {n} (empty: the number)": "Имя голоса {n} (пусто — номер)",
+    "Show names in the subtitles": "Показывать имена в субтитрах",
+    "To name a speaker, click “● Voice N” in the session text.": "Чтобы дать имя, нажмите «● Голос N» в тексте сессии.",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",

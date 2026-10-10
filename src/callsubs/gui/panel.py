@@ -197,6 +197,7 @@ class Panel(QMainWindow):
         self._syncers: list[Callable[[], None]] = []
         self._hist_ver = 0
         self._hist: dict[int, dict[str, Any]] = {}
+        self._speaker_names: dict[str, str] = {}
         self._hist_open: dict[str, Any] | None = None
         self._last_backend = cfg.mt.backend if cfg.mt.backend != "none" else "local"
         self._quitting = False
@@ -579,6 +580,7 @@ class Panel(QMainWindow):
         self.transcript = QTextBrowser()
         self.transcript.setMinimumHeight(460)
         self.transcript.setOpenLinks(False)
+        self.transcript.anchorClicked.connect(self._rename_speaker)
         self.transcript.setStyleSheet("QTextBrowser { background: #1E1F22; color: #E8E8E8; border-radius: 8px;"
                                       " padding: 6px; font-size: 15px; }")
         txt.add(self.transcript, stretch=1)
@@ -1260,8 +1262,10 @@ class Panel(QMainWindow):
                                                           ("text", "Colour the whole text")]))
         f.addRow(t("Same voice if similarity ≥"), self.spin("speakers.threshold", 0.3, 0.95, 0.01, 2))
         f.addRow(t("A new voice needs at least, s"), self.spin("speakers.min_new_sec", 0.5, 10, 0.5, 1))
+        f.addRow(self.check("speakers.show_names", "Show names in the subtitles"))
         r.add(self._hint(t("Lower the similarity if one person gets several colours; raise it if different "
                            "people share one.")))
+        r.add(self._hint(t("To name a speaker, click “● Voice N” in the session text.")))
         v.addWidget(r)
         v.addStretch(1)
         return w
@@ -1607,8 +1611,28 @@ class Panel(QMainWindow):
             self._hist[int(it["n"])] = it
         self._hist_ver = int(h.get("ver") or self._hist_ver)
         self._hist_open = h.get("open")
+        names = {str(k): str(v) for k, v in (h.get("names") or {}).items()}
+        if names != self._speaker_names:
+            self._speaker_names, changed = names, True
         if changed:
             self._render_history()
+
+    def _rename_speaker(self, url: Any) -> None:
+        """A click on "● Voice N" in the session text: name that speaker for this session (DL-73)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        s = url.toString()
+        if not s.startswith("speaker:"):
+            return
+        n = s.split(":", 1)[1]
+        if not n.isdigit():
+            return
+        t = self.tr_
+        name, ok = QInputDialog.getText(self, t("Who is speaking"), t("Name of voice {n} (empty: the number)", n=n),
+                                        text=self._speaker_names.get(n, ""))
+        if ok:
+            self.core.send({"cmd": "speaker_name", "lane": "incoming", "speaker": int(n), "name": name}, 1.0)
+            self._poll_history()
 
     def _render_history(self) -> None:
         s = self.cfg.overlay.incoming
@@ -1621,8 +1645,10 @@ class Panel(QMainWindow):
                 continue  # merged into the previous refined block
             spk = it.get("speaker")
             if self.cfg.speakers.enabled and isinstance(spk, int) and spk != last_speaker:
-                rows.append(f"<div style='color:{pal[(spk - 1) % len(pal)]}; font-size:11px; margin-top:6px'>"
-                            f"● {html.escape(self.tr_('Voice'))} {spk}</div>")
+                label = self._speaker_names.get(str(spk)) or f"{self.tr_('Voice')} {spk}"
+                c = pal[(spk - 1) % len(pal)]
+                rows.append(f"<div style='font-size:11px; margin-top:6px'><a href='speaker:{spk}' "
+                            f"style='color:{c}; text-decoration:none'>● {html.escape(label)}</a></div>")
                 last_speaker = spk
             refined = it.get("refined")
             raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")

@@ -305,3 +305,16 @@ async def test_second_language_for_the_same_sound(fake_app: app_mod.App) -> None
         assert st["langs"] == {"incoming": ["en", "ru"], "outgoing": ["en", "es"]}
     finally:
         await app.shutdown()
+
+
+async def test_speaker_name_over_control(fake_app: app_mod.App) -> None:
+    app = fake_app
+    await app.setup()
+    try:
+        r = await app._on_control({"cmd": "speaker_name", "lane": "incoming", "speaker": 2, "name": "Анна"})
+        assert r == {"ok": True, "lane": "incoming", "speaker": 2, "name": "Анна"}
+        assert (await app._on_control({"cmd": "speaker_name", "speaker": "x"}))["ok"] is False
+        h = await app._on_control({"cmd": "history"})
+        assert h["names"] == {"2": "Анна"}
+    finally:
+        await app.shutdown()

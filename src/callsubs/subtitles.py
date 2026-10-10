@@ -137,6 +137,7 @@ class SubtitleStore:
         self.hist: dict[Lane, list[Piece]] = {ln: [] for ln in LANES}
         self.dropped: dict[Lane, int] = {ln: 0 for ln in LANES}  # pieces trimmed from the front
         self.last_speaker: dict[Lane, int] = {}
+        self.speaker_names: dict[Lane, dict[int, str]] = {ln: {} for ln in LANES}  # this session only
         # absolute piece numbers (dropped + index)
         self.view_start: dict[Lane, int] = {ln: 0 for ln in LANES}  # after a clear
         self.turn_start: dict[Lane, int] = {ln: 0 for ln in LANES}
@@ -487,6 +488,20 @@ class SubtitleStore:
             self._bump(p)
         self._emit(ln)
 
+    def name_speaker(self, ln: Lane, speaker: int, name: str) -> str:
+        """"Voice 2" → "Anna" (empty: back to the number). Names live for the session, as the numbers do."""
+        name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip()[:40]
+        names = self.speaker_names[ln]
+        if name:
+            names[speaker] = name
+        else:
+            names.pop(speaker, None)
+        for p in self.hist[ln]:
+            if p.speaker == speaker:
+                self._bump(p)  # the panel re-reads them
+        self._emit(ln)
+        return name
+
     def _speaker_colour(self, speaker: int) -> str:
         pal = self.cfg.speakers.palette or ["#FFFFFF"]
         return pal[(speaker - 1) % len(pal)]
@@ -597,7 +612,8 @@ class SubtitleStore:
             if show_speakers and speaker is not None:
                 if sp.style == "tag" and speaker != last_speaker:
                     who[len(parts)] = speaker
-                    parts.append(("●", "tag"))
+                    name = self.speaker_names[ln].get(speaker) if sp.show_names else None
+                    parts.append((f"● {name}:" if name else "●", "tag"))
                 if sp.style == "text":
                     who[len(parts)] = speaker
                 last_speaker = speaker
@@ -714,7 +730,7 @@ class SubtitleStore:
                   "rise": None if p.rise is None else round(p.rise, 1), "speaker": p.speaker}
                  for k, p in enumerate(self.hist[ln]) if p.ver > since]
         cur = self.cur[ln]
-        return {"ver": self.ver, "items": items,
+        return {"ver": self.ver, "items": items, "names": {str(k): v for k, v in self.speaker_names[ln].items()},
                 "open": {"id": cur.id, "src": cur.src, "text": cur.dst} if cur is not None else None}
 
     # ------------------------------------------------------------------ visibility / placement

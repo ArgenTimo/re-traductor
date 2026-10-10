@@ -494,6 +494,7 @@ class SpeakersConfig(_Section):
     style: Literal["tag", "text"] = "tag"  # tag: a coloured ● where the speaker changes; text: colour the text
     threshold: float = Field(0.8, ge=0.3, le=0.95)  # cosine similarity to count as the same voice
     min_new_sec: float = Field(1.5, ge=0.5, le=10.0)  # shorter phrases never start a new voice
+    show_names: bool = True  # a speaker renamed in the panel ("Voice 2" → "Anna"): "● Anna" in the subtitles
     palette: list[str] = Field(default_factory=lambda: ["#FFD166", "#06D6A0", "#EF476F", "#4CC9F0", "#F78C6B",
                                                          "#B388EB", "#9BE564", "#FF9EC4"])
 

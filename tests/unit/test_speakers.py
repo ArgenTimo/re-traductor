@@ -191,3 +191,17 @@ async def test_dubber_speaks_with_the_speakers_voice() -> None:
             break
     task.cancel()
     assert main.said == ["First."] and other.said == ["Second."]
+
+
+def test_a_named_speaker_is_shown_by_name() -> None:
+    st, out = _store("tag")
+    _final(st, 1, "Привет.", "Hi.", 1)
+    st.set_speaker("incoming", 1, 2)
+    v0 = st.ver
+    assert st.name_speaker("incoming", 2, "  Анна\n") == "Анна"
+    m = [x for x in out if x["t"] == "sub"][-1]
+    assert m["text"] == "● Анна: Hi." and m["spans"][0][:2] == [0, 7]
+    h = st.history("incoming", v0)
+    assert h["names"] == {"2": "Анна"} and [i["id"] for i in h["items"]] == [1]  # re-read by the panel
+    st.name_speaker("incoming", 2, "")
+    assert [x for x in out if x["t"] == "sub"][-1]["text"] == "● Hi."

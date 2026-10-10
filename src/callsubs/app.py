@@ -820,6 +820,19 @@ class App:
         if cmd == "history":
             ln: Lane = "outgoing" if lane == "outgoing" else "incoming"
             return {"ok": True, "lane": ln, **self.store.history(ln, int(req.get("since") or 0))}
+        if cmd == "speaker_name":
+            ln = "outgoing" if lane == "outgoing" else "incoming"
+            try:
+                n = int(req.get("speaker") or 0)
+            except (TypeError, ValueError):
+                n = 0
+            if n < 1:
+                return {"ok": False, "error": "speaker must be a voice number ≥ 1"}
+            name = self.store.name_speaker(ln, n, str(req.get("name") or ""))
+            if ln == "incoming":
+                for mln in self.mirrors:  # the same people in the second language
+                    self.store.name_speaker(mln, n, name)
+            return {"ok": True, "lane": ln, "speaker": n, "name": name}
         if cmd == "reload":
             return {"ok": True, **self._reload()}
         if cmd == "broadcast":

@@ -17,6 +17,7 @@ callsubs ctl hide-all [on|off|toggle]     # спрятать все оверле
 callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl move-mode [on|off|toggle]    # перетаскивать субтитры мышью; положение запоминается (DL-47)
+callsubs ctl speaker-name N [имя] [--lane incoming|outgoing]   # «Голос N» → имя на эту сессию; пусто — снова номер (DL-73)
 callsubs ctl broadcast [on|off|toggle]    # окно трансляции: копия окна с фильмом + субтитры для зрителя (DL-51)
 callsubs ctl pause|resume|quit|status|stats
 # только по сокету (панель): {"cmd":"history","lane":"incoming","since":N}, {"cmd":"reload"}, {"cmd":"preview"}
@@ -237,6 +238,7 @@ outgoing = true              # и у моего микрофона (нескол
 style = "tag"                # tag — цветная «●» там, где сменился говорящий | text — окрашивать весь текст
 threshold = 0.8              # косинусное сходство «тот же голос» (0.3…0.95): меньше — реже новые голоса
 min_new_sec = 1.5            # фраза короче не заводит новый голос
+show_names = true            # имя, данное в панели («Голос 2» → «Анна»), видно в субтитрах: «● Анна:»
 palette = ["#FFD166", "#06D6A0", "#EF476F", "#4CC9F0", "#F78C6B", "#B388EB", "#9BE564", "#FF9EC4"]
 
 [lanes.incoming]             # ввод → вывод каждой дорожки отдельно (DL-49); пусто/default = общие настройки
