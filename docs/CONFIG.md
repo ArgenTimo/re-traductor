@@ -223,7 +223,8 @@ assist = "<Ctrl><Alt>a"
 move = "<Ctrl><Alt>m"        # режим перемещения субтитров мышью
 
 [ui]                         # панель управления
-language = "auto"            # auto (по session.mine) | ru | en
+language = "auto"            # auto (мой язык session.mine, если он есть в интерфейсе, иначе en) | код из 24 (DL-79):
+                             # en zh hi es fr ar bn pt ru ur id de ja mr te tr ta vi ko it fa uk be pl
 keep_warm_min = 10.0         # после выключения свитчером модели держатся в памяти столько минут (мгновенное включение)
 startup_notice = true        # показывать ход подготовки на экране, там где появятся субтитры (DL-44)
 close_to_tray = true         # закрытие окна не выключает субтитры (значок в трее)

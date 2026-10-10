@@ -24,6 +24,7 @@ import cairo  # noqa: E402
 from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 
+from callsubs.i18n import Tr  # noqa: E402
 from callsubs.overlay.layout import (  # noqa: E402
     MOVE_HINT,
     PAD_Y,
@@ -164,8 +165,7 @@ class LaneWindow:
         screen_h = mon.get_geometry().height if mon is not None else 1080
         state = self.state
         if self.movable and self.lane_visible and not state.text and not state.src and self.lane in MOVE_HINT:
-            ru, en = MOVE_HINT[self.lane]
-            state = LaneState(text=ru if self.owner.ru else en)
+            state = LaneState(text=self.owner.tr_(MOVE_HINT[self.lane]))
         self.layout = compose(state, self.style, screen_w, self.measure, time.monotonic())
         if self.layout.empty or not self.lane_visible:
             self.win.set_visible(False)
@@ -334,6 +334,7 @@ class GtkOverlay:
         self.client = OverlayClient(socket_path, lambda m: GLib.idle_add(self._handle, m), self.ready_msg)
         self._pango: dict[tuple[int, bool, bool, str, bool], Any] = {}
         self.ru = False
+        self.tr_ = Tr("en")
         self.move_mode = False
         self._ctx: Any = None
         self.app.connect("activate", self._activate)
@@ -386,6 +387,7 @@ class GtkOverlay:
         if t == "hello":
             self.families = str(m.get("font_family") or self.families)
             self.ru = bool(m.get("ru"))
+            self.tr_ = Tr(str(m.get("lang") or ("ru" if self.ru else "en")))
             self._pango.clear()
             self.styles = {k: dict(v) for k, v in (m.get("lanes") or {}).items()}
             for ln, w in self.windows.items():

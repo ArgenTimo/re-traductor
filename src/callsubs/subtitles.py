@@ -29,6 +29,7 @@ from typing import Any
 
 from callsubs.bus import AsrFinal, AsrPartial, MtResult
 from callsubs.config import LANES, SCOPES, Config, Lane, LaneStyle, Scope
+from callsubs.i18n import ui_lang
 from callsubs.mt.languages import short_tag
 from callsubs.overlay.protocol import Message
 
@@ -240,6 +241,7 @@ class SubtitleStore:
         msgs: list[Message] = [{
             "t": "hello", "v": 1, "font_family": self.cfg.overlay.font_family,
             "x11_bypass_wm": self.cfg.overlay.x11_bypass_wm, "ru": self.cfg.session.mine in ("ru", "uk", "be"),
+            "lang": ui_lang(self.cfg.ui.language, self.cfg.session.mine),
             "lanes": {**{ln: style_dict(self.cfg.overlay.lane(ln)) for ln in LANES},
                       "assist": style_dict(self.cfg.overlay.assist), "notice": self._notice_style()},
             "broadcast": self.broadcast_config(),

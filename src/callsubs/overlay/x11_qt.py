@@ -41,6 +41,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QWidget
 
+from callsubs.i18n import Tr
 from callsubs.overlay.layout import (
     MOVE_HINT,
     PAD_X,
@@ -256,8 +257,7 @@ class LaneWindow(QWidget):
         g = scr.geometry()
         state = self.state
         if self.movable and self.lane_visible and not state.text and not state.src and self.lane in MOVE_HINT:
-            ru, en = MOVE_HINT[self.lane]
-            state = LaneState(text=ru if self.owner.ru else en)
+            state = LaneState(text=self.owner.tr_(MOVE_HINT[self.lane]))
         style = self.style_
         separate = bool(style.get("source_separate", True) and style.get("show_source") and state.src
                         and not state.untranslated)
@@ -498,7 +498,7 @@ class BroadcastWindow(QWidget):
         super().__init__(None, Qt.WindowType.Window)
         self.owner = owner
         self.cfg: dict[str, Any] = {}
-        self.setWindowTitle("CallSubs — трансляция" if owner.ru else "CallSubs — broadcast")
+        self.setWindowTitle(owner.tr_("CallSubs — broadcast"))
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.frame: Any = None  # QImage of the last grab (cropped, scaled)
         self._frame_size: Any = None
@@ -520,7 +520,7 @@ class BroadcastWindow(QWidget):
         if [old.get(k) for k in source] != [cfg.get(k) for k in source] or switched_on:
             # a new choice (or switched on again): look for the source once more
             self.wid, self._resolve_at, self.lost, self.frame = None, 0.0, False, None
-        self.setWindowTitle("CallSubs — трансляция" if self.owner.ru else "CallSubs — broadcast")
+        self.setWindowTitle(self.owner.tr_("CallSubs — broadcast"))
         below = bool(cfg.get("keep_below"))
         if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnBottomHint) != below:
             self.setWindowFlag(Qt.WindowType.WindowStaysOnBottomHint, below)
@@ -635,11 +635,9 @@ class BroadcastWindow(QWidget):
             p.fillRect(0, 0, fw, fh, QColor("#101010"))
             p.setPen(QColor("#BBBBBB"))
             if self.lost:
-                hint = ("Окно-источник закрыто. Выберите окно заново в панели (раздел «Трансляция»)" if self.owner.ru
-                        else "The source window was closed. Choose it again in the control panel (Broadcast)")
+                hint = self.owner.tr_("The source window was closed. Choose it again in the control panel (Broadcast)")
             else:
-                hint = ("Окно-источник не найдено: выберите его в панели (раздел «Трансляция»)" if self.owner.ru
-                        else "Source window not found: choose it in the control panel (Broadcast)")
+                hint = self.owner.tr_("Source window not found: choose it in the control panel (Broadcast)")
             p.drawText(QRect(0, 0, fw, fh), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, hint)
         for lane in ("incoming", "outgoing"):
             layer = self._layer(lane, fw, fh)
@@ -707,6 +705,7 @@ class QtOverlay(QObject):
         self.families: tuple[str, ...] = ("Inter", "Noto Sans", "sans-serif")
         self.bypass_wm = False
         self.ru = False
+        self.tr_ = Tr("en")
         self.move_mode = False
         self.windows: dict[str, LaneWindow] = {}
         self.broadcast: BroadcastWindow | None = None
@@ -747,6 +746,7 @@ class QtOverlay(QObject):
                 self.families = tuple(fams)
             self.bypass_wm = bool(m.get("x11_bypass_wm"))
             self.ru = bool(m.get("ru"))
+            self.tr_ = Tr(str(m.get("lang") or ("ru" if self.ru else "en")))
             for ln, st in (m.get("lanes") or {}).items():
                 w = self.win(ln)
                 w.style_ = dict(st)

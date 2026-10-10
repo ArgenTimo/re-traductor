@@ -150,7 +150,7 @@ class App:
         self.plans: dict[Lane, hybrid.MtPlan] = {}
         self.started = time.monotonic()
         self.startup = Startup(self.store.set_notice if cfg.ui.startup_notice else None,
-                               mine=cfg.session.mine)
+                               mine=cfg.session.mine, ui_language=cfg.ui.language)
 
     # ================================================================== startup
 

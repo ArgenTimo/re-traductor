@@ -15,6 +15,7 @@ import html
 import os
 import shlex
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -38,6 +39,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMenu,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -99,6 +101,25 @@ def with_alpha(rgba: str, a: float) -> str:
     return f"rgba({round(r * 255)},{round(g * 255)},{round(b * 255)},{a:.2f})"
 
 
+def relaunch_panel() -> None:
+    """Start a new panel (it waits until this one is gone) and quit this one; the core keeps running."""
+    from PySide6.QtCore import QProcess
+
+    env = dict(os.environ, CALLSUBS_PANEL_RELAUNCH="1")
+    proc = QProcess()
+    proc.setProgram(sys.executable)
+    proc.setArguments(["-m", "callsubs", "gui", *sys.argv[sys.argv.index("gui") + 1:]] if "gui" in sys.argv
+                      else ["-m", "callsubs", "gui"])
+    from PySide6.QtCore import QProcessEnvironment
+
+    pe = QProcessEnvironment()
+    for k, v in env.items():
+        pe.insert(k, v)
+    proc.setProcessEnvironment(pe)
+    proc.startDetached()
+    QApplication.quit()
+
+
 def run_panel(config_path: Path | None) -> int:
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
@@ -108,9 +129,16 @@ def run_panel(config_path: Path | None) -> int:
     assert isinstance(app, QApplication)
     QApplication.setWindowIcon(QIcon.fromTheme("callsubs"))
 
-    # one panel per user: a second launch raises the first window
+    # one panel per user: a second launch raises the first window (a relaunch waits for the old one to go)
     sock = QLocalSocket()
     sock.connectToServer(PANEL_KEY)
+    waits = 30 if os.environ.pop("CALLSUBS_PANEL_RELAUNCH", "") else 0
+    while waits and sock.waitForConnected(300):
+        sock.disconnectFromServer()
+        time.sleep(0.2)
+        waits -= 1
+        sock = QLocalSocket()
+        sock.connectToServer(PANEL_KEY)
     if sock.waitForConnected(300):
         sock.write(b"show\n")
         sock.waitForBytesWritten(300)
@@ -192,6 +220,8 @@ class Panel(QMainWindow):
         self.cfg = cfg
         self.config_path = config_path
         self.tr_ = Tr(ui_lang(cfg.ui.language, cfg.session.mine))
+        if self.tr_.rtl:  # Arabic, Urdu, Persian
+            QApplication.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.core = CoreController(config_path)
         self.restart_needed: list[str] = []
         self._syncers: list[Callable[[], None]] = []
@@ -376,6 +406,34 @@ class Panel(QMainWindow):
         c.currentIndexChanged.connect(changed)
         self._syncers.append(lambda: self._quiet(c, sync))
         return c
+
+    def _language_combo(self) -> QComboBox:
+        """24 interface languages with their own names and flags (DL-79); applied by reopening the panel."""
+        from callsubs.gui.flags import flag_icon
+        from callsubs.i18n import LANGUAGES
+
+        c = self.combo("ui.language", [("auto", "Auto")], on_change=lambda _v: self._offer_relaunch())
+        for lang in LANGUAGES:
+            c.addItem(flag_icon(lang.code), lang.native if lang.native == lang.english
+                      else f"{lang.native} — {lang.english}", lang.code)
+        c.setMaxVisibleItems(25)
+        return c
+
+    def _offer_relaunch(self) -> None:
+        t = self.tr_
+        box = QMessageBox(self)
+        box.setWindowTitle(t("Interface language"))
+        box.setText(t("The new language is used after the panel is reopened. Reopen it now? "
+                      "(the subtitles keep running)"))
+        box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        if box.exec() == QMessageBox.StandardButton.Yes:
+            if self.save_timer.isActive():  # the new language must be on disk for the new panel
+                self.save_timer.stop()
+                self._save_now()
+            self._quitting = True
+            if self.tray is not None:
+                self.tray.hide()
+            relaunch_panel()
 
     def spin(self, path: str, lo: float, hi: float, step: float = 1, decimals: int = 0,
              suffix: str = "") -> QSpinBox | QDoubleSpinBox:
@@ -1379,8 +1437,7 @@ class Panel(QMainWindow):
         f.addRow(t("Keep models loaded after switching off, min"), self.spin("ui.keep_warm_min", 0, 600, 1, 1))
         f.addRow(self.check("ui.startup_notice", "Show start-up progress on screen"))
         f.addRow(self.check("ui.close_to_tray", "Closing the window keeps subtitles running (tray icon)"))
-        f.addRow(t("Interface language"), self.combo("ui.language", [("auto", "Auto"), ("ru", "Русский"),
-                                                                      ("en", "English")]))
+        f.addRow(t("Interface language"), self._language_combo())
         doc = QPushButton(t("Check the system"))
         doc.clicked.connect(self._doctor)
         f.addRow("", doc)

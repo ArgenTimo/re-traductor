@@ -514,7 +514,19 @@ class SpeakersConfig(_Section):
 
 
 class UiConfig(_Section):
-    language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
+    @field_validator("language")
+    @classmethod
+    def _ui_language(cls, v: str) -> str:
+        from callsubs.i18n import CODES
+
+        v = v.strip().lower()
+        if v != "auto" and v not in CODES:
+            raise ValueError(f"unknown interface language {v!r}: auto or one of {', '.join(sorted(CODES))}")
+        return v
+
+    # interface language (DL-79): auto = my language (session.mine) if the interface has it, else English;
+    # or a code from callsubs.i18n.LANGUAGES (24 languages)
+    language: str = "auto"
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
     startup_notice: bool = True  # show start-up progress on screen where the subtitles appear
     close_to_tray: bool = True  # closing the panel window keeps subtitles running (tray icon)

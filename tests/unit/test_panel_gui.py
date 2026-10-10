@@ -116,8 +116,11 @@ def test_closed_source_window_is_never_replaced_by_another(panel: Any, monkeypat
     monkeypatch.setattr(windows, "list_windows", lambda: list(wins))
     sent: list[dict[str, Any]] = []
 
+    from callsubs.i18n import Tr
+
     class Owner:
         ru, families, windows, is_xcb = False, ("Noto Sans",), {}, True
+        tr_ = Tr("en")
 
         class client:
             @staticmethod
@@ -138,3 +141,17 @@ def test_closed_source_window_is_never_replaced_by_another(panel: Any, monkeypat
     assert windows.resolve_source(wins, 9, "google-chrome", "") is None
     b._timer.stop()
     b.close()
+
+
+@pytest.mark.gui
+def test_interface_languages_with_flags(panel: Any) -> None:
+    combo = panel._language_combo()
+    codes = [combo.itemData(i) for i in range(combo.count())]
+    assert codes[0] == "auto" and len(codes) == 25 and {"be", "ru", "uk", "pl", "ar"} <= set(codes)
+    icon = {combo.itemData(i): combo.itemIcon(i) for i in range(combo.count())}
+    assert not icon["be"].isNull() and not icon["ru"].isNull() and icon["ar"].isNull()
+    img = icon["be"].pixmap(24, 16).toImage()
+    top, mid = img.pixelColor(12, 2), img.pixelColor(12, 8)
+    assert top.red() > 240 and top.green() > 240 and mid.red() > 180 and mid.green() < 80  # white-red-white
+    img = icon["ru"].pixmap(24, 16).toImage()
+    assert img.pixelColor(12, 2).green() > 240 and img.pixelColor(12, 8).blue() > 150 > img.pixelColor(12, 8).red()

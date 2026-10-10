@@ -234,9 +234,9 @@ def free_pct(screen: Rect, x: float, y: float, box_w: float, box_h: float) -> tu
     return round(min(max(xp, 0.0), 100.0), 2), round(min(max(yp, 0.0), 100.0), 2)
 
 
-MOVE_HINT = {"incoming": ("Субтитры собеседника — перетащите", "Their subtitles — drag me"),
-             "outgoing": ("Мои субтитры — перетащите", "My subtitles — drag me"),
-             "assist": ("Подсказки — перетащите", "Suggestions — drag me")}
+MOVE_HINT = {"incoming": "Their subtitles — drag me",  # English keys of callsubs/locales (DL-79)
+             "outgoing": "My subtitles — drag me",
+             "assist": "Suggestions — drag me"}
 
 
 SOURCE_GAP = 6  # px between the original's plate and the translation above it

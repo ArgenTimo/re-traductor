@@ -14,16 +14,16 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-STEPS: tuple[tuple[str, str, str], ...] = (
-    ("translator", "Перевод: загрузка модели", "Translator: loading the model"),
-    ("asr", "Распознавание речи: загрузка модели", "Speech recognition: loading the model"),
-    ("asr_warmup", "Распознавание речи: прогрев", "Speech recognition: warming up"),
-    ("dub", "Озвучка: перехват звука и голос", "Dubbing: sound interception and voice"),
-    ("capture", "Захват звука", "Sound capture"),
+# texts: English keys of callsubs/locales (DL-79)
+STEPS: tuple[tuple[str, str], ...] = (
+    ("translator", "Translator: loading the model"),
+    ("asr", "Speech recognition: loading the model"),
+    ("asr_warmup", "Speech recognition: warming up"),
+    ("dub", "Dubbing: sound interception and voice"),
+    ("capture", "Sound capture"),
 )
 WARNINGS = {
-    "battery": ("Работа от батареи: всё медленнее — подключите зарядку",
-                "On battery: everything is slower — plug in the charger"),
+    "battery": "On battery: everything is slower — plug in the charger",
 }
 NOTICE_HOLD_SEC = 4.0
 
@@ -40,12 +40,14 @@ class Step:
 
 class Startup:
     def __init__(self, notice: Callable[[str | None], None] | None, mine: str = "en",
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, ui_language: str = "auto") -> None:
+        from callsubs.i18n import Tr, ui_lang
+
         self.notice = notice
-        self.ru = mine in ("ru", "uk", "be")
+        self.tr = Tr(ui_lang(ui_language, mine))
         self.clock = clock
         self.t0 = clock()
-        self.steps = {sid: Step(sid, ru if self.ru else en) for sid, ru, en in STEPS}
+        self.steps = {sid: Step(sid, self.tr(en)) for sid, en in STEPS}
         self.phase = "starting"  # starting | ready | error
         self.ready_at: float | None = None
         self.first_text: float | None = None
@@ -81,8 +83,7 @@ class Startup:
         self._update()
 
     def warn(self, code: str) -> None:
-        ru, en = WARNINGS.get(code, (code, code))
-        msg = ru if self.ru else en
+        msg = self.tr(WARNINGS.get(code, code))
         if msg not in self.warnings:
             self.warnings.append(msg)
 
@@ -118,16 +119,14 @@ class Startup:
         if self.phase != "ready":
             running = [s for s in steps if s.state == "running" and s.id != "translator"] or \
                 [s for s in steps if s.state == "running"]
-            cur = running[0].label if running else ("Подготовка" if self.ru else "Preparing")
+            cur = running[0].label if running else self.tr("Preparing")
             self._set_notice(f"CallSubs · {cur}… ({n_done}/{len(steps)})")
         elif self.steps["translator"].state == "running":
-            self._set_notice("CallSubs · слушаю, перевод ещё загружается…" if self.ru
-                             else "CallSubs · listening, the translator is still loading…")
+            self._set_notice(self.tr("CallSubs · listening, the translator is still loading…"))
         elif self.steps["translator"].state == "error":
-            self._set_notice("CallSubs · слушаю, перевод недоступен — показываю оригинал" if self.ru
-                             else "CallSubs · listening, translation unavailable — showing the original")
+            self._set_notice(self.tr("CallSubs · listening, translation unavailable — showing the original"))
         else:
-            self._set_notice("CallSubs · готово, слушаю" if self.ru else "CallSubs · ready, listening")
+            self._set_notice(self.tr("CallSubs · ready, listening"))
 
     def _set_notice(self, text: str | None) -> None:
         if text == self._shown:
