@@ -417,3 +417,57 @@ async def test_pauses_can_be_off_and_an_idle_player_counts() -> None:
     pcm = np.ones(10, np.float32)
     assert len(d2._with_pause(Phrase(1, "x", clock.t, None, 0.6), pcm)) == 10 + int(0.1 * PLAY_RATE)
     assert len(d2._with_pause(Phrase(1, "x", clock.t, None, 0.3), pcm)) == 10
+
+
+async def test_original_voice_filter_sits_between_the_sound_and_my_headphones(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.audio import voicefilter
+
+    pulse = FakePulse()
+    started: list[tuple[str, float]] = []
+    stopped: list[str] = []
+
+    async def start(self: voicefilter.VoiceFilter, target: str, cut_db: float, timeout: float = 4.0) -> str:
+        started.append((target, cut_db))
+        pulse.sinks["77"] = self.name  # the filter's own sink appears
+        return self.name
+
+    async def stop(self: voicefilter.VoiceFilter) -> None:
+        stopped.append(self.name)
+        pulse.sinks.pop("77", None)
+
+    monkeypatch.setattr(voicefilter.VoiceFilter, "start", start)
+    monkeypatch.setattr(voicefilter.VoiceFilter, "stop", stop)
+    monkeypatch.setattr(voicefilter.VoiceFilter, "available", staticmethod(lambda: True))
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    assert await r.intercept_incoming(original_volume=50, voice_cut_db=15) == "bluez_headset"
+    loop = next(v for v in pulse.inputs.values() if v["app"] == "loopback")
+    assert pulse.sinks[loop["sink"]] == "callsubs_vf_incoming" and started == [("bluez_headset", 15)]
+    await r.restore()
+    assert stopped == ["callsubs_vf_incoming"] and not pulse.modules
+
+
+async def test_original_stays_as_it_is_when_the_filter_fails(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.audio import voicefilter
+
+    async def start(self: voicefilter.VoiceFilter, target: str, cut_db: float, timeout: float = 4.0) -> str:
+        raise RuntimeError("no filter-chain")
+
+    monkeypatch.setattr(voicefilter.VoiceFilter, "start", start)
+    monkeypatch.setattr(voicefilter.VoiceFilter, "available", staticmethod(lambda: True))
+    pulse = FakePulse()
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    await r.intercept_incoming(original_volume=50, voice_cut_db=15)
+    loop = next(v for v in pulse.inputs.values() if v["app"] == "loopback")
+    assert pulse.sinks[loop["sink"]] == "bluez_headset"
+    await r.restore()
+
+
+def test_voice_filter_conf() -> None:
+    from callsubs.audio.voicefilter import filter_conf
+
+    c = filter_conf("callsubs_vf_incoming", 'sink"x', 15, "CallSubs")
+    assert c.count("bq_peaking") == 3 and '"Gain" = -15.0' in c
+    assert 'target.object = "sinkx"' in c  # no quote injection into the config
+    assert 'node.name = "callsubs_vf_incoming"' in c and "media.class = Audio/Sink" in c

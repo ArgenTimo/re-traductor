@@ -446,6 +446,9 @@ class DubLane(_Section):
     speed: float = Field(1.1, ge=0.5, le=2.0)  # dubbing must keep pace with live speech
     volume: int = Field(100, ge=0, le=200)  # % of the synthesised speech
     original_volume: int = Field(15, ge=0, le=100)  # % of the original sound still heard / sent
+    # the original's speech band (300–3400 Hz) this much quieter, its music and noise as they are (DL-75);
+    # 0 = off. With it, a higher original_volume (40–70 %) keeps the background without the voice on top
+    original_voice_cut_db: float = Field(0.0, ge=0.0, le=30.0)
     command: list[str] = Field(default_factory=list)  # engine "command": argv; text on stdin, WAV on stdout
     options: dict[str, str] = Field(default_factory=dict)  # free settings for plugins (paths, speaker id …)
     # a voice per speaker (DL-72, needs [speakers]): speaker 1 keeps ``voice``, the others get these

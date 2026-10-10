@@ -133,6 +133,8 @@ RU: dict[str, str] = {
     "Name of voice {n} (empty: the number)": "Имя голоса {n} (пусто — номер)",
     "Show names in the subtitles": "Показывать имена в субтитрах",
     "To name a speaker, click “● Voice N” in the session text.": "Чтобы дать имя, нажмите «● Голос N» в тексте сессии.",
+    "Original's voice quieter by, dB (background as is; 0 = off)":
+        "Голос оригинала тише на, дБ (фон как есть; 0 — выкл.)",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",

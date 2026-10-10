@@ -27,6 +27,7 @@ import shutil
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
 from callsubs import logs, paths
 
@@ -114,6 +115,7 @@ class AudioRouter:
         self.path = state_path or state_file()
         self.state = RoutingState()
         self.loopback: dict[str, int] = {}  # direction → module id of the original-sound loopback
+        self.filters: dict[str, Any] = {}  # lane → VoiceFilter (DL-75)
 
     # ---------------------------------------------------------------- state file
 
@@ -148,7 +150,7 @@ class AudioRouter:
 
     # ---------------------------------------------------------------- set-up
 
-    async def intercept_incoming(self, original_volume: int) -> str:
+    async def intercept_incoming(self, original_volume: int, voice_cut_db: float = 0.0) -> str:
         """Returns the real output, where the dubbed speech must be played."""
         s = self.state
         s.real_sink = s.real_sink or (await self.run("get-default-sink")).strip()
@@ -167,14 +169,35 @@ class AudioRouter:
                 await self.run("move-sink-input", str(si.id), IN_SINK)
                 s.moved[str(si.id)] = si.sink
                 self._save()
+        into = await self._voice_filter("incoming", s.real_sink, voice_cut_db)
         self.loopback["incoming"] = await self._load(
-            "module-loopback", f"source={IN_SINK}.monitor", f"sink={s.real_sink}", "latency_msec=60",
+            "module-loopback", f"source={IN_SINK}.monitor", f"sink={into}", "latency_msec=60",
             "source_dont_move=true", "sink_dont_move=true")
         await self.set_original_volume("incoming", original_volume)
         log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
         return s.real_sink
 
-    async def virtual_mic(self, original_volume: int, original_source: str | None = None) -> str:
+    async def _voice_filter(self, lane: str, target: str, cut_db: float) -> str:
+        """The original goes through the voice filter (DL-75) when asked; straight to ``target`` otherwise
+        or if the filter cannot start."""
+        if cut_db <= 0:
+            return target
+        from callsubs.audio.voicefilter import VoiceFilter
+
+        if not VoiceFilter.available():
+            log.warning("voice filter needs the pipewire binary: the original stays as it is")
+            return target
+        vf = VoiceFilter(f"callsubs_vf_{lane}", self.run)
+        try:
+            sink = await vf.start(target, cut_db)
+        except (RuntimeError, OSError) as e:
+            log.warning("voice filter failed: the original stays as it is", error=str(e))
+            return target
+        self.filters[lane] = vf
+        return sink
+
+    async def virtual_mic(self, original_volume: int, original_source: str | None = None,
+                          voice_cut_db: float = 0.0) -> str:
         """Returns the sink the dubbed speech must be played into (it feeds "CallSubs Microphone").
         ``original_source``: what is mixed in quieter — my real microphone by default, or the
         computer's sound when lane 2 dubs the same sound in a second language."""
@@ -187,8 +210,10 @@ class AudioRouter:
                          "source_properties=device.description='CallSubs-Microphone'")
         source = original_source or s.real_source
         if original_volume > 0 and source:
+            # the voice filter only for the computer's sound (lane 2), never for my own microphone
+            into = await self._voice_filter("outgoing", OUT_SINK, voice_cut_db) if original_source else OUT_SINK
             self.loopback["outgoing"] = await self._load(
-                "module-loopback", f"source={source}", f"sink={OUT_SINK}", "latency_msec=40",
+                "module-loopback", f"source={source}", f"sink={into}", "latency_msec=40",
                 "source_dont_move=true", "sink_dont_move=true")
             await self.set_original_volume("outgoing", original_volume)
         log.info("virtual microphone ready", name="CallSubs Microphone", real_source=s.real_source)
@@ -222,6 +247,9 @@ class AudioRouter:
 
     async def restore(self) -> None:
         await restore_state(self.state, self.run)
+        for vf in self.filters.values():
+            await vf.stop()
+        self.filters.clear()
         self.state = RoutingState()
         self.loopback.clear()
         with contextlib.suppress(OSError):

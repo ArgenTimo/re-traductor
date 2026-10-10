@@ -266,12 +266,14 @@ class App:
         self.router = AudioRouter()
         try:
             if "incoming" in want:
-                self.dub_sinks["incoming"] = await self.router.intercept_incoming(d.incoming.original_volume)
+                self.dub_sinks["incoming"] = await self.router.intercept_incoming(
+                    d.incoming.original_volume, d.incoming.original_voice_cut_db)
             if "outgoing" in want:
                 original = None  # my real microphone
                 if self.cfg.mirrored("outgoing"):  # the film's own sound, quieter, under the dub
                     original = f"{IN_SINK}.monitor" if "incoming" in self.dub_sinks else "@DEFAULT_MONITOR@"
-                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume, original)
+                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume, original,
+                                                                            d.outgoing.original_voice_cut_db)
         except Exception as e:
             log.warning("audio interception failed: dubbing off", error=str(e))
             self.startup.fail("dub", str(e))

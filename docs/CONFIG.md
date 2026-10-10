@@ -305,6 +305,7 @@ voice = ""                   # piper: piper-ru_RU-irina-medium …; сервис
 speed = 1.1
 volume = 100                 # % синтезированной речи
 original_volume = 15         # % амплитуды оригинала, который ещё слышен
+original_voice_cut_db = 0    # полоса речи оригинала тише на столько дБ, музыка и шумы как есть (DL-75); 0 — выкл.
 command = []                 # engine "command": ["piper", "--model", "/path.onnx", "--output_file", "-"]
 voice_per_speaker = true     # каждому говорящему свой голос (DL-72; нужен [speakers]): голос 1 — voice, остальные —
 speaker_voices = []          # эти (модели Piper или id голосов сервиса); пусто — другие установленные голоса Piper языка
