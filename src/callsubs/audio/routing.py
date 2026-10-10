@@ -116,6 +116,7 @@ class AudioRouter:
         self.state = RoutingState()
         self.loopback: dict[str, int] = {}  # direction → module id of the original-sound loopback
         self.filters: dict[str, Any] = {}  # lane → VoiceFilter (DL-75)
+        self.separator: Any = None  # SeparatorProcess (DL-76)
 
     # ---------------------------------------------------------------- state file
 
@@ -150,8 +151,11 @@ class AudioRouter:
 
     # ---------------------------------------------------------------- set-up
 
-    async def intercept_incoming(self, original_volume: int, voice_cut_db: float = 0.0) -> str:
-        """Returns the real output, where the dubbed speech must be played."""
+    async def intercept_incoming(self, original_volume: int, voice_cut_db: float = 0.0,
+                                 separate: tuple[str, int] | None = None) -> str:
+        """Returns the real output, where the dubbed speech must be played. ``separate``: (model path,
+        background volume %) — the original's voice and background are separated (DL-76) instead of the
+        plain loopback; falls back to it if the separation cannot start."""
         s = self.state
         s.real_sink = s.real_sink or (await self.run("get-default-sink")).strip()
         if not s.real_sink or s.real_sink == IN_SINK:
@@ -169,13 +173,32 @@ class AudioRouter:
                 await self.run("move-sink-input", str(si.id), IN_SINK)
                 s.moved[str(si.id)] = si.sink
                 self._save()
+        if separate is None or not await self._separate(separate[0], original_volume, separate[1]):
+            await self.original_loopback(original_volume, voice_cut_db)
+        log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
+        return s.real_sink
+
+    async def original_loopback(self, original_volume: int, voice_cut_db: float = 0.0) -> None:
+        """The original into my real output, quieter (and through the voice filter if asked)."""
+        s = self.state
         into = await self._voice_filter("incoming", s.real_sink, voice_cut_db)
         self.loopback["incoming"] = await self._load(
             "module-loopback", f"source={IN_SINK}.monitor", f"sink={into}", "latency_msec=60",
             "source_dont_move=true", "sink_dont_move=true")
         await self.set_original_volume("incoming", original_volume)
-        log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
-        return s.real_sink
+
+    async def _separate(self, model: str, voice_volume: int, bg_volume: int) -> bool:
+        from callsubs.audio.separate import SeparatorProcess
+
+        sp = SeparatorProcess()
+        try:
+            await sp.start(sp.argv(f"{IN_SINK}.monitor", self.state.real_sink, model, voice_volume / 100,
+                                   bg_volume / 100, "cuda"))
+        except (RuntimeError, OSError) as e:
+            log.warning("voice separation failed: the original plays as it is", error=str(e))
+            return False
+        self.separator = sp
+        return True
 
     async def _voice_filter(self, lane: str, target: str, cut_db: float) -> str:
         """The original goes through the voice filter (DL-75) when asked; straight to ``target`` otherwise
@@ -246,6 +269,9 @@ class AudioRouter:
     # ---------------------------------------------------------------- undo
 
     async def restore(self) -> None:
+        sep, self.separator = self.separator, None  # first: a stop on purpose is not a crash to recover from
+        if sep is not None:
+            await sep.stop()
         await restore_state(self.state, self.run)
         for vf in self.filters.values():
             await vf.stop()

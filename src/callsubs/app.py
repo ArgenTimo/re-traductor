@@ -267,7 +267,9 @@ class App:
         try:
             if "incoming" in want:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(
-                    d.incoming.original_volume, d.incoming.original_voice_cut_db)
+                    d.incoming.original_volume, d.incoming.original_voice_cut_db, await self._separation())
+                if self.router.separator is not None:
+                    self._tasks.append(asyncio.create_task(self._watch_separation(), name="separate"))
             if "outgoing" in want:
                 original = None  # my real microphone
                 if self.cfg.mirrored("outgoing"):  # the film's own sound, quieter, under the dub
@@ -299,6 +301,41 @@ class App:
         if d.collect_my_voice and "outgoing" in own and not self.cfg.mirrored("outgoing"):
             self.voice = VoiceCollector(self.cfg.lane_langs("outgoing")[0])
             log.info("collecting my voice samples", path=str(self.voice.dir))
+
+    async def _separation(self) -> tuple[str, int] | None:
+        """(model, background %) when the original's voice should be separated from its background (DL-76)."""
+        from callsubs import models
+
+        dl = self.cfg.dub.incoming
+        if not dl.separate_voice:
+            return None
+        loop = asyncio.get_running_loop()
+        if not await loop.run_in_executor(None, models.nvidia_ok):
+            log.warning("voice separation needs an NVIDIA GPU: the original plays as it is")
+            return None
+        name = "uvr-mdxnet-9482"
+        if not models.is_installed(name):
+            try:
+                await loop.run_in_executor(None, models.download, name)  # 30 MB, once
+            except Exception as e:
+                log.warning("voice separation model download failed", error=str(e))
+                return None
+        return str(models.model_path(name)), dl.background_volume
+
+    async def _watch_separation(self) -> None:
+        """The separation worker died (GPU out of memory, too slow …): the plain original takes over."""
+        router = self.router
+        if router is None or router.separator is None or router.separator.done is None:
+            return
+        rc = await router.separator.done
+        if self.router is not router or router.separator is None:
+            return  # stopped on purpose
+        log.warning("voice separation stopped: the original plays as it is", rc=rc)
+        self.health.backend("separate", False, f"exited {rc}")
+        router.separator = None
+        dl = self.cfg.dub.incoming
+        with contextlib.suppress(Exception):
+            await router.original_loopback(dl.original_volume, dl.original_voice_cut_db)
 
     def _speaker_voices(self, ln: Lane, engine: Any) -> Any:
         """Other voices for other speakers (DL-72): Piper voices of the language, or the service's ids."""

@@ -135,6 +135,9 @@ RU: dict[str, str] = {
     "To name a speaker, click “● Voice N” in the session text.": "Чтобы дать имя, нажмите «● Голос N» в тексте сессии.",
     "Original's voice quieter by, dB (background as is; 0 = off)":
         "Голос оригинала тише на, дБ (фон как есть; 0 — выкл.)",
+    "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)":
+        "Отделять голос оригинала от музыки и шумов (видеокарта NVIDIA, задержка ≈2 с)",
+    "Background (music, effects), %": "Фон (музыка, эффекты), %",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",

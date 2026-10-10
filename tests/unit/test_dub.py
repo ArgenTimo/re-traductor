@@ -471,3 +471,62 @@ def test_voice_filter_conf() -> None:
     assert c.count("bq_peaking") == 3 and '"Gain" = -15.0' in c
     assert 'target.object = "sinkx"' in c  # no quote injection into the config
     assert 'node.name = "callsubs_vf_incoming"' in c and "media.class = Audio/Sink" in c
+
+
+def test_block_separation_streams_without_seams() -> None:
+    from callsubs.audio.separate import SR, BlockSeparator
+
+    def fake(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:  # "voice" = left channel, "background" = right
+        v = np.zeros_like(x)
+        v[0] = x[0]
+        return v, x - v
+
+    t = np.arange(SR * 6) / SR
+    x = np.vstack([np.sin(2 * np.pi * 220 * t), 0.5 * np.sin(2 * np.pi * 330 * t)]).astype(np.float32)
+    bs = BlockSeparator(fake, block=1.0, context=0.5, lookahead=0.3, voice_gain=0.0, bg_gain=1.0)
+    out = []
+    for i in range(0, x.shape[1], 1000):
+        out += bs.feed(x[:, i:i + 1000])
+    y = np.concatenate(out, axis=1)
+    assert y.shape[1] == SR * 5  # blocks wait for their lookahead
+    assert np.abs(y[0]).max() < 1e-6  # the voice is gone
+    assert np.allclose(y[1], x[1, :y.shape[1]], atol=1e-5)  # the background passes untouched, no seams
+    assert bs.buf.shape[1] < SR * 2  # old sound is not kept
+
+
+async def test_separation_replaces_the_loopback_and_falls_back(tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.audio import separate
+
+    argvs: list[list[str]] = []
+    stops: list[int] = []
+
+    async def start(self: separate.SeparatorProcess, argv: list[str], timeout: float = 40.0) -> None:
+        argvs.append(argv)
+        if "fail" in argv[argv.index("--model") + 1]:
+            raise RuntimeError("no GPU")
+
+    async def stop(self: separate.SeparatorProcess) -> None:
+        stops.append(1)
+
+    monkeypatch.setattr(separate.SeparatorProcess, "start", start)
+    monkeypatch.setattr(separate.SeparatorProcess, "stop", stop)
+    pulse = FakePulse()
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    await r.intercept_incoming(original_volume=10, separate=("/m/uvr.onnx", 90))
+    assert r.separator is not None and not any(v["app"] == "loopback" for v in pulse.inputs.values())
+    a = argvs[0]
+    assert a[a.index("--source") + 1] == "callsubs_in.monitor" and a[a.index("--sink") + 1] == "bluez_headset"
+    assert float(a[a.index("--voice-gain") + 1]) == 0.1 and float(a[a.index("--bg-gain") + 1]) == 0.9
+    await r.restore()
+    assert stops == [1] and r.separator is None and not pulse.modules
+    r2 = routing.AudioRouter(FakePulse(), tmp_path / "routing2.json")
+    await r2.intercept_incoming(original_volume=10, separate=("/m/fail.onnx", 90))
+    assert r2.separator is None and "incoming" in r2.loopback  # the plain original instead
+    await r2.restore()
+
+
+def test_separation_worker_without_its_model() -> None:
+    from callsubs.audio.separate import NO_MODEL, main
+
+    assert main(["--source", "x.monitor", "--sink", "-", "--model", "/nonexistent/uvr.onnx"]) == NO_MODEL

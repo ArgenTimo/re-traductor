@@ -305,6 +305,8 @@ voice = ""                   # piper: piper-ru_RU-irina-medium …; сервис
 speed = 1.1
 volume = 100                 # % синтезированной речи
 original_volume = 15         # % амплитуды оригинала, который ещё слышен
+separate_voice = false       # только incoming: отделять голос оригинала от фона нейросетью (DL-76, NVIDIA; ≈2 с задержки оригинала)
+background_volume = 100      # фон (музыка, эффекты) при отделении, %; голос оригинала — original_volume
 original_voice_cut_db = 0    # полоса речи оригинала тише на столько дБ, музыка и шумы как есть (DL-75); 0 — выкл.
 command = []                 # engine "command": ["piper", "--model", "/path.onnx", "--output_file", "-"]
 voice_per_speaker = true     # каждому говорящему свой голос (DL-72; нужен [speakers]): голос 1 — voice, остальные —
@@ -336,6 +338,6 @@ log_text = false             # писать ли распознанный тек
 
 Свои модели — `~/.config/callsubs/models.toml` (DL-66): `[models.<имя>]` с `kind` (`mt`/`llm` — GGUF для llama-server, `tts` — голос Piper: onnx + tokens), `repo`, `revision` (закрепите коммит), `files`, `size_mb`, `license`, `languages`. Встроенные имена заменить нельзя; файлы хешируются при первой загрузке. Затем имя выбирается в `[mt.local] model` / `[assist] model` / голосе озвучки.
 
-Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ), WeSpeaker ResNet34 (~27 МБ, различение голосов). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
+Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ), WeSpeaker ResNet34 (~27 МБ, различение голосов). По требованию: `uvr-mdxnet-9482` (~30 МБ, отделение голоса от фона, DL-76). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
 
 `llama-server`: если нет в PATH — `doctor` предлагает варианты (пакет дистрибутива, сборка из исходников с Vulkan/CUDA или `callsubs models download llama-server` — релизный бинарник llama.cpp для Linux x64, Vulkan-сборка при наличии Vulkan-устройства, в `~/.local/share/callsubs/bin/llama.cpp/`).

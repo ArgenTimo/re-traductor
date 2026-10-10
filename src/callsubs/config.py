@@ -449,6 +449,11 @@ class DubLane(_Section):
     # the original's speech band (300–3400 Hz) this much quieter, its music and noise as they are (DL-75);
     # 0 = off. With it, a higher original_volume (40–70 %) keeps the background without the voice on top
     original_voice_cut_db: float = Field(0.0, ge=0.0, le=30.0)
+    # incoming: separate the original's voice from its background in real time (DL-76, NVIDIA GPU, model
+    # uvr-mdxnet-9482): the background at background_volume %, the voice at original_volume %; the
+    # original is delayed by ≈ 2 s. Without a GPU / if it fails: the plain original (or the filter above)
+    separate_voice: bool = False
+    background_volume: int = Field(100, ge=0, le=150)
     command: list[str] = Field(default_factory=list)  # engine "command": argv; text on stdin, WAV on stdout
     options: dict[str, str] = Field(default_factory=dict)  # free settings for plugins (paths, speaker id …)
     # a voice per speaker (DL-72, needs [speakers]): speaker 1 keeps ``voice``, the others get these

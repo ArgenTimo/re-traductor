@@ -26,7 +26,7 @@ from callsubs import logs, paths
 
 log = logs.get("models")
 
-Kind = Literal["vad", "asr", "mt", "llm", "bin", "tts", "speaker"]
+Kind = Literal["vad", "asr", "mt", "llm", "bin", "tts", "speaker", "separation"]
 PINNED_LOCK = Path(__file__).with_name("models.lock.json")
 LLAMA_TAG = "b11524"
 
@@ -192,6 +192,16 @@ REGISTRY: dict[str, ModelSpec] = {
             default=True,
             license="Apache-2.0 (WeSpeaker)",
             description="Speaker embeddings (WeSpeaker ResNet34, VoxCeleb) — who is speaking (DL-69)",
+        ),
+        ModelSpec(
+            name="uvr-mdxnet-9482",
+            kind="separation",
+            url="https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/"
+                "UVR_MDXNET_9482.onnx",
+            files=("UVR_MDXNET_9482.onnx",),
+            size_mb=30,
+            license="MIT (Ultimate Vocal Remover models, github.com/Anjok07/ultimatevocalremovergui)",
+            description="Voice / background separation in real time (UVR MDX-Net, GPU) for dubbing (DL-76)",
         ),
         ModelSpec(
             name="espeak-ng-data",

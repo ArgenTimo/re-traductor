@@ -1063,6 +1063,10 @@ class Panel(QMainWindow):
         f.addRow(t("Original sound, %"), self.spin(f"{p}.original_volume", 0, 100, 5))
         f.addRow(t("Original's voice quieter by, dB (background as is; 0 = off)"),
                  self.spin(f"{p}.original_voice_cut_db", 0, 30, 1))
+        if lane == "incoming":
+            f.addRow(self.check(f"{p}.separate_voice",
+                                "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)"))
+            f.addRow(t("Background (music, effects), %"), self.spin(f"{p}.background_volume", 0, 150, 5))
         f.addRow(self.check(f"{p}.voice_per_speaker", "A different voice for each speaker (by sex, installed voices)"))
         cmd = QLineEdit()
         cmd.setPlaceholderText("piper --model /path/voice.onnx --output_file -")
