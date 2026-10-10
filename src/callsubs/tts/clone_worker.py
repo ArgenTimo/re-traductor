@@ -2,8 +2,14 @@
 PyTorch + qwen-tts) so the heavy stack never meets the core's onnxruntime/CUDA build. Standard
 library + torch/qwen_tts only — no callsubs imports.
 
-    python clone_worker.py serve --port 18740 --voices DIR      # OpenAI-compatible /v1/audio/speech
+    CALLSUBS_CLONE_TOKEN=… python clone_worker.py serve --voices DIR   # OpenAI-compatible /v1/audio/speech
     python clone_worker.py once --voices DIR --voice NAME --lang ru --text "…" --out x.wav
+
+Security (a cloned voice must not be usable by anyone else): the server binds a free port on
+127.0.0.1 and prints it as its first output line (the core reads it — nothing can squat a known
+port), every request needs ``Authorization: Bearer <token>`` (random, from the core, via the
+environment), the ``Host`` header must be that address (against DNS rebinding) and requests from
+web pages (an ``Origin`` header) are refused.
 
 A voice = ``DIR/<name>/ref.wav`` + ``ref.txt`` (voice_profiles.py). Its clone prompt is built once
 and cached. ``speed`` ≠ 1 is applied by time-stretching the result (pitch kept).
@@ -13,8 +19,10 @@ Model: Qwen3-TTS-12Hz-0.6B-Base (Apache-2.0), downloaded by Hugging Face on firs
 from __future__ import annotations
 
 import argparse
+import hmac
 import io
 import json
+import os
 import sys
 import threading
 import time
@@ -102,7 +110,10 @@ def wav_bytes(pcm: Any, sr: int) -> bytes:
     return buf.getvalue()
 
 
-def serve(cloner: Cloner, port: int) -> None:
+def make_server(cloner: Any, token: str, port: int = 0) -> ThreadingHTTPServer:
+    if not token:
+        raise SystemExit("CALLSUBS_CLONE_TOKEN is required")
+
     class H(BaseHTTPRequestHandler):
         def log_message(self, *_a: Any) -> None:  # no speech text in logs
             return
@@ -114,14 +125,33 @@ def serve(cloner: Cloner, port: int) -> None:
             self.end_headers()
             self.wfile.write(body)
 
+        def _allowed(self) -> bool:
+            port_now = self.server.server_address[1]  # type: ignore[index]
+            host = (self.headers.get("Host") or "").lower()
+            if host not in (f"127.0.0.1:{port_now}", f"localhost:{port_now}"):
+                self._send(403, b'{"error": "bad host"}')  # DNS rebinding
+                return False
+            if self.headers.get("Origin") is not None:
+                self._send(403, b'{"error": "no browser access"}')
+                return False
+            got = self.headers.get("Authorization") or ""
+            if not hmac.compare_digest(got.encode(), f"Bearer {token}".encode()):
+                self._send(401, b'{"error": "unauthorized"}')
+                return False
+            return True
+
         def do_GET(self) -> None:
+            if not self._allowed():
+                return
             if self.path.rstrip("/") in ("/health", "/v1/health"):
-                info = {"ok": True, "model": MODEL, "load_sec": round(cloner.load_sec, 1)}
+                info = {"ok": True, "model": MODEL, "load_sec": round(float(getattr(cloner, "load_sec", 0)), 1)}
                 self._send(200, json.dumps(info).encode())
             else:
                 self._send(404, b"{}")
 
         def do_POST(self) -> None:
+            if not self._allowed():
+                return
             if self.path.rstrip("/") != "/v1/audio/speech":
                 self._send(404, b"{}")
                 return
@@ -135,8 +165,14 @@ def serve(cloner: Cloner, port: int) -> None:
             except Exception as e:
                 self._send(500, json.dumps({"error": repr(e)[:300]}).encode())
 
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
-    print(f"voice clone worker ready on 127.0.0.1:{port} (model loaded in {cloner.load_sec:.1f} s)", flush=True)
+    return ThreadingHTTPServer(("127.0.0.1", port), H)
+
+
+def serve(cloner: Cloner) -> None:
+    srv = make_server(cloner, os.environ.get("CALLSUBS_CLONE_TOKEN", ""))
+    # the first line on stdout: where to connect (read by the core)
+    print(json.dumps({"ready": True, "port": srv.server_address[1], "load_sec": round(cloner.load_sec, 1)}),
+          flush=True)
     srv.serve_forever()
 
 
@@ -144,7 +180,6 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve")
-    s.add_argument("--port", type=int, default=18740)
     o = sub.add_parser("once")
     o.add_argument("--voice", required=True)
     o.add_argument("--text", required=True)
@@ -156,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     cloner = Cloner(a.voices, a.device)
     if a.cmd == "serve":
-        serve(cloner, a.port)
+        serve(cloner)
         return 0
     t0 = time.monotonic()
     pcm, sr = cloner.speak(a.voice, a.text, a.lang)

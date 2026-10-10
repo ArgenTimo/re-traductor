@@ -58,3 +58,33 @@ def test_clone_engine_choice() -> None:
     cfg = Config(dub={"outgoing": {"enabled": True, "engine": "clone:Мой голос"}})  # type: ignore[arg-type]
     eng = create(cfg, "outgoing", "en")
     assert isinstance(eng, CloneEngine) and eng.voice == "Мой голос" and eng.lang == "en"
+
+
+def test_clone_worker_requires_the_token_and_refuses_browsers_and_foreign_hosts() -> None:
+    import threading
+
+    import httpx
+
+    from callsubs.tts.clone_worker import make_server
+
+    class FakeCloner:
+        load_sec = 1.0
+
+        def speak(self, voice: str, text: str, lang: str, speed: float) -> tuple[np.ndarray, int]:
+            return np.zeros(240, np.float32), 24000
+
+    srv = make_server(FakeCloner(), "s3cret")
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}/v1/audio/speech"
+    body = {"input": "hi", "voice": "me"}
+    try:
+        assert httpx.post(url, json=body).status_code == 401
+        assert httpx.post(url, json=body, headers={"Authorization": "Bearer wrong"}).status_code == 401
+        good = {"Authorization": "Bearer s3cret"}
+        assert httpx.post(url, json=body, headers={**good, "Origin": "https://evil.example"}).status_code == 403
+        assert httpx.post(url, json=body, headers={**good, "Host": "evil.example"}).status_code == 403
+        r = httpx.post(url, json=body, headers=good)
+        assert r.status_code == 200 and r.content[:4] == b"RIFF"
+    finally:
+        srv.shutdown()

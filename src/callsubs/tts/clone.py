@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
+import os
+import secrets
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -27,7 +30,6 @@ from callsubs.tts.engines import decode_wav
 
 log = logs.get("tts.clone")
 
-PORT = 18740
 PACKAGES = ["faster-qwen3-tts==0.5.4", "transformers==5.15.1", "soundfile", "librosa"]
 LANGUAGES = ("ru", "en", "es", "de", "fr", "it", "pt", "zh", "ja", "ko")
 
@@ -78,13 +80,17 @@ async def install(progress: Callable[[str], None] | None = None) -> None:
 
 
 class CloneEngine:
+    """Owns its worker: a random token for every request, the port the worker itself announces — an
+    endpoint someone else opened is never used (security review)."""
+
     name = "clone"
 
-    def __init__(self, voice: str, lang: str, port: int = PORT, start_timeout: float = 300.0) -> None:
+    def __init__(self, voice: str, lang: str, start_timeout: float = 300.0) -> None:
         self.voice = voice
         self.lang = lang
-        self.port = port
         self.start_timeout = start_timeout
+        self.token = secrets.token_urlsafe(32)
+        self.port = 0
         self._p: asyncio.subprocess.Process | None = None
         self._client: httpx.AsyncClient | None = None
 
@@ -99,21 +105,27 @@ class CloneEngine:
 
         if not (voices_dir() / self.voice / "ref.wav").is_file():
             raise TTSError(f"no calibrated voice {self.voice!r} (panel → Voice calibration)")
-        self._client = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=2.0))
-        if not await self._healthy():
-            self._p = await proc.spawn(
-                [str(venv_python()), str(worker_script()), "serve", "--port", str(self.port),
-                 "--voices", str(voices_dir())],
-                stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL)
-            loop = asyncio.get_running_loop()
-            deadline = loop.time() + self.start_timeout
-            while not await self._healthy():
-                if self._p.returncode is not None:
-                    raise TTSError(f"the voice cloning worker exited with {self._p.returncode}")
-                if loop.time() > deadline:
-                    raise TTSError("the voice cloning worker did not start in time")
-                await asyncio.sleep(1.0)
+        env = {**os.environ, "CALLSUBS_CLONE_TOKEN": self.token}
+        self._p = await proc.spawn(
+            [str(venv_python()), str(worker_script()), "serve", "--voices", str(voices_dir())],
+            stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL, env=env)
+        assert self._p.stdout is not None
+        try:
+            while True:  # the worker announces the port it bound (stray library output is skipped)
+                line = await asyncio.wait_for(self._p.stdout.readline(), self.start_timeout)
+                if not line:
+                    raise TTSError(f"the voice cloning worker exited ({self._p.returncode})")
+                with contextlib.suppress(ValueError):
+                    msg = json.loads(line)
+                    if isinstance(msg, dict) and msg.get("ready"):
+                        self.port = int(msg["port"])
+                        break
+        except TimeoutError as e:
+            raise TTSError("the voice cloning worker did not start in time") from e
+        self._client = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=2.0),
+                                         headers={"Authorization": f"Bearer {self.token}"})
+        self._drain = asyncio.ensure_future(self._discard_stdout())
         # the first sentences of a fresh worker are slow (the voice prompt is built, CUDA graphs warm up
         # for new lengths): pay that during the start-up, not in the middle of the speech
         warm = {"ru": ["Привет.", "Это короткая проверка голоса перед началом.",
@@ -125,11 +137,11 @@ class CloneEngine:
                 await self.synthesize(text)
         log.info("cloned voice ready", voice=self.voice)
 
-    async def _healthy(self) -> bool:
-        assert self._client is not None
-        with contextlib.suppress(httpx.HTTPError):
-            return (await self._client.get(f"{self.base}/health")).status_code == 200
-        return False
+    async def _discard_stdout(self) -> None:
+        assert self._p is not None and self._p.stdout is not None
+        with contextlib.suppress(Exception):
+            while await self._p.stdout.read(65536):
+                pass
 
     async def synthesize(self, text: str, speed: float = 1.0) -> Speech:
         if self._client is None:
