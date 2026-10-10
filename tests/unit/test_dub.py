@@ -375,3 +375,45 @@ def test_cloned_voice_moves_the_recogniser_to_the_cpu(monkeypatch: pytest.Monkey
     cloned = Config(dub={"incoming": {"enabled": True, "engine": "clone:me"}})  # type: ignore[arg-type]
     choice = asr.sherpa_choice(cloned, 320, "test")
     assert choice.device == "cpu" and "cloned voice" in choice.reason
+
+
+async def test_pauses_follow_the_speaker() -> None:
+    import asyncio
+
+    from callsubs.dub import PausePolicy
+
+    eng, player, clock = FakeEngine(), FakePlayer(), Clock()
+    d = Dubber("incoming", eng, player, DubLane(enabled=True, speed=1.0), max_lag_sec=60.0, clock=clock,
+               pauses=PausePolicy(True, 0.5, 1.2, 0.1))
+    await d.start()
+    d.say(1, "One two. Three four.")  # two sentences of one phrase: a breath between them
+    d.say(2, "Five six.", gap_sec=1.0)  # the speaker was silent for 1 s before it
+    d.say(3, "Seven eight.", gap_sec=0.0)  # went straight on
+    d.say(4, "Nine ten.", gap_sec=5.0)  # a long silence is capped
+    task = asyncio.create_task(d.run())
+    lens = []
+    for _ in range(5):
+        for _ in range(40):
+            await asyncio.sleep(0.01)
+            if len(player.written) > len(lens):
+                break
+        lens.append(len(player.written[-1]) / PLAY_RATE)
+        clock.t = d._play_end - 0.05  # the previous one is about to end: the queue is back to back
+    task.cancel()
+    speech = 1.0  # 0.5 s a word, two words each
+    assert [round(x - speech, 2) for x in lens] == [0.0, 0.1, 0.5, 0.0, 1.2]
+
+
+async def test_pauses_can_be_off_and_an_idle_player_counts() -> None:
+    from callsubs.dub import PausePolicy, Phrase
+
+    clock = Clock()
+    d = Dubber("incoming", FakeEngine(), FakePlayer(), DubLane(enabled=True), 60.0, clock=clock,
+               pauses=PausePolicy(follow=False))
+    d.say(1, "A b. C d.", gap_sec=2.0)
+    assert [p.pause for p in d.queue] == [0.0, 0.0]
+    d2 = Dubber("incoming", FakeEngine(), FakePlayer(), DubLane(enabled=True), 60.0, clock=clock)
+    d2._play_end = clock.t - 0.5  # silent for half a second already
+    pcm = np.ones(10, np.float32)
+    assert len(d2._with_pause(Phrase(1, "x", clock.t, None, 0.6), pcm)) == 10 + int(0.1 * PLAY_RATE)
+    assert len(d2._with_pause(Phrase(1, "x", clock.t, None, 0.3), pcm)) == 10

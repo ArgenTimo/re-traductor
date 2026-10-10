@@ -467,6 +467,12 @@ class DubConfig(_Section):
     # speak each complete, stable sentence of a translation still in progress instead of waiting for the
     # end of the utterance (long utterances otherwise add their whole length to the delay, DL-57)
     early: bool = True
+    # pauses follow the speaker (DL-71): the silence between two phrases of the original is repeated
+    # (scaled, capped) even when the dub is behind; where the speaker did not pause, the dub does not either
+    follow_pauses: bool = True
+    pause_scale: float = Field(0.6, ge=0.0, le=1.5)
+    max_pause_sec: float = Field(1.2, ge=0.0, le=5.0)
+    sentence_pause_sec: float = Field(0.15, ge=0.0, le=1.0)  # a breath between sentences of one phrase
     # save my microphone phrases (WAV + text, LJSpeech layout) to train my own voice later; private, opt-in
     collect_my_voice: bool = False
 

@@ -35,7 +35,7 @@ from callsubs.audio.routing import IN_SINK, AudioRouter, restore_stale
 from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
 from callsubs.bus import AsrFinal, AsrPartial, Event, MtResult, SpeechEnd, SpeechStart
 from callsubs.config import LANES, Config, Lane
-from callsubs.dub import Dubber, PacatPlayer
+from callsubs.dub import Dubber, PacatPlayer, PausePolicy
 from callsubs.health import Health
 from callsubs.hotkeys import HotkeyManager
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
@@ -287,7 +287,9 @@ class App:
             except Exception as e:
                 log.warning("no voice for dubbing", lane=ln, error=str(e))
                 continue
-            self.dubbers[ln] = Dubber(ln, engine, PacatPlayer(sink, ln), d.lane(ln), d.max_lag_sec)
+            self.dubbers[ln] = Dubber(ln, engine, PacatPlayer(sink, ln), d.lane(ln), d.max_lag_sec,
+                                      pauses=PausePolicy(d.follow_pauses, d.pause_scale, d.max_pause_sec,
+                                                         d.sentence_pause_sec))
         if d.collect_my_voice and "outgoing" in own and not self.cfg.mirrored("outgoing"):
             self.voice = VoiceCollector(self.cfg.lane_langs("outgoing")[0])
             log.info("collecting my voice samples", path=str(self.voice.dir))
@@ -442,6 +444,17 @@ class App:
                 del lane.utt_start_wall[k]
                 lane.utt_end_wall.pop(k, None)
 
+    def _utt_gap(self, ln: Lane, utt: int) -> float | None:
+        """The speaker's silence before this utterance: its start − the end of the previous one (DL-71)."""
+        lane = self.lanes.get(ln) or (self.lanes.get("incoming") if self.cfg.mirrored(ln) else None)
+        if lane is None:
+            return None
+        start = lane.utt_start_wall.get(utt)
+        prev = [u for u in lane.utt_end_wall if u < utt]
+        if start is None or not prev:
+            return None
+        return max(0.0, start - 0.4 - lane.utt_end_wall[max(prev)])  # first partial ≈ 0.4 s after the speech
+
     def _utt_seconds(self, ln: Lane, utt: int) -> float | None:
         """How long the original utterance lasted (first words → final), for fitting the dub."""
         lane = self.lanes.get(ln) or (self.lanes.get("incoming") if self.cfg.mirrored(ln) else None)
@@ -564,9 +577,10 @@ class App:
         dub = self.dubbers.get(r.lane)
         if dub is not None and dub.ready and not self.store.paused:
             if r.final:
-                dub.say(r.utt_id, r.text or r.src_text, self._utt_seconds(r.lane, r.utt_id))
+                dub.say(r.utt_id, r.text or r.src_text, self._utt_seconds(r.lane, r.utt_id),
+                        self._utt_gap(r.lane, r.utt_id))
             elif self.cfg.dub.early and r.text and r.unstable_from:
-                dub.say_early(r.utt_id, r.text[:r.unstable_from])
+                dub.say_early(r.utt_id, r.text[:r.unstable_from], self._utt_gap(r.lane, r.utt_id))
         if r.text:
             self.health.text_shown(r.lane, r.utt_id, r.final)
             if self.startup.first_text is None and r.lane == "incoming":

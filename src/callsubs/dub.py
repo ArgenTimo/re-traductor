@@ -102,11 +102,31 @@ class Phrase:
     text: str
     at: float
     src_sec: float | None = None  # how long the original took to say it (the dub tries to fit)
+    pause: float = 0.0  # silence before it, as the speaker paused (DL-71)
+
+
+@dataclass
+class PausePolicy:
+    """How the speaker's pauses become pauses in the dub (DL-71)."""
+
+    follow: bool = True
+    scale: float = 0.6
+    max_sec: float = 1.2
+    sentence_sec: float = 0.15
+
+    def between(self, gap_sec: float | None) -> float:
+        """Before the first sentence of a phrase: the speaker's silence before it, scaled and capped."""
+        if not self.follow or gap_sec is None or gap_sec <= 0:
+            return 0.0
+        return min(self.max_sec, gap_sec * self.scale)
+
+    def sentence(self) -> float:
+        return self.sentence_sec if self.follow else 0.0
 
 
 class Dubber:
     def __init__(self, lane: Lane, engine: TTSEngine, player: Player, cfg: DubLane, max_lag_sec: float,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, pauses: PausePolicy | None = None) -> None:
         self.lane = lane
         self.engine = engine
         self.player = player
@@ -114,6 +134,9 @@ class Dubber:
         self.max_lag = max_lag_sec
         self.clock = clock
         self.queue: deque[Phrase] = deque()
+        self.pauses = pauses or PausePolicy()
+        self._begun: deque[int] = deque(maxlen=200)  # utterances whose first sentence is queued
+        self.paused_sec = 0.0
         self._wake = asyncio.Event()
         self._play_end = 0.0  # when the audio written so far finishes playing
         self.ready = False
@@ -132,7 +155,7 @@ class Dubber:
         self.ready = True
         log.info("dubbing on", lane=self.lane, engine=self.engine.name)
 
-    def say(self, utt: int, text: str, src_sec: float | None = None) -> None:
+    def say(self, utt: int, text: str, src_sec: float | None = None, gap_sec: float | None = None) -> None:
         """A finished utterance: the sentences not spoken early (``say_early``) yet."""
         parts = split_sentences(text)
         if src_sec and text.strip():
@@ -144,9 +167,9 @@ class Dubber:
         if done:
             parts = parts[done:]
             src_sec = None
-        self._enqueue(utt, parts, src_sec)
+        self._enqueue(utt, parts, src_sec, gap_sec)
 
-    def say_early(self, utt: int, stable_text: str) -> None:
+    def say_early(self, utt: int, stable_text: str, gap_sec: float | None = None) -> None:
         """The stable part of a translation still in progress: complete sentences are spoken at once
         instead of waiting for the end of a long utterance (DL-57). The last piece may still grow."""
         parts = split_sentences(stable_text)
@@ -158,19 +181,23 @@ class Dubber:
             if len(self._early) > 100:
                 for k in sorted(self._early)[:50]:
                     del self._early[k]
-            self._enqueue(utt, new, None)
+            self._enqueue(utt, new, None, gap_sec)
 
-    def _enqueue(self, utt: int, parts: list[str], src_sec: float | None) -> None:
+    def _enqueue(self, utt: int, parts: list[str], src_sec: float | None, gap_sec: float | None = None) -> None:
         if not parts:
             return
         total = sum(len(p) for p in parts)
         now = self.clock()
-        for p in parts:
+        first = utt not in self._begun
+        if first:
+            self._begun.append(utt)
+        for i, p in enumerate(parts):
             if src_sec:
                 share: float | None = src_sec * len(p) / total
             else:
                 share = len(p) / self._rate if self._rate else None
-            self.queue.append(Phrase(utt, p, now, share))
+            pause = self.pauses.between(gap_sec) if first and i == 0 else self.pauses.sentence()
+            self.queue.append(Phrase(utt, p, now, share, pause))
         self._wake.set()
 
     @property
@@ -221,6 +248,7 @@ class Dubber:
                 continue
             ph, pcm = pending
             pending = None
+            pcm = self._with_pause(ph, pcm)
             try:
                 await self.player.write(pcm)
             except (OSError, RuntimeError) as e:
@@ -228,6 +256,19 @@ class Dubber:
                 log.warning("playback failed", lane=self.lane, error=str(e))
                 continue
             self._played(ph, pcm)
+
+    def _with_pause(self, ph: Phrase, pcm: PCM) -> PCM:
+        """Silence before a phrase so the dub pauses where the speaker did — only what the queue has not
+        already left (an idle player is a pause too); shortened when the dub is far behind."""
+        idle = max(0.0, self.clock() - self._play_end)
+        need = ph.pause - idle
+        behind = self.behind_sec(ph)
+        if behind > self.max_lag / 2:
+            need *= 0.5
+        if need < 0.03:
+            return pcm
+        self.paused_sec += need
+        return np.concatenate([np.zeros(round(need * PLAY_RATE), np.float32), pcm])
 
     def _prefetch_sec(self) -> float:
         """Start the next synthesis this long before the current sentence ends."""
