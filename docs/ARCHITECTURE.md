@@ -38,6 +38,8 @@ PipeWire         │                                                            
 | `Translator` | async HTTP / async subprocess IO | Ввод-вывод, не CPU |
 | Overlay | отдельный процесс | см. §1 |
 | Панель управления (`callsubs gui`) | отдельный Qt-процесс, запускает core как дочерний `python -m callsubs start --no-tray`, говорит с ним только через control.sock | Окно можно закрыть/упасть без остановки субтитров; core остаётся без GUI-импортов (docs/UI.md) |
+| Окно трансляции (`overlay/x11_qt.py: BroadcastWindow`) | в процессе overlay: копирует окно-источник (`QScreen.grabWindow`) с частотой `fps` и рисует поверх субтитры дорожек из того же состояния, что и экранные окна | DL-51 |
+| Вторая дорожка «тот же звук» | без своего захвата и ASR: события ASR первой дорожки копируются с `lane="outgoing"` в её переводчик | DL-51 |
 | Вдумчивый перевод (`mt/refine.py`) | asyncio-задача в core, самый низкий приоритет у переводчика | DL-42 |
 | Журнал сессии (`sessionlog.py`) | запись в core (текст JSONL, звук FLAC) | DL-43 |
 
@@ -87,6 +89,8 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"placement","lane":"incoming","monitor":"eDP","anchor":"bottom","margin_pct":8,
  "position":"free","x_pct":37.1,"y_pct":29.4}   // free — куда перетащили (DL-47)
 {"t":"move_mode","on":true}           // окна принимают мышь и перетаскиваются
+{"t":"broadcast","config":{"enabled":true,"window_class":"google-chrome","fps":20,…,"lanes":{"outgoing":{…style…}}}}
+                                      // окно трансляции (DL-51); тот же конфиг приходит в hello.broadcast; в sub есть "scope"
 {"t":"quit"}
 {"t":"clear","lane":"incoming"}
 {"t":"visibility","lane":"incoming","visible":false}
@@ -97,6 +101,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"ready","backend":"layershell","monitors":[{"name":"DP-1","w":2560,"h":1440,"scale":1.0}]}
 {"t":"error","msg":"..."}
 {"t":"moved","lane":"incoming","monitor":"eDP","x_pct":37.1,"y_pct":29.4}   // окно отпустили после перетаскивания
+{"t":"broadcast_closed"}              // пользователь закрыл окно трансляции
 ```
 
 Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
@@ -167,6 +172,7 @@ callsubs/
     sessionlog.py           # журнал сессии: transcript.jsonl + incoming.flac (по флагам)
     mt/refine.py            # вдумчивый перевод законченных предложений (второй проход)
     mt/providers.py         # сторонние сервисы: OpenAI-совместимый чат, DeepL, ключи (DL-49)
+    overlay/windows.py      # список окон X11 и выбор окна-источника трансляции
     asr/http_api.py         # распознавание через OpenAI-совместимый /audio/transcriptions
     ipc.py                  # overlay/control сокеты
     health.py               # метрики, backlog, деградация

@@ -149,6 +149,12 @@ def ctl_scope(
     _ctl({"cmd": "scope", "arg": scope, **({"lane": _lane(lane)} if lane else {})})
 
 
+@ctl_app.command("broadcast")
+def ctl_broadcast(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """The broadcast window: a copy of the film window with the viewers' subtitles (share it)."""
+    _ctl({"cmd": "broadcast", "arg": state})
+
+
 @ctl_app.command("move-mode")
 def ctl_move_mode(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
     """Drag the subtitles with the mouse (positions are remembered)."""

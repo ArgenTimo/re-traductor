@@ -304,6 +304,7 @@ class LaneWindow:
             unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
             label=m.get("label"), max_lines=m.get("max_lines"),
             refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
+            scope=str(m.get("scope") or ""),
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

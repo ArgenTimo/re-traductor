@@ -73,6 +73,7 @@ class LaneState:
     final_since: float | None = None  # monotonic time the translation became final
     max_lines: int | None = None  # per-message override (scope "turn" shows more lines)
     refined: list[tuple[int, int]] = field(default_factory=list)  # char ranges of careful text
+    scope: str = ""  # display mode of the lane (the broadcast picks its own number of lines by it)
 
 
 def _words_with_offsets(text: str) -> list[tuple[str, int]]:

@@ -31,7 +31,7 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_builds_all_pages_in_russian(panel: Any) -> None:
-    assert panel.pages.count() == panel.nav.count() == 13
+    assert panel.pages.count() == panel.nav.count() == 14
     assert panel.nav.item(0).text() == "Главная"
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()
@@ -93,3 +93,17 @@ def test_panel_hides_itself_while_sharing_if_asked(panel: Any) -> None:
     assert not panel.isVisible()
     panel._apply_app_visibility({"share_mode": False})
     assert panel.isVisible()
+
+
+def test_broadcast_page_picks_a_source_window(panel: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.overlay import windows
+
+    monkeypatch.setattr(windows, "list_windows", lambda: [
+        windows.WinInfo(1, "google-chrome", "Film - YouTube", 2500, 1400),
+        windows.WinInfo(2, "mpv", "film.mkv", 1280, 720)])
+    panel._fill_windows()
+    i = next(i for i in range(panel.win_combo.count()) if panel.win_combo.itemData(i)[0] == "mpv")
+    panel.win_combo.setCurrentIndex(i)
+    assert panel.cfg.broadcast.window_class == "mpv"
+    assert windows.pick(windows.list_windows(), "google-chrome", "youtube").wid == 1
+    assert windows.pick(windows.list_windows(), "", "") is None

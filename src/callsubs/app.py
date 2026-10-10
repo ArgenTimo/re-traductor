@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -114,6 +114,8 @@ class App:
         self.control = ControlServer(self._on_control)
         self.health = Health(self.store.set_status, self._set_partials)
         self.lanes: dict[Lane, LaneRuntime] = {}
+        # lanes without a capture of their own: they translate the first lane's speech (DL-51)
+        self.mirrors: dict[Lane, LaneTranslator] = {}
         self.gate = PriorityGate()
         self.bleed = BleedFilter()
         self.factory = hybrid.TranslatorFactory(cfg, self.health.backend)
@@ -155,7 +157,8 @@ class App:
         for ln, plan in self.plans.items():
             src, dst = self.cfg.lane_langs(ln)
             log.info("translator", lane=ln, src=src, dst=dst, mode=plan.mode, reason=plan.reason)
-        choices = {ln: select_asr(self.cfg, ln) for ln in enabled}
+        own = [ln for ln in enabled if not self.cfg.mirrored(ln)]
+        choices = {ln: select_asr(self.cfg, ln) for ln in own}
         for ln, ch in choices.items():
             log.info("asr", lane=ln, backend=ch.backend, model=ch.model, reason=ch.reason)
         glossary = Glossary.load()
@@ -170,8 +173,19 @@ class App:
             st.begin("translator", ", ".join(modes))
         await self.factory.start_all()
         self._background(self._warm_up_translation())
-        st.begin("asr", (choices[enabled[0]].model or "") if enabled else "")
+        st.begin("asr", (choices[own[0]].model or "") if own else "")
         for ln in enabled:
+            if ln not in choices:
+                src, dst = self.cfg.lane_langs(ln)
+                sched = SchedParams(min_words=self.cfg.mt.min_words_partial,
+                                    final_timeout_sec=self.cfg.mt.final_timeout_sec,
+                                    context_turns=self.cfg.mt.context_turns,
+                                    partials_enabled=self.cfg.mt.translate_outgoing_partials)
+                self.mirrors[ln] = LaneTranslator(ln, src, dst, tsets[ln], self._on_mt, sched, glossary, self.gate,
+                                                  self.health.backend)
+                self.store.mirror_lanes.add(ln)
+                log.info("second language for the same sound", lane=ln, src=src, dst=dst)
+                continue
             ex = ThreadPoolExecutor(1, thread_name_prefix=f"asr-{ln}",
                                     initializer=_nice_thread, initargs=(0 if ln == "incoming" else 5,))
             asr: StreamingASR = await loop.run_in_executor(
@@ -210,9 +224,10 @@ class App:
             self.slog = SessionLog(self.cfg, {
                 "their": s.their, "mine": s.mine, "translator": self.plan.mode,
                 "lanes_detail": {ln: {"langs": self.cfg.lane_langs(ln), "fast": self.plans[ln].mode,
-                                      "asr": choices[ln].backend, "careful": self.cfg.lane_engine(ln, "careful")}
+                                      "asr": choices[ln].backend if ln in choices else "same as incoming",
+                                      "careful": self.cfg.lane_engine(ln, "careful")}
                                  for ln in enabled},
-                "asr": {ln: choices[ln].model for ln in enabled}, "lanes": enabled,
+                "asr": {ln: choices[ln].model for ln in choices}, "lanes": enabled,
                 "scope": self.cfg.overlay.incoming.scope, "refine": self.cfg.mt.refine.model_dump()})
 
     async def start(self) -> None:
@@ -228,6 +243,8 @@ class App:
                 asyncio.create_task(self._lane_loop(lane), name=f"lane-{ln}"),
                 asyncio.create_task(lane.translator.run(), name=f"mt-{ln}"),
             ]
+        for ln, mtr in self.mirrors.items():
+            self._tasks.append(asyncio.create_task(mtr.run(), name=f"mt-{ln}"))
         sm = self.cfg.share_mode
         if sm.auto_detect and (os.environ.get("DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"):
             self.share_watcher = ShareWatcher(self._on_share_detected, sm.detect_patterns)
@@ -296,6 +313,7 @@ class App:
                 self.assistant.them_speaking()
             self.store.on_asr(ev)
             lane.translator.on_partial(ev)
+            self._mirror(ln, ev)
         elif isinstance(ev, AsrFinal):
             if ev.revision == 0:
                 self.health.speech_end(ln, ev.utt_id, lane.speech_end_wall or wall)
@@ -308,6 +326,7 @@ class App:
                 return
             self.store.on_asr(ev)
             lane.translator.on_final(ev)
+            self._mirror(ln, ev)
             if self.assistant is not None and ev.revision == 0 and ev.text:
                 if ln == "incoming":
                     self.assistant.heard(ev.text)
@@ -317,6 +336,20 @@ class App:
         if len(lane.utt_start_wall) > 200:
             for k in sorted(lane.utt_start_wall)[:100]:
                 del lane.utt_start_wall[k]
+
+    def _mirror(self, ln: Lane, ev: AsrPartial | AsrFinal) -> None:
+        """The first lane's speech also goes to lanes that translate it into another language."""
+        if ln != "incoming":
+            return
+        for mln, mtr in self.mirrors.items():
+            mev = replace(ev, lane=mln)
+            if isinstance(mev, AsrPartial):
+                self.health.asr_partial(mln, mev.utt_id)
+                self.store.on_asr(mev)
+                mtr.on_partial(mev)
+            else:
+                self.store.on_asr(mev)
+                mtr.on_final(mev)
 
     def _log_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
         """Positions of an utterance in the session audio file."""
@@ -373,6 +406,9 @@ class App:
             self._dispatch(lane, ev, time.monotonic())
 
     def _set_partials(self, ln: Lane, enabled: bool) -> None:
+        if ln in self.mirrors:
+            self.mirrors[ln].p.partials_enabled = enabled and self.cfg.mt.translate_outgoing_partials
+            return
         lane = self.lanes.get(ln)
         if lane is None:
             return
@@ -384,12 +420,15 @@ class App:
             await asyncio.sleep(0.2)
             self.store.tick()
             self.startup.tick()
-            for ln, lane in self.lanes.items():
-                m = lane.translator.metrics
+            for ln, tr in self._translators().items():
+                m = tr.metrics
                 if m.first_token_ms or m.last_token_ms:
                     self.health.mt_times(ln, list(m.first_token_ms), list(m.last_token_ms))
                     m.first_token_ms.clear()
                     m.last_token_ms.clear()
+
+    def _translators(self) -> dict[Lane, LaneTranslator]:
+        return {**{ln: lane.translator for ln, lane in self.lanes.items()}, **self.mirrors}
 
     # ================================================================== overlay / control
 
@@ -403,6 +442,9 @@ class App:
             log.info("overlay connected", backend=m.get("backend"), monitors=names)
         elif m.get("t") == "error":
             log.warning("overlay error", msg=m.get("msg"))
+        elif m.get("t") == "broadcast_closed":
+            self.cfg.broadcast.enabled = False  # the user closed the window: off until switched on again
+            log.info("broadcast window closed")
         elif m.get("t") == "moved":
             lane, mon = str(m.get("lane") or ""), str(m.get("monitor") or "")
             try:
@@ -467,7 +509,7 @@ class App:
                         f"{self.cfg.assist.model}` and [assist] enabled = true"}
             return {"ok": True, "assist": self.store.set_assist(arg)}
         if cmd == "scope":
-            lanes = [lane] if lane in LANES else list(self.lanes)
+            lanes = [lane] if lane in LANES else list(self._translators())
             try:
                 return {"ok": True, "scope": self.store.set_scope(lanes, str(req.get("arg") or "next"))}
             except ValueError as e:
@@ -485,7 +527,7 @@ class App:
             st = self.store.state()
             st.update({"ok": True, "translator": self.plan.mode if self.plan else None,
                        "translators": {ln: p.mode for ln, p in self.plans.items()},
-                       "langs": {ln: list(self.cfg.lane_langs(ln)) for ln in self.lanes},
+                       "langs": {ln: list(self.cfg.lane_langs(ln)) for ln in self._translators()},
                        "uptime_sec": round(time.monotonic() - self.started),
                        "overlay_clients": self.overlay_server.connected,
                        "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing),
@@ -506,6 +548,11 @@ class App:
             return {"ok": True, "lane": ln, **self.store.history(ln, int(req.get("since") or 0))}
         if cmd == "reload":
             return {"ok": True, **self._reload()}
+        if cmd == "broadcast":
+            arg = str(req.get("arg") or "toggle")
+            if arg not in ("on", "off", "toggle"):
+                return {"ok": False, "error": "broadcast arg must be on|off|toggle"}
+            return {"ok": True, "broadcast": self.store.set_broadcast(arg)}
         if cmd == "move_mode":
             arg = str(req.get("arg") or "toggle")
             if arg not in ("on", "off", "toggle"):
@@ -530,7 +577,7 @@ class App:
             log.warning("cannot save the subtitle position", error=str(e))
 
     # settings that apply without a restart; the rest is reported back as "restart_needed"
-    LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging")
+    LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging", "broadcast")
 
     def _reload(self) -> dict[str, Any]:
         """Re-read config.toml (the control panel saved it) and apply what can change live."""
@@ -610,7 +657,7 @@ class App:
         local = getattr(self.factory, "_local", None)
         translators: dict[Lane, Any] = {}
         engines: dict[Lane, str] = {}
-        for ln in self.lanes:
+        for ln in self._translators():
             plan = self.plans.get(ln)
             engine = self.cfg.lane_engine(ln, "careful")
             if plan is None or plan.mode == "none" or engine == "off":
@@ -631,7 +678,7 @@ class App:
                 await self.gate.finals_idle.wait()
                 await self.gate.incoming_idle.wait()
 
-        langs = {ln: self.cfg.lane_langs(ln) for ln in self.lanes}
+        langs = {ln: self.cfg.lane_langs(ln) for ln in self._translators()}
         self.refiner = Refiner(self.store, translators, engines, langs, idle, lambda: self.health.mt_slow,
                                self._on_refined)
         self.store.refine_enabled = True
@@ -710,7 +757,8 @@ class App:
         await self.hotkeys.stop()
         for lane in self.lanes.values():
             await lane.capture.stop()
-            await lane.translator.stop()
+        for tr in self._translators().values():
+            await tr.stop()
         if self.watcher is not None:
             await self.watcher.stop()
         await self.overlay_server.close()

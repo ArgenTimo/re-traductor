@@ -156,6 +156,7 @@ class SubtitleStore:
         self.refine_enabled = False  # set by the app when a careful translator is available
         self.refine_lanes: set[Lane] = set(LANES)
         self.notice_text: str | None = None  # start-up progress, drawn where the subtitles appear
+        self.mirror_lanes: set[Lane] = set()  # lanes translating the same speech: no turn-taking between them
         self.preview_until: float | None = None
         self.move_mode = False  # overlays take the mouse and can be dragged (DL-47)
         self.placement_ver = 0  # bumped when a drag changed a saved position (the panel re-reads it)
@@ -214,6 +215,7 @@ class SubtitleStore:
             "x11_bypass_wm": self.cfg.overlay.x11_bypass_wm, "ru": self.cfg.session.mine in ("ru", "uk", "be"),
             "lanes": {**{ln: style_dict(self.cfg.overlay.lane(ln)) for ln in LANES},
                       "assist": style_dict(self.cfg.overlay.assist), "notice": self._notice_style()},
+            "broadcast": self.broadcast_config(),
         }]
         for ln in LANES:
             msgs.append(self._placement(ln))
@@ -339,7 +341,8 @@ class SubtitleStore:
         if cur is not None and utt_id < cur.id:
             return None  # stale event of an older utterance
         other: Lane = "outgoing" if ln == "incoming" else "incoming"
-        self.turn_broken[other] = True  # this lane speaks now: the other side's turn is over
+        if not self.mirror_lanes:
+            self.turn_broken[other] = True  # this lane speaks now: the other side's turn is over
         if cur is not None:
             self._finish(ln, cur)  # its translation final may still arrive (then it updates the piece)
         last = self.last_final_at[ln]
@@ -515,7 +518,7 @@ class SubtitleStore:
             "t": "sub", "lane": ln, "id": last_id, "rev": cur.rev if cur is not None else 0, "text": text,
             "src": src, "final": cur is None, "unstable_from": unstable, "untranslated": untranslated,
             "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
-            "refined": refined,
+            "refined": refined, "scope": scope,
         }
 
     def _emit(self, ln: Lane) -> None:
@@ -575,6 +578,18 @@ class SubtitleStore:
 
     def _assist_placement(self) -> Message:
         return {"t": "placement", "lane": "assist", **LaneView.of(self.cfg.overlay.assist, True).placement()}
+
+    def broadcast_config(self) -> dict[str, Any]:
+        b = self.cfg.broadcast
+        cfg = b.model_dump(exclude={"incoming", "outgoing"})
+        cfg["lanes"] = {ln: style_dict(b.lane(ln)) for ln in LANES if self.cfg.lane_enabled(ln)}
+        return cfg
+
+    def set_broadcast(self, state: str = "toggle") -> bool:
+        b = self.cfg.broadcast
+        b.enabled = (not b.enabled) if state == "toggle" else state == "on"
+        self.send({"t": "broadcast", "config": self.broadcast_config()})
+        return b.enabled
 
     def set_move_mode(self, state: str = "toggle") -> bool:
         self.move_mode = (not self.move_mode) if state == "toggle" else state == "on"
@@ -730,6 +745,7 @@ class SubtitleStore:
             "scope": dict(self.scope),
             "assist": self.assist_on,
             "move_mode": self.move_mode,
+            "broadcast": self.cfg.broadcast.enabled,
             "placement_ver": self.placement_ver,
             "paused": self.paused,
             "status": {"state": self.status[0], "msg": self.status[1]},

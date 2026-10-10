@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from typing import Any
 from PySide6.QtCore import (
     QEasingCurve,
     QObject,
+    QPointF,
     QPropertyAnimation,
     QRect,
     QRectF,
@@ -32,9 +34,9 @@ from PySide6.QtGui import (
     QFont,
     QFontMetricsF,
     QGuiApplication,
+    QImage,
     QMouseEvent,
     QPainter,
-    QPainterPath,
     QPen,
 )
 from PySide6.QtWidgets import QApplication, QWidget
@@ -45,6 +47,7 @@ from callsubs.overlay.protocol import Message, OverlayClient
 LANES = ("incoming", "outgoing", "assist", "notice")
 OUTLINE_PX = 2
 ANIM_MS = 120
+BOLD_MS = 400
 FADE_MS = 400
 
 
@@ -57,6 +60,70 @@ def qfont(families: tuple[str, ...], px: int, bold: bool, italic: bool, regular:
     f.setWeight(QFont.Weight.Bold if bold else QFont.Weight.Normal if regular else QFont.Weight.DemiBold)
     f.setItalic(italic)
     return f
+
+
+def paint_layout(p: QPainter, lay: Layout, style: dict[str, Any], font: Callable[[int, bool, bool], QFont],
+                 ox: float, oy: float, movable: bool = False) -> None:
+    """Plate + text of one lane at (ox, oy): shared by the screen overlay and the broadcast window."""
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    o = int(style.get("outline_px", OUTLINE_PX))
+    radius = float(style.get("corner_radius", 10))
+    r, g, b, a = parse_rgba(str(style.get("background", "rgba(0,0,0,0.55)")))
+    p.setOpacity(1.0)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor.fromRgbF(r, g, b, max(a, 0.35) if movable else a))
+    plate = QRectF(ox + o, oy + o, lay.width, lay.height)
+    p.drawRoundedRect(plate, radius, radius)
+    if movable:
+        p.setPen(QPen(QColor("#4FA3FF"), 2, Qt.PenStyle.DashLine))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(plate.adjusted(1, 1, -1, -1), radius, radius)
+    oc = parse_rgba(str(style.get("outline_color") or "#000000"))
+    outline = QColor.fromRgbF(oc[0], oc[1], oc[2], 0.9 * oc[3])
+    # outline = the text drawn in the outline colour around itself: glyph-cached drawText is ~50× cheaper
+    # than stroking QPainterPaths with a wide pen (that took ~10 ms per line on a 2560-px screen)
+    ring = _ring(o)
+    y: float = oy + o + PAD_Y
+    for block in lay.blocks:
+        line_h = block.px * 1.22
+        for line in block.lines:
+            x = ox + o + (lay.width - line.width) / 2
+            baseline = y + block.px * 0.95
+            p.setOpacity(block.opacity)
+            runs: list[tuple[QFont, float, str, str]] = []
+            cx = x
+            for seg in line.segments:
+                f = font(block.px, block.bold, seg.italic)
+                runs.append((f, cx, seg.text, seg.color or block.color))
+                cx += QFontMetricsF(f).horizontalAdvance(seg.text)
+            if ring:
+                p.setPen(outline)
+                for f, sx, text, _c in runs:
+                    p.setFont(f)
+                    for dx, dy in ring:
+                        p.drawText(QPointF(sx + dx, baseline + dy), text)
+            for f, sx, text, c in runs:
+                cr, cg, cb, ca = parse_rgba(c)
+                p.setPen(QColor.fromRgbF(cr, cg, cb, ca))
+                p.setFont(f)
+                p.drawText(QPointF(sx, baseline), text)
+            y += line_h
+    p.setOpacity(1.0)
+
+
+@lru_cache(maxsize=16)
+def _ring(o: int) -> tuple[tuple[float, float], ...]:
+    """Offsets for an outline of ``o`` px: 8 directions per ring, rings 1..o px."""
+    if o <= 0:
+        return ()
+    import math
+
+    pts: list[tuple[float, float]] = []
+    for r in range(1, o + 1):
+        n = 8 if r <= 2 else 12
+        pts += [(r * math.cos(2 * math.pi * k / n), r * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    return tuple(pts)
 
 
 class LaneWindow(QWidget):
@@ -89,6 +156,7 @@ class LaneWindow(QWidget):
         self._unbold.timeout.connect(self.relayout)
         self._screen_name: str | None = None
         self.movable = False
+        self._img: QImage | None = None  # the rendered plate + text of the current layout
         self._drag: tuple[int, int] | None = None  # cursor offset inside the window while dragging
 
     # -------------------------------------------------------------- measuring / layout
@@ -131,6 +199,7 @@ class LaneWindow(QWidget):
             ru, en = MOVE_HINT[self.lane]
             state = LaneState(text=ru if self.owner.ru else en)
         self.layout_ = compose(state, self.style_, g.width(), self.measure, time.monotonic())
+        self._img = None
         if self.layout_.empty or not self.lane_visible:
             if self.isVisible() and self._fade.state() != QPropertyAnimation.State.Running:
                 self.hide()
@@ -183,49 +252,18 @@ class LaneWindow(QWidget):
         lay = self.layout_
         if lay.empty:
             return
+        if self._img is None:
+            # rendered once per layout: geometry animation frames and expose events only blit it
+            o = self.outline()
+            img = QImage(int(lay.width) + 2 * o + 2, int(lay.height) + 2 * o + 2,
+                         QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            ip = QPainter(img)
+            paint_layout(ip, lay, self.style_, self.lane_font, 0, 0, self.movable)
+            ip.end()
+            self._img = img
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        o = self.outline()
-        radius = float(self.style_.get("corner_radius", 10))
-        r, g, b, a = parse_rgba(str(self.style_.get("background", "rgba(0,0,0,0.55)")))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor.fromRgbF(r, g, b, max(a, 0.35) if self.movable else a))
-        plate = QRectF(o, o, lay.width, lay.height)
-        p.drawRoundedRect(plate, radius, radius)
-        if self.movable:
-            pen = QPen(QColor("#4FA3FF"), 2, Qt.PenStyle.DashLine)
-            p.setPen(pen)
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(plate.adjusted(1, 1, -1, -1), radius, radius)
-        oc = parse_rgba(str(self.style_.get("outline_color") or "#000000"))
-        y: float = o + PAD_Y
-        for block in lay.blocks:
-            line_h = block.px * 1.22
-            for line in block.lines:
-                x = o + (lay.width - line.width) / 2
-                baseline = y + block.px * 0.95
-                paths: list[tuple[QPainterPath, str]] = []
-                cx = x
-                for seg in line.segments:
-                    f = self.lane_font(block.px, block.bold, seg.italic)
-                    path = QPainterPath()
-                    path.addText(cx, baseline, f, seg.text)
-                    paths.append((path, seg.color or block.color))
-                    cx += QFontMetricsF(f).horizontalAdvance(seg.text)
-                p.setOpacity(block.opacity)
-                if o > 0:
-                    p.setPen(QPen(QColor.fromRgbF(oc[0], oc[1], oc[2], 0.9 * oc[3]), o * 2, Qt.PenStyle.SolidLine,
-                                  Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-                    p.setBrush(Qt.BrushStyle.NoBrush)
-                    for path, _c in paths:
-                        p.drawPath(path)
-                p.setPen(Qt.PenStyle.NoPen)
-                for path, c in paths:
-                    cr, cg, cb, ca = parse_rgba(c)
-                    p.setBrush(QColor.fromRgbF(cr, cg, cb, ca))
-                    p.drawPath(path)
-                y += line_h
+        p.drawImage(0, 0, self._img)
         p.end()
 
     # -------------------------------------------------------------- move mode (DL-47)
@@ -276,6 +314,7 @@ class LaneWindow(QWidget):
             unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
             label=m.get("label"), max_lines=m.get("max_lines"),
             refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
+            scope=str(m.get("scope") or ""),
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:
@@ -342,6 +381,158 @@ def x11_after_map(wid: int, clickable: bool = False) -> None:
         pass
 
 
+class BroadcastWindow(QWidget):
+    """A live copy of one window with chosen subtitles burnt in (DL-51). Share THIS window in the call
+    app: the viewers get their subtitles while the lanes drawn on my screen stay mine.
+
+    Copies the source window's own content (X11 compositing keeps every window's picture apart), so
+    the screen overlays lying above it are not in the copy."""
+
+    def __init__(self, owner: QtOverlay) -> None:
+        super().__init__(None, Qt.WindowType.Window)
+        self.owner = owner
+        self.cfg: dict[str, Any] = {}
+        self.setWindowTitle("CallSubs — трансляция" if owner.ru else "CallSubs — broadcast")
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+        self.frame: Any = None  # QImage of the last grab (cropped, scaled)
+        self._frame_size: Any = None
+        self._layers: dict[str, tuple[Any, Any, int, int]] = {}  # lane → (cache key, QImage, x, y)
+        self.wid: int | None = None
+        self._resolve_at = 0.0
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.tick)
+        self.resize(1280, 720)
+
+    def configure(self, cfg: dict[str, Any]) -> None:
+        old = self.cfg
+        self.cfg = dict(cfg)
+        if (old.get("window_class"), old.get("window_title")) != (cfg.get("window_class"), cfg.get("window_title")):
+            self.wid, self._resolve_at = None, 0.0
+        self.setWindowTitle("CallSubs — трансляция" if self.owner.ru else "CallSubs — broadcast")
+        below = bool(cfg.get("keep_below"))
+        if bool(self.windowFlags() & Qt.WindowType.WindowStaysOnBottomHint) != below:
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnBottomHint, below)
+        if cfg.get("enabled"):
+            self._timer.start(max(16, int(1000 / max(1, int(cfg.get("fps", 24))))))
+            if not self.isVisible():
+                self.show()
+        else:
+            self._timer.stop()
+            self.hide()
+
+    def closeEvent(self, e: Any) -> None:
+        e.accept()
+        self._timer.stop()
+        self.owner.client.send({"t": "broadcast_closed"})
+
+    # -------------------------------------------------------------- source
+
+    def _resolve(self) -> None:
+        from callsubs.overlay.windows import list_windows, pick
+
+        w = pick(list_windows(), str(self.cfg.get("window_class") or ""), str(self.cfg.get("window_title") or ""))
+        self.wid = w.wid if w is not None else None
+
+    def tick(self) -> None:
+        now = time.monotonic()
+        if self.wid is None and now >= self._resolve_at:
+            self._resolve_at = now + 2.0
+            self._resolve()
+        img = None
+        if self.wid is not None:
+            pm = QGuiApplication.primaryScreen().grabWindow(self.wid)
+            if pm.isNull() or pm.width() <= 1:
+                self.wid = None  # the window was closed: look for it again
+            else:
+                img = pm.toImage()
+        if img is not None:
+            w, h = img.width(), img.height()
+            c = self.cfg
+            x0 = int(w * float(c.get("crop_left_pct", 0)) / 100)
+            y0 = int(h * float(c.get("crop_top_pct", 0)) / 100)
+            x1 = w - int(w * float(c.get("crop_right_pct", 0)) / 100)
+            y1 = h - int(h * float(c.get("crop_bottom_pct", 0)) / 100)
+            if x1 - x0 > 16 and y1 - y0 > 16 and (x0, y0, x1, y1) != (0, 0, w, h):
+                img = img.copy(x0, y0, x1 - x0, y1 - y0)
+            max_w = int(c.get("max_width", 1920))
+            if img.width() > max_w:
+                img = img.scaledToWidth(max_w, Qt.TransformationMode.SmoothTransformation)
+            self.frame = img
+            if img.size() != self._frame_size:
+                # only when the picture itself changes size: the window manager may keep its own size
+                self._frame_size = img.size()
+                if not self.isMaximized() and not self.isFullScreen():
+                    self.resize(img.size())
+        self.update()
+
+    # -------------------------------------------------------------- painting
+
+    def paintEvent(self, _e: object) -> None:
+        p = QPainter(self)
+        fw, fh = self.width(), self.height()
+        if self.frame is not None:
+            p.drawImage(QRectF(0, 0, fw, fh), self.frame)
+        else:
+            p.fillRect(0, 0, fw, fh, QColor("#101010"))
+            p.setPen(QColor("#BBBBBB"))
+            hint = ("Окно-источник не найдено: выберите его в панели (раздел «Трансляция»)" if self.owner.ru
+                    else "Source window not found: choose it in the control panel (Broadcast)")
+            p.drawText(QRect(0, 0, fw, fh), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, hint)
+        for lane in ("incoming", "outgoing"):
+            layer = self._layer(lane, fw, fh)
+            if layer is not None:
+                img, x, y = layer
+                p.drawImage(x, y, img)
+        p.end()
+
+    def _layer(self, lane: str, fw: int, fh: int) -> tuple[Any, int, int] | None:
+        """The lane's subtitles rendered once per change (text, style, size), not every frame."""
+        base = dict((self.cfg.get("lanes") or {}).get(lane) or {})
+        win = self.owner.windows.get(lane)
+        if not base.get("visible") or win is None:
+            return None
+        state = win.state
+        key = (id(state), state.text, state.src, state.unstable_from, state.prev, tuple(state.refined),
+               repr(sorted(base.items())), fw, fh,
+               state.final_since is not None and time.monotonic() - state.final_since < BOLD_MS / 1000)
+        cached = self._layers.get(lane)
+        if cached is not None and cached[0] == key:
+            return None if cached[1] is None else (cached[1], cached[2], cached[3])
+        style = dict(base)
+        scale = fh / 1080.0
+        for k in ("font_px", "source_font_px", "outline_px", "corner_radius"):
+            if k in style:
+                style[k] = max(1 if k.endswith("px") else 0, round(float(style[k]) * scale))
+        fams = [f.strip() for f in str(style.get("font_family") or "").split(",") if f.strip()]
+        families = tuple(fams) + self.owner.families if fams else self.owner.families
+        regular = not style.get("bold", True)
+
+        def font(px: int, bold: bool, italic: bool) -> QFont:
+            return qfont(families, px, bold, italic, regular)
+
+        def measure(text: str, px: int, bold: bool, italic: bool) -> float:
+            return float(QFontMetricsF(font(px, bold, italic)).horizontalAdvance(text))
+
+        lines = 1 if state.scope == "line" else int(style.get("turn_max_lines", 5)) \
+            if state.scope in ("turn", "all") else int(style.get("max_lines", 2))
+        fields = {f: getattr(state, f) for f in LaneState.__dataclass_fields__}
+        state = LaneState(**{**fields, "max_lines": lines, "label": state.label if style.get("label") else None})
+        lay = compose(state, style, fw, measure, time.monotonic())
+        if lay.empty:
+            self._layers[lane] = (key, None, 0, 0)
+            return None
+        o = int(style.get("outline_px", OUTLINE_PX))
+        w, h = int(lay.width) + 2 * o + 2, int(lay.height) + 2 * o + 2
+        img = QImage(w, h, QImage.Format.Format_ARGB32_Premultiplied)
+        img.fill(Qt.GlobalColor.transparent)
+        lp = QPainter(img)
+        paint_layout(lp, lay, style, font, 0, 0)
+        lp.end()
+        x, y = place(style, (0, 0, fw, fh), w, h)
+        self._layers[lane] = (key, img, x, y)
+        return img, x, y
+
+
 class QtOverlay(QObject):
     message = Signal(dict)
 
@@ -354,6 +545,7 @@ class QtOverlay(QObject):
         self.ru = False
         self.move_mode = False
         self.windows: dict[str, LaneWindow] = {}
+        self.broadcast: BroadcastWindow | None = None
         self.message.connect(self.handle)
         self.client = OverlayClient(socket_path, self.message.emit, self.ready_msg)
 
@@ -365,6 +557,15 @@ class QtOverlay(QObject):
             mons.append({"name": s.name(), "w": g.width(), "h": g.height(), "scale": s.devicePixelRatio(),
                          "primary": s is prim, "x": g.x(), "y": g.y()})
         return {"t": "ready", "backend": "x11", "monitors": mons, "pid": os.getpid()}
+
+    def _broadcast(self, cfg: dict[str, Any]) -> None:
+        if not cfg.get("enabled") and self.broadcast is None:
+            return
+        if not self.is_xcb:
+            return  # Wayland: no access to other windows
+        if self.broadcast is None:
+            self.broadcast = BroadcastWindow(self)
+        self.broadcast.configure(cfg)
 
     def win(self, lane: str) -> LaneWindow:
         if lane not in self.windows:
@@ -385,6 +586,10 @@ class QtOverlay(QObject):
             for ln, st in (m.get("lanes") or {}).items():
                 w = self.win(ln)
                 w.style_ = dict(st)
+            self._broadcast(m.get("broadcast") or {})
+            return
+        if t == "broadcast":
+            self._broadcast(m.get("config") or {})
             return
         if t == "move_mode":
             self.move_mode = bool(m.get("on"))

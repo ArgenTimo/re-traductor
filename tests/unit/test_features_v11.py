@@ -325,3 +325,25 @@ def test_share_mode_hides_suggestions_and_notice_only_if_asked() -> None:
     assert not st._notice_visible()
     st.cfg.overlay.assist.visible = False
     assert not st._assist_visible()  # hidden for myself as well
+
+
+def test_broadcast_config_and_toggle() -> None:
+    st, out, _ = make(lanes={"outgoing": {"source": "incoming", "dst": "es"}},
+                      broadcast={"window_class": "mpv", "outgoing": {"font_px": 44}})
+    hello = st.snapshot()[0]
+    b = hello["broadcast"]
+    assert b["window_class"] == "mpv" and not b["enabled"]
+    assert b["lanes"]["outgoing"]["font_px"] == 44 and b["lanes"]["outgoing"]["visible"]
+    assert not b["lanes"]["incoming"]["visible"]  # by default the viewers see only the second lane
+    assert st.set_broadcast("on") and out[-1]["t"] == "broadcast" and out[-1]["config"]["enabled"]
+    assert st.state()["broadcast"]
+
+
+def test_mirrored_lanes_do_not_end_each_others_turns() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
+    st.mirror_lanes.add("outgoing")
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "outgoing", 1, "One.", "Uno.", 2)
+    clock.t += 1
+    final(st, "incoming", 2, "Two.", "Два.", 3)
+    assert subs(out)[-1]["text"] == "Один. Два."

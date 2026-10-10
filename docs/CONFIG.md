@@ -17,6 +17,7 @@ callsubs ctl hide-all [on|off|toggle]     # спрятать все оверле
 callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl move-mode [on|off|toggle]    # перетаскивать субтитры мышью; положение запоминается (DL-47)
+callsubs ctl broadcast [on|off|toggle]    # окно трансляции: копия окна с фильмом + субтитры для зрителя (DL-51)
 callsubs ctl pause|resume|quit|status|stats
 # только по сокету (панель): {"cmd":"history","lane":"incoming","since":N}, {"cmd":"reload"}, {"cmd":"preview"}
 callsubs doctor [--setup-echo-cancel] [--json]
@@ -223,15 +224,46 @@ show_in_taskbar = true       # окно панели в панели задач 
 hide_all_hides_app = false   # «Скрыть всё» прячет и окно панели, и значок
 
 [lanes.incoming]             # ввод → вывод каждой дорожки отдельно (DL-49); пусто/default = общие настройки
+source = "own"               # только "own" для первой дорожки
 src = ""                     # язык речи ("" = session.their; можно "auto")
 dst = ""                     # язык субтитров ("" = session.mine)
 asr = "default"              # default ([asr]) | auto | sherpa-nemotron | whisper-chunked | nemo-gpu | provider:<имя>
 fast = "default"             # default ([mt]) | auto | local | none | hybrid | claude-cli | claude-api | provider:<имя>
 careful = "default"          # default ([mt.refine]) | off | auto | local | assist | claude-cli | claude-api | provider:<имя>
 
-[lanes.outgoing]             # то же для моей речи (src "" = session.mine, dst "" = session.their)
+[lanes.outgoing]             # то же для второй дорожки (src "" = session.mine, dst "" = session.their)
+source = "own"               # own — мой микрофон | incoming — тот же звук, что у первой дорожки: распознаётся
+                             # один раз и переводится на второй язык (src по умолчанию — язык первой дорожки, DL-51)
 # пример: собеседник говорит по-английски → я читаю по-русски, я говорю по-английски → он читает по-испански:
 # [session] their = "en", mine = "ru";  [lanes.outgoing] src = "en", dst = "es"
+
+[broadcast]                  # окно трансляции (DL-51, только X11): демонстрируйте его вместо всего экрана
+enabled = false
+window_class = ""            # WM_CLASS окна-источника: "google-chrome", "firefox", "mpv", "vlc" …
+window_title = ""            # часть заголовка (без учёта регистра); "" — самое большое окно этого класса
+fps = 20                     # каждый кадр — копия окна (~15 мс при 2.5K): 20 кадров/с ≈ 40 % ядра
+max_width = 1920             # картинка уменьшается до этой ширины
+crop_left_pct = 0.0          # обрезка краёв источника, % (вкладки браузера, панели плеера)
+crop_top_pct = 0.0
+crop_right_pct = 0.0
+crop_bottom_pct = 0.0
+keep_below = false           # держать окно под остальными (демонстрироваться продолжит)
+
+[broadcast.incoming]         # как дорожка 1 выглядит В ТРАНСЛЯЦИИ (все ключи LaneStyle); размеры — для кадра
+visible = false              # высотой 1080 px и масштабируются; текст и режим показа — от дорожки,
+font_px = 38                 # число строк — свои max_lines / turn_max_lines
+margin_pct = 6
+max_width_pct = 80
+show_source = false
+
+[broadcast.outgoing]         # как дорожка 2 выглядит в трансляции
+visible = true
+font_px = 38
+color = "#FFFFFF"
+margin_pct = 6
+max_width_pct = 80
+show_source = false
+show_previous = false
 
 # [providers.<имя>] — сторонние сервисы (DL-49); имя: строчные латинские буквы, цифры, '-', '_'
 # [providers.openrouter]

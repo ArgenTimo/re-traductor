@@ -298,6 +298,10 @@ class AssistConfig(_Section):
 class LaneEngines(_Section):
     """Per-lane input → output (DL-49): languages and the engine of every stage."""
 
+    # what this lane listens to: its own capture (incoming: the speakers, outgoing: the microphone) or
+    # "incoming" — the same sound as the first lane, recognised once and translated into a second
+    # language (two languages for one film, DL-51; outgoing only)
+    source: Literal["own", "incoming"] = "own"
     src: str = ""  # language spoken on this lane; "" = from [session] (incoming: their, outgoing: mine)
     dst: str = ""  # language of its subtitles; "" = from [session]
     # default = the global section; provider:<name> = a [providers.<name>] service
@@ -353,6 +357,45 @@ class ProviderConfig(_Section):
     partial_step_sec: float = Field(1.0, ge=0.0)  # openai-asr: re-transcribe the phrase every N s; 0 = finals only
 
 
+def _broadcast_style(lane: str) -> LaneStyle:
+    # sizes are for a 1080-pixel-high frame and scale with the broadcast picture
+    if lane == "incoming":
+        return LaneStyle(visible=False, margin_pct=6, max_width_pct=80, font_px=38, source_font_px=22,
+                         show_source=False)
+    return LaneStyle(visible=True, margin_pct=6, max_width_pct=80, font_px=38, color="#FFFFFF", show_source=False,
+                     show_previous=False, scope="utterance", max_lines=2)
+
+
+class BroadcastConfig(_Section):
+    """The broadcast window (DL-51): a live copy of one window (a browser with a film, a player …)
+    with chosen subtitles burnt in. Share THIS window in the call app: the viewers see their
+    subtitles, while my own subtitles stay on my screen only (a window share never contains
+    other windows). X11 only (Wayland gives no access to other windows)."""
+
+    enabled: bool = False
+    window_class: str = ""  # WM_CLASS of the source window, e.g. "google-chrome", "mpv", "vlc"
+    window_title: str = ""  # part of its title (case-insensitive); "" = the largest window of that class
+    fps: int = Field(20, ge=1, le=60)  # each frame copies the source window (~15 ms at 2.5K): 20 fps ≈ 40 % of a core
+    max_width: int = Field(1920, ge=320, le=7680)  # the picture is scaled down to this width
+    crop_left_pct: float = Field(0.0, ge=0.0, le=45.0)
+    crop_top_pct: float = Field(0.0, ge=0.0, le=45.0)
+    crop_right_pct: float = Field(0.0, ge=0.0, le=45.0)
+    crop_bottom_pct: float = Field(0.0, ge=0.0, le=45.0)
+    keep_below: bool = False  # keep the window under the others (it is still shared; watch the film itself)
+    incoming: LaneStyle = Field(default_factory=lambda: _broadcast_style("incoming"))
+    outgoing: LaneStyle = Field(default_factory=lambda: _broadcast_style("outgoing"))
+
+    @field_validator("incoming", "outgoing", mode="before")
+    @classmethod
+    def _merge_defaults(cls, v: Any, info: ValidationInfo) -> Any:
+        if isinstance(v, dict):
+            return {**_broadcast_style(str(info.field_name)).model_dump(), **v}
+        return v
+
+    def lane(self, lane: Lane) -> LaneStyle:
+        return self.incoming if lane == "incoming" else self.outgoing
+
+
 class UiConfig(_Section):
     language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
@@ -388,6 +431,7 @@ class Config(BaseSettings):
     hotkeys: HotkeysConfig = HotkeysConfig()
     assist: AssistConfig = AssistConfig()
     lanes: LanesConfig = LanesConfig()
+    broadcast: BroadcastConfig = BroadcastConfig()
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = UiConfig()
     logging: LoggingConfig = LoggingConfig()
@@ -413,6 +457,11 @@ class Config(BaseSettings):
         for name in self.providers:
             if not _PROVIDER_RE.fullmatch(name):
                 raise ValueError(f"provider name {name!r}: lowercase letters, digits, '-' and '_'")
+        if self.lanes.outgoing.source == "incoming" and self.session.outgoing_enabled \
+                and not self.session.incoming_enabled:
+            raise ValueError("lanes.outgoing.source = incoming needs the incoming lane to be enabled")
+        if self.lanes.incoming.source != "own":
+            raise ValueError("lanes.incoming.source must be own (only the second lane can share the first one's sound)")
         kinds = {"asr": ("openai-asr",), "fast": ("openai-chat", "deepl"), "careful": ("openai-chat", "deepl")}
         for ln in LANES:
             le = self.lanes.lane(ln)
@@ -434,8 +483,14 @@ class Config(BaseSettings):
             src, dst = s.their, s.mine
         else:
             src, dst = s.mine, (s.their_default if s.their == "auto" else s.their)
+            if self.lanes.outgoing.source == "incoming":
+                src = self.lane_langs("incoming")[0]  # the same sound as the first lane
         le = self.lanes.lane(lane)
         return le.src or src, le.dst or dst
+
+    def mirrored(self, lane: Lane) -> bool:
+        """The lane has no capture of its own: it translates the first lane's recognised speech."""
+        return lane == "outgoing" and self.lanes.outgoing.source == "incoming"
 
     def lane_engine(self, lane: Lane, stage: Literal["asr", "fast", "careful"]) -> str:
         """The engine of a stage with "default" resolved to the global sections."""

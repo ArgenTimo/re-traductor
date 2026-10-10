@@ -252,6 +252,11 @@ class Panel(QMainWindow):
         self.share_btn.setToolTip(t("Apply the screen-sharing visibility (section «Visibility»)"))
         self.share_btn.clicked.connect(lambda on: self.core.send({"cmd": "share_mode", "arg": "on" if on else "off"}))
         hl.addWidget(self.share_btn)
+        self.bc_btn = QPushButton(t("Broadcast"))
+        self.bc_btn.setCheckable(True)
+        self.bc_btn.setToolTip(t("The window to share: a copy of the film window with the viewers' subtitles"))
+        self.bc_btn.clicked.connect(self._toggle_broadcast)
+        hl.addWidget(self.bc_btn)
         self.hide_btn = QPushButton(t("Hide everything"))
         self.hide_btn.setCheckable(True)
         self.hide_btn.setToolTip(t("Hide everything (screen sharing, screenshots)"))
@@ -293,6 +298,7 @@ class Panel(QMainWindow):
             ("Input & output", "media-playlist-shuffle", self._page_lanes),
             ("Appearance", "preferences-desktop-theme", self._page_look),
             ("Visibility", "view-reveal", self._page_visibility),
+            ("Broadcast", "video-display", self._page_broadcast),
             ("Translation", "accessories-dictionary", self._page_translation),
             ("Services (API)", "network-server", self._page_providers),
             ("Recognition", "audio-input-microphone", self._page_asr),
@@ -418,6 +424,12 @@ class Panel(QMainWindow):
     def _reset_position(self, prefix: str) -> None:
         self._changed(f"{prefix}.position", "anchor")
         self._sync_all()
+
+    def _toggle_broadcast(self, on: bool) -> None:
+        self._changed("broadcast.enabled", on)
+        self._sync_all()
+        if self.core.send({"cmd": "broadcast", "arg": "on" if on else "off"}) is None and on:
+            self.statusBar().showMessage(self.tr_("Switch the subtitles on first"), 3000)
 
     def _toggle_move(self, on: bool) -> None:
         r = self.core.send({"cmd": "move_mode", "arg": "on" if on else "off"})
@@ -624,12 +636,15 @@ class Panel(QMainWindow):
         v.addStretch(1)
         return w
 
-    def _lane_card(self, lane: str, title: str) -> Card:
+    def _lane_card(self, lane: str, title: str, prefix: str = "overlay") -> Card:
         t = self.tr_
-        p = f"overlay.{lane}"
+        p = f"{prefix}.{lane}"
+        broadcast = prefix == "broadcast"
         c = Card(t(title))
         f = self._form(c)
-        f.addRow(self.check(f"{p}.visible", "Visible"))
+        f.addRow(self.check(f"{p}.visible", "Show in the broadcast" if broadcast else "Visible"))
+        if broadcast:
+            f.addRow("", self._hint(t("Sizes are for a 1080-pixel-high picture and scale with it.")))
         f.addRow(t("Font size"), self.spin(f"{p}.font_px", 10, 120, 1, suffix=" px"))
         fam = QFontComboBox()
         fam.setEditable(False)
@@ -676,21 +691,30 @@ class Panel(QMainWindow):
             f.addRow(t("Previous phrase opacity"), self.spin(f"{p}.previous_opacity", 0.1, 1.0, 0.05, 2))
         f.addRow(self.check(f"{p}.label", "Language tag (EN ⟵ RU)"))
         pos = QHBoxLayout()
-        pos.addWidget(self.combo(f"{p}.position", [("anchor", "At the edge"), ("free", "Where I dragged it")]))
-        reset = QPushButton(t("Reset position"))
-        reset.clicked.connect(lambda _c=False, pp=p: self._reset_position(pp))
-        pos.addWidget(reset)
+        if broadcast:
+            pos.addWidget(self.combo(f"{p}.position", [("anchor", "At the edge"), ("free", "At a point")]))
+            pos.addWidget(QLabel("X %"))
+            pos.addWidget(self.spin(f"{p}.x_pct", 0, 100, 1, 1))
+            pos.addWidget(QLabel("Y %"))
+            pos.addWidget(self.spin(f"{p}.y_pct", 0, 100, 1, 1))
+        else:
+            pos.addWidget(self.combo(f"{p}.position", [("anchor", "At the edge"), ("free", "Where I dragged it")]))
+            reset = QPushButton(t("Reset position"))
+            reset.clicked.connect(lambda _c=False, pp=p: self._reset_position(pp))
+            pos.addWidget(reset)
         f.addRow(t("Placement"), pos)
         f.addRow(t("Position"), self.combo(f"{p}.anchor", [("bottom", "Bottom"), ("top", "Top")]))
         f.addRow(t("Distance from the edge, %"), self.spin(f"{p}.margin_pct", 0, 90, 1, 0, " %"))
         f.addRow(t("Width, % of the screen"), self.spin(f"{p}.max_width_pct", 20, 100, 5, 0, " %"))
-        mons: list[tuple[Any, str]] = [("focused", "Where the mouse is"), ("primary", "Primary")]
-        mons += [(scr.name(), scr.name()) for scr in QGuiApplication.screens()]
-        f.addRow(t("Monitor"), self.combo(f"{p}.monitor", mons))
+        if not broadcast:
+            mons: list[tuple[Any, str]] = [("focused", "Where the mouse is"), ("primary", "Primary")]
+            mons += [(scr.name(), scr.name()) for scr in QGuiApplication.screens()]
+            f.addRow(t("Monitor"), self.combo(f"{p}.monitor", mons))
         f.addRow(t("Lines (phrase / sentence)"), self.spin(f"{p}.max_lines", 1, 10))
         if lane != "assist":
             f.addRow(t("Lines (turn / everything)"), self.spin(f"{p}.turn_max_lines", 1, 30))
-            f.addRow(t("A turn ends after silence, s"), self.spin(f"{p}.turn_gap_sec", 1, 600, 1, 1))
+            if not broadcast:
+                f.addRow(t("A turn ends after silence, s"), self.spin(f"{p}.turn_gap_sec", 1, 600, 1, 1))
             ex = QPushButton(t("Show example"))
             ex.clicked.connect(lambda _c=False, ln=lane: self.core.send({"cmd": "preview", "lane": ln}))
             f.addRow("", ex)
@@ -702,11 +726,16 @@ class Panel(QMainWindow):
         v.addWidget(self._hint(t("Each direction has its own languages and engines. Example: they speak English → "
                                  "I read Russian; I speak English → they read Spanish. Empty language = as on Home.")))
         langs: list[tuple[Any, str]] = [("", t("As on Home"))] + [(c, f"{n} ({c})") for c, n in LANGS]
-        for lane, title, enable_path in (("incoming", "Their speech → my subtitles", "session.incoming_enabled"),
-                                         ("outgoing", "My speech → subtitles for them", "session.outgoing_enabled")):
+        for lane, title, enable_path in (("incoming", "Lane 1: the computer's sound", "session.incoming_enabled"),
+                                         ("outgoing", "Lane 2: my microphone or a second language",
+                                          "session.outgoing_enabled")):
             c = Card(t(title))
             f = self._form(c)
             f.addRow(self.check(enable_path, "Enabled"))
+            if lane == "outgoing":
+                f.addRow(t("Listens to"), self.combo("lanes.outgoing.source", [
+                    ("own", "My microphone (my speech for the other side)"),
+                    ("incoming", "The same sound as lane 1 — subtitles in a second language")]))
             p = f"lanes.{lane}"
             src_items = [langs[0], ("auto", t("Auto-detect")), *langs[1:]]
             lr = QHBoxLayout()
@@ -718,13 +747,91 @@ class Panel(QMainWindow):
             f.addRow(t("Fast translation"), self._engine_combo(f"{p}.fast", "fast"))
             f.addRow(t("Careful pass"), self._engine_combo(f"{p}.careful", "careful"))
             if lane == "outgoing":
-                c.add(self._hint(t("While this is off the microphone is not opened at all: nothing is "
-                                   "recorded or analysed.")))
+                c.add(self._hint(t("The microphone is opened only when lane 2 is on and listens to it. With «the "
+                                   "same sound» the speech is recognised once and translated into both languages "
+                                   "(e.g. a film: me in Russian, the viewer of my screen in Spanish).")))
             v.addWidget(c)
         v.addWidget(self._hint(t("Third-party services (OpenAI, OpenRouter, Ollama, DeepL, Whisper APIs …) are added "
                                  "in «Services (API)» and then appear in these lists.")))
         v.addStretch(1)
         return w
+
+    def _page_broadcast(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        intro = Card(t("Broadcast"))
+        intro.add(self._hint(t(
+            "A live copy of one window (a browser with a film, a player…) with the subtitles chosen below burnt in. "
+            "In the call app share THIS window — «CallSubs — broadcast» — instead of the whole screen: the viewers "
+            "see their subtitles, and the subtitles on my screen never get into the share. My screen shows what is "
+            "set in «Appearance»/«Visibility». X11 only.")))
+        f = self._form(intro)
+        on = self.check("broadcast.enabled", "Broadcast window on")
+        on.toggled.connect(lambda val: self.core.send({"cmd": "broadcast", "arg": "on" if val else "off"}))
+        f.addRow(on)
+        row = QHBoxLayout()
+        self.win_combo = QComboBox()
+        self.win_combo.currentIndexChanged.connect(self._pick_window)
+        row.addWidget(self.win_combo, 1)
+        refresh = QPushButton(t("Refresh"))
+        refresh.clicked.connect(self._fill_windows)
+        row.addWidget(refresh)
+        f.addRow(t("Source window"), row)
+        f.addRow(t("Title must contain"), self.line("broadcast.window_title"))
+        f.addRow(t("Frames per second"), self.spin("broadcast.fps", 1, 60))
+        f.addRow(t("Max width, px"), self.spin("broadcast.max_width", 320, 7680, 64))
+        crop = QHBoxLayout()
+        for side, label in (("left", "Left"), ("top", "Top"), ("right", "Right"), ("bottom", "Bottom")):
+            crop.addWidget(QLabel(t(label)))
+            crop.addWidget(self.spin(f"broadcast.crop_{side}_pct", 0, 45, 1, 1, " %"), 1)
+        f.addRow(t("Crop the edges"), crop)
+        f.addRow(self.check("broadcast.keep_below", "Keep the window under the others (it is still shared)"))
+        intro.add(self._hint(t("Sound: share the film's sound in the call app (e.g. the «share audio» option "
+                                  "of window/tab sharing, or the app's own setting). Each frame copies the "
+                                  "window: 20 fps of a 2.5K window costs about 40 % of one CPU core.")))
+        v.addWidget(intro)
+        lanes = [("incoming", "Lane 1 in the broadcast"), ("outgoing", "Lane 2 in the broadcast")]
+        sel = Segmented([(ln, t(title), "") for ln, title in lanes])
+        v.addWidget(sel)
+        stack = QStackedWidget()
+        for lane, title in lanes:
+            stack.addWidget(self._lane_card(lane, title, prefix="broadcast"))
+        sel.changed.connect(lambda ln: stack.setCurrentIndex([x for x, _ in lanes].index(ln)))
+        sel.set_value("outgoing")
+        stack.setCurrentIndex(1)
+        v.addWidget(stack)
+        v.addStretch(1)
+        self._fill_windows()
+        return w
+
+    def _fill_windows(self) -> None:
+        from callsubs.overlay.windows import list_windows
+
+        b = self.cfg.broadcast
+        self.win_combo.blockSignals(True)
+        self.win_combo.clear()
+        self.win_combo.addItem(self.tr_("— choose —"), ("", ""))
+        try:
+            wins = list_windows()
+        except Exception:
+            wins = []
+        seen: set[str] = set()
+        for wi in sorted(wins, key=lambda x: -x.width * x.height):
+            if not wi.wm_class or wi.wm_class in seen:
+                continue
+            seen.add(wi.wm_class)
+            self.win_combo.addItem(f"{wi.wm_class} — {wi.title[:60]}", (wi.wm_class, ""))
+        if b.window_class and b.window_class not in seen:
+            self.win_combo.addItem(f"{b.window_class} ({self.tr_('not open now')})", (b.window_class, ""))
+        idx = next((i for i in range(self.win_combo.count())
+                    if self.win_combo.itemData(i)[0] == b.window_class), 0)
+        self.win_combo.setCurrentIndex(idx)
+        self.win_combo.blockSignals(False)
+
+    def _pick_window(self, _i: int) -> None:
+        data = self.win_combo.currentData()
+        if data and data[0]:
+            self._changed("broadcast.window_class", data[0])
 
     def _page_providers(self) -> QWidget:
         self.providers_page = ProvidersPage(self.cfg, self.tr_, lambda: self.save_timer.start(350),
@@ -732,42 +839,46 @@ class Panel(QMainWindow):
         return self.providers_page
 
     def _page_visibility(self) -> QWidget:
+        from PySide6.QtWidgets import QGridLayout
+
         t = self.tr_
         w, v = self._page()
         c = Card(t("Visibility"))
-        grid = QFormLayout()
+        grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(10)
-        head = QHBoxLayout()
-        head.addWidget(QLabel(f"<b>{t('For me')}</b>"), 1)
-        head.addWidget(QLabel(f"<b>{t('While sharing the screen')}</b>"), 1)
-        grid.addRow("", head)
+        for col, head in enumerate(("", "For me", "While sharing the screen", "In the broadcast window")):
+            grid.addWidget(QLabel(f"<b>{t(head)}</b>" if head else ""), 0, col)
         share_lane: list[tuple[Any, str]] = [("auto", "Automatic (another monitor or hide)"), ("hide", "Hide"),
                                              ("keep", "Keep")]
         share_lane += [(f"move:{scr.name()}", f"{t('Move to')} {scr.name()}") for scr in QGuiApplication.screens()]
         keep_hide: list[tuple[Any, str]] = [("hide", "Hide"), ("keep", "Keep")]
-        rows: list[tuple[str, QWidget, QWidget]] = [
-            ("Their subtitles", self.check("overlay.incoming.visible", "Show"),
-             self.combo("share_mode.incoming", share_lane)),
-            ("My subtitles", self.check("overlay.outgoing.visible", "Show"),
-             self.combo("share_mode.outgoing", share_lane)),
+        rows: list[tuple[str, QWidget, QWidget, QWidget | None]] = [
+            ("Lane 1 subtitles", self.check("overlay.incoming.visible", "Show"),
+             self.combo("share_mode.incoming", share_lane), self.check("broadcast.incoming.visible", "Show")),
+            ("Lane 2 subtitles", self.check("overlay.outgoing.visible", "Show"),
+             self.combo("share_mode.outgoing", share_lane), self.check("broadcast.outgoing.visible", "Show")),
             ("Reply suggestions", self.check("overlay.assist.visible", "Show"),
-             self.combo("share_mode.assist", keep_hide)),
-            ("Start-up progress", self.check("ui.startup_notice", "Show"), self.combo("share_mode.notice", keep_hide)),
+             self.combo("share_mode.assist", keep_hide), None),
+            ("Start-up progress", self.check("ui.startup_notice", "Show"), self.combo("share_mode.notice", keep_hide),
+             None),
             ("This window", self.check("ui.show_in_taskbar", "In the taskbar / dock"),
-             self.combo("share_mode.panel", keep_hide)),
-            ("Tray icon", self.check("ui.show_tray", "Show"), self.combo("share_mode.tray", keep_hide)),
+             self.combo("share_mode.panel", keep_hide), None),
+            ("Tray icon", self.check("ui.show_tray", "Show"), self.combo("share_mode.tray", keep_hide), None),
         ]
-        for label, mine, share in rows:
-            r = QHBoxLayout()
-            r.addWidget(mine, 1)
-            r.addWidget(share, 1)
-            grid.addRow(t(label), r)
+        for r, (label, mine, share, bc) in enumerate(rows, start=1):
+            grid.addWidget(QLabel(t(label)), r, 0)
+            grid.addWidget(mine, r, 1)
+            grid.addWidget(share, r, 2)
+            grid.addWidget(bc if bc is not None else QLabel("—"), r, 3)
+        grid.setColumnStretch(2, 1)
         c.add(grid)
         c.add(self.check("ui.hide_all_hides_app", "«Hide everything» also hides this window and the tray icon"))
         c.add(self._hint(t("Screen sharing is detected automatically (section «Sharing & keys») or switched by the "
                            "«Screen sharing» button / Ctrl+Alt+S. A hidden window comes back from the menu icon "
                            "or the tray.")))
+        c.add(self._hint(t("The broadcast window is shared as a window: what is on my screen does not get into it "
+                           "(section «Broadcast»).")))
         v.addWidget(c)
         v.addStretch(1)
         return w
@@ -1040,6 +1151,7 @@ class Panel(QMainWindow):
             self.hide_btn.setChecked(bool(st.get("hidden_all")))
             self.share_btn.setChecked(bool(st.get("share_mode")))
             self.move_btn.setChecked(bool(st.get("move_mode")))
+            self.bc_btn.setChecked(bool(st.get("broadcast")))
             ver = int(st.get("placement_ver") or 0)
             if ver != self._placement_ver:
                 self._placement_ver = ver
@@ -1052,6 +1164,7 @@ class Panel(QMainWindow):
             self.meter.set_level(-120, False)
             self.speech_label.setText("")
         if st is None:
+            self.bc_btn.setChecked(self.cfg.broadcast.enabled)
             self.share_btn.setChecked(False)
             self.move_btn.setChecked(False)
         self._apply_app_visibility(st)

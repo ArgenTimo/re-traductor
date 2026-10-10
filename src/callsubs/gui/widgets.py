@@ -155,7 +155,7 @@ class ColorButton(QPushButton):
         self._paint()
 
     def _paint(self) -> None:
-        self.setStyleSheet(f"QPushButton {{ background: {self.color}; border: 1px solid #00000040;"
+        self.setStyleSheet(f"QPushButton {{ background: {self.color}; border: 1px solid #00000090;"
                            " border-radius: 6px; }")
         self.setToolTip(self.color)
 

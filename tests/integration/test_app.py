@@ -280,3 +280,28 @@ async def test_dragged_position_is_saved_to_config(fake_app: app_mod.App) -> Non
         assert st["move_mode"] and st["placement_ver"] == 1
     finally:
         await app.shutdown()
+
+
+async def test_second_language_for_the_same_sound(fake_app: app_mod.App) -> None:
+    cfg = Config(session={"their": "en", "mine": "ru"},  # type: ignore[arg-type]
+                 lanes={"outgoing": {"source": "incoming", "dst": "es"}},  # type: ignore[arg-type]
+                 overlay={"incoming": {"scope": "utterance"}, "outgoing": {"scope": "utterance"}})  # type: ignore[arg-type]
+    app = app_mod.App(cfg, tray=False, overlay=False, hotkeys=False)
+    got: list[dict[str, Any]] = []
+    app.store.send = got.append
+    await app.setup()
+    await app.start()
+    try:
+        assert list(app.lanes) == ["incoming"] and list(app.mirrors) == ["outgoing"]  # no microphone capture
+        assert app.mirrors["outgoing"].src == "en" and app.mirrors["outgoing"].dst == "es"
+        await app.lanes["incoming"].capture.stop()
+        await feed(app, "incoming", tone_bursts([(0.3, 2.0), (3.0, 4.5)], total=6.0))
+        await asyncio.sleep(1.0)
+        finals = {ln: [m for m in got if m["t"] == "sub" and m.get("lane") == ln and m["final"]]
+                  for ln in ("incoming", "outgoing")}
+        assert finals["incoming"] and finals["outgoing"]
+        assert finals["incoming"][-1]["text"] == finals["outgoing"][-1]["text"]  # FakeTr: same words, other lane
+        st = await app._on_control({"cmd": "status"})
+        assert st["langs"] == {"incoming": ["en", "ru"], "outgoing": ["en", "es"]}
+    finally:
+        await app.shutdown()
