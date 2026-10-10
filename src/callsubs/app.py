@@ -39,7 +39,8 @@ from callsubs.hotkeys import HotkeyManager
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
 from callsubs.mt import hybrid
 from callsubs.mt.glossary import Glossary
-from callsubs.mt.refine import ChatTranslator, Refiner, RefineRecord
+from callsubs.mt.providers import OpenAIChatTranslator
+from callsubs.mt.refine import Refiner, RefineRecord
 from callsubs.mt.scheduler import LaneTranslator, PriorityGate, SchedParams
 from callsubs.segment import PipelineParams, SegmentParams, SpeechPipeline
 from callsubs.sessionlog import SessionLog, prune
@@ -130,7 +131,8 @@ class App:
         self._bg: set[asyncio.Future[Any]] = set()
         self.refiner: Refiner | None = None
         self.slog: SessionLog | None = None
-        self.plan: hybrid.MtPlan | None = None
+        self.plan: hybrid.MtPlan | None = None  # of the first enabled lane (status line)
+        self.plans: dict[Lane, hybrid.MtPlan] = {}
         self.started = time.monotonic()
         self.startup = Startup(self.store.set_notice if cfg.ui.startup_notice else None,
                                mine=cfg.session.mine)
@@ -147,9 +149,12 @@ class App:
                 sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
                 "--socket", str(self.overlay_server.path)])
         st = self.startup
-        self.plan = await hybrid.resolve_mode(self.cfg)
-        log.info("translator", mode=self.plan.mode, reason=self.plan.reason)
         enabled = [ln for ln in LANES if self.cfg.lane_enabled(ln)]
+        self.plans = {ln: await hybrid.resolve_mode(self.cfg, ln) for ln in enabled}
+        self.plan = self.plans[enabled[0]]
+        for ln, plan in self.plans.items():
+            src, dst = self.cfg.lane_langs(ln)
+            log.info("translator", lane=ln, src=src, dst=dst, mode=plan.mode, reason=plan.reason)
         choices = {ln: select_asr(self.cfg, ln) for ln in enabled}
         for ln, ch in choices.items():
             log.info("asr", lane=ln, backend=ch.backend, model=ch.model, reason=ch.reason)
@@ -157,11 +162,12 @@ class App:
         params = pipeline_params(self.cfg)
         loop = asyncio.get_running_loop()
         # translation servers load their models while the ASR model loads below (faster start)
-        tsets = {ln: self.factory.lane_set(self.plan, ln) for ln in enabled}
-        if self.plan.mode == "none":
+        tsets = {ln: self.factory.lane_set(self.plans[ln], ln) for ln in enabled}
+        modes = sorted({p.mode for p in self.plans.values() if p.mode != "none"})
+        if not modes:
             st.skip("translator")
         else:
-            st.begin("translator", self.plan.mode)
+            st.begin("translator", ", ".join(modes))
         await self.factory.start_all()
         self._background(self._warm_up_translation())
         st.begin("asr", (choices[enabled[0]].model or "") if enabled else "")
@@ -203,6 +209,9 @@ class App:
             # speech text and sound: private to the user (dir 0700, files 0600 regardless of umask)
             self.slog = SessionLog(self.cfg, {
                 "their": s.their, "mine": s.mine, "translator": self.plan.mode,
+                "lanes_detail": {ln: {"langs": self.cfg.lane_langs(ln), "fast": self.plans[ln].mode,
+                                      "asr": choices[ln].backend, "careful": self.cfg.lane_engine(ln, "careful")}
+                                 for ln in enabled},
                 "asr": {ln: choices[ln].model for ln in enabled}, "lanes": enabled,
                 "scope": self.cfg.overlay.incoming.scope, "refine": self.cfg.mt.refine.model_dump()})
 
@@ -394,6 +403,15 @@ class App:
             log.info("overlay connected", backend=m.get("backend"), monitors=names)
         elif m.get("t") == "error":
             log.warning("overlay error", msg=m.get("msg"))
+        elif m.get("t") == "moved":
+            lane, mon = str(m.get("lane") or ""), str(m.get("monitor") or "")
+            try:
+                x, y = float(m.get("x_pct", 50)), float(m.get("y_pct", 90))
+            except (TypeError, ValueError):
+                return
+            x, y = min(max(x, 0.0), 100.0), min(max(y, 0.0), 100.0)
+            if self.store.moved(lane, mon, x, y):
+                self._persist_position(lane)
 
     def _on_share_detected(self, sharing: bool) -> None:
         hide = self.cfg.share_mode.auto_action == "hide_all"
@@ -414,6 +432,7 @@ class App:
                "hide_all": {"cmd": "hide_all", "arg": "toggle"},
                "scope": {"cmd": "scope", "arg": "next"},
                "assist": {"cmd": "assist", "arg": "toggle"},
+               "move": {"cmd": "move_mode", "arg": "toggle"},
                "quit": {"cmd": "quit"}}.get(action)
         if cmd is not None:
             self._background(self._on_control(cmd))
@@ -465,6 +484,8 @@ class App:
         if cmd == "status":
             st = self.store.state()
             st.update({"ok": True, "translator": self.plan.mode if self.plan else None,
+                       "translators": {ln: p.mode for ln, p in self.plans.items()},
+                       "langs": {ln: list(self.cfg.lane_langs(ln)) for ln in self.lanes},
                        "uptime_sec": round(time.monotonic() - self.started),
                        "overlay_clients": self.overlay_server.connected,
                        "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing),
@@ -485,10 +506,28 @@ class App:
             return {"ok": True, "lane": ln, **self.store.history(ln, int(req.get("since") or 0))}
         if cmd == "reload":
             return {"ok": True, **self._reload()}
+        if cmd == "move_mode":
+            arg = str(req.get("arg") or "toggle")
+            if arg not in ("on", "off", "toggle"):
+                return {"ok": False, "error": "move_mode arg must be on|off|toggle"}
+            return {"ok": True, "move_mode": self.store.set_move_mode(arg)}
         if cmd == "preview":
             self.store.preview(str(req.get("lane") or "incoming"))
             return {"ok": True}
         return {"ok": False, "error": f"unknown command {cmd!r}"}
+
+    def _persist_position(self, lane: str) -> None:
+        """Write a dragged position into config.toml (only those keys: the panel may have other edits)."""
+        from callsubs.config import load_config, save_config
+
+        try:
+            on_disk = load_config(self.config_path)
+            src = self.cfg.overlay.assist if lane == "assist" else self.cfg.overlay.lane(lane)  # type: ignore[arg-type]
+            dst = on_disk.overlay.assist if lane == "assist" else on_disk.overlay.lane(lane)  # type: ignore[arg-type]
+            dst.position, dst.x_pct, dst.y_pct, dst.monitor = src.position, src.x_pct, src.y_pct, src.monitor
+            save_config(on_disk, self.config_path)
+        except Exception as e:  # a broken config file: keep the position for this session only
+            log.warning("cannot save the subtitle position", error=str(e))
 
     # settings that apply without a restart; the rest is reported back as "restart_needed"
     LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging")
@@ -540,7 +579,7 @@ class App:
         """First real request is slow (cold GPU kernels, empty prompt cache): pay it at startup."""
         local = getattr(self.factory, "_local", None)
         if local is None:
-            if self.plan is not None and self.plan.mode != "none":
+            if any(p.mode != "none" for p in self.plans.values()):
                 self.startup.done("translator")
             return
         if not await local.wait_ready(90):
@@ -567,33 +606,24 @@ class App:
             log.info("reply suggestions on", model=self.cfg.assist.model)
 
     def _setup_refiner(self) -> None:
-        """Careful second pass (DL-42): which engine re-translates finished sentences."""
-        rc = self.cfg.mt.refine
-        if self.plan is None or self.plan.mode == "none" or not rc.enabled or "incoming" not in self.lanes:
-            return
-        engine = rc.backend
+        """Careful second pass (DL-42): which engine re-translates finished sentences, per lane."""
         local = getattr(self.factory, "_local", None)
-        if engine == "auto":
-            if local is None:
-                return  # Claude finals are already the careful translation
-            engine = "local"
-        translator: Any
-        if engine == "local":
-            if local is None:
-                log.warning("careful pass: the local model is not running, refinement is off")
-                return
-            translator = local
-        elif engine == "assist":
-            server = self._assist_server()
-            if server is None:
-                log.warning("careful pass: the suggestion model is not installed, refinement is off")
-                return
-            translator = ChatTranslator(lambda: f"http://{server.host}:{server.port}" if server.ready.is_set()
-                                        else None)
-            self._background(translator.start())
-        else:
-            translator = self.factory.claude(engine, "incoming")
-            self._background(translator.start())
+        translators: dict[Lane, Any] = {}
+        engines: dict[Lane, str] = {}
+        for ln in self.lanes:
+            plan = self.plans.get(ln)
+            engine = self.cfg.lane_engine(ln, "careful")
+            if plan is None or plan.mode == "none" or engine == "off":
+                continue
+            if engine == "auto":
+                if local is None:
+                    continue  # Claude / API finals are already the careful translation
+                engine = "local"
+            t = self._careful_translator(ln, engine, local)
+            if t is not None:
+                translators[ln], engines[ln] = t, engine
+        if not translators:
+            return
 
         async def idle() -> None:
             # lowest priority: never delays a final or an incoming partial
@@ -602,11 +632,33 @@ class App:
                 await self.gate.incoming_idle.wait()
 
         langs = {ln: self.cfg.lane_langs(ln) for ln in self.lanes}
-        self.refiner = Refiner(self.store, translator, engine, langs, idle, lambda: self.health.mt_slow,
+        self.refiner = Refiner(self.store, translators, engines, langs, idle, lambda: self.health.mt_slow,
                                self._on_refined)
         self.store.refine_enabled = True
+        self.store.refine_lanes = set(translators)
         self.store.on_finished = lambda ln: self.refiner.kick() if self.refiner else None
-        log.info("careful pass on", engine=engine)
+        log.info("careful pass on", engines=engines)
+
+    def _careful_translator(self, ln: Lane, engine: str, local: Any) -> Any:
+        from callsubs.config import provider_ref
+
+        if engine == "local":
+            if local is None:
+                log.warning("careful pass: the local model is not running", lane=ln)
+            return local
+        if engine == "assist":
+            server = self._assist_server()
+            if server is None:
+                log.warning("careful pass: the suggestion model is not installed", lane=ln)
+                return None
+            t: Any = OpenAIChatTranslator(lambda: f"http://{server.host}:{server.port}/v1"
+                                          if server.ready.is_set() else None, careful=True, temperature=0.1)
+        elif (name := provider_ref(engine)) is not None:
+            t = self.factory.provider(name, ln, careful=True)
+        else:
+            t = self.factory.claude(engine, ln)
+        self._background(t.start())
+        return t
 
     def _assist_server(self) -> Any:
         if self.assistant is not None:

@@ -21,6 +21,7 @@ class MTRequest:
     final: bool
     context: list[tuple[str, str]] = field(default_factory=list)
     glossary: dict[str, str] = field(default_factory=dict)
+    draft: str = ""  # careful pass: the fast translation of the same text (editors may use it)
 
 
 class TranslatorError(RuntimeError):

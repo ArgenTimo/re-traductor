@@ -50,6 +50,9 @@ class ASRUpdate:
 - Псевдостриминг: каждые 500 мс перераспознаём буфер текущего высказывания (≤ 15 с), «local agreement» двух последних гипотез даёт `stable_len`; `vad_filter=False` (VAD уже снаружи), `condition_on_previous_text=False`, `no_speech_threshold=0.6`.
 - Используется для языков вне Nemotron и как аварийный путь.
 
+### 2.3a `provider:<имя>` — сторонний API распознавания (DL-49)
+Любой OpenAI-совместимый `/audio/transcriptions` (OpenAI Whisper, Groq, локальный faster-whisper-server/speaches, whisper.cpp server). Тот же псевдостриминг, что у `whisper-chunked`: растущая фраза досылается каждые `partial_step_sec` (согласие двух гипотез → стабильный префикс), на паузе — финал целиком; `partial_step_sec = 0` — только финал (дешевле, но без живых слов). Звук уходит этому сервису — только по явному выбору для дорожки.
+
 ### 2.4 Опционально: `parakeet-en` для incoming при `their=en`
 - Nemotron Speech Streaming EN / Parakeet-unified-en — англоязычные, быстрее и точнее на английском. `asr.incoming_model = "auto"` выбирает их, если язык собеседника `en` и модель скачана.
 

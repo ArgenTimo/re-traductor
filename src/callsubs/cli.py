@@ -149,6 +149,12 @@ def ctl_scope(
     _ctl({"cmd": "scope", "arg": scope, **({"lane": _lane(lane)} if lane else {})})
 
 
+@ctl_app.command("move-mode")
+def ctl_move_mode(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Drag the subtitles with the mouse (positions are remembered)."""
+    _ctl({"cmd": "move_mode", "arg": state})
+
+
 @ctl_app.command("assist")
 def ctl_assist(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
     """Reply suggestions (local LLM, shown only to you)."""

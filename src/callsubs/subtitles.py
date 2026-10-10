@@ -54,6 +54,17 @@ class LaneView:
     monitor: str
     anchor: str
     margin_pct: float
+    position: str = "anchor"
+    x_pct: float = 50.0
+    y_pct: float = 90.0
+
+    @classmethod
+    def of(cls, st: LaneStyle, visible: bool) -> LaneView:
+        return cls(visible, st.monitor, st.anchor, st.margin_pct, st.position, st.x_pct, st.y_pct)
+
+    def placement(self) -> dict[str, Any]:
+        return {"monitor": self.monitor, "anchor": self.anchor, "margin_pct": self.margin_pct,
+                "position": self.position, "x_pct": self.x_pct, "y_pct": self.y_pct}
 
 
 def style_dict(style: LaneStyle) -> dict[str, Any]:
@@ -130,7 +141,7 @@ class SubtitleStore:
         self.views: dict[Lane, LaneView] = {}
         for ln in LANES:
             st = cfg.overlay.lane(ln)
-            self.views[ln] = LaneView(st.visible and cfg.lane_enabled(ln), st.monitor, st.anchor, st.margin_pct)
+            self.views[ln] = LaneView.of(st, st.visible and cfg.lane_enabled(ln))
         self.saved_views: dict[Lane, LaneView] | None = None
         self.monitors: list[dict[str, Any]] = []
         self.status: tuple[str, str] = ("ok", "")
@@ -143,8 +154,11 @@ class SubtitleStore:
         self.assist_at = 0.0
         self.on_finished: Callable[[Lane], None] | None = None  # a piece entered the history
         self.refine_enabled = False  # set by the app when a careful translator is available
+        self.refine_lanes: set[Lane] = set(LANES)
         self.notice_text: str | None = None  # start-up progress, drawn where the subtitles appear
         self.preview_until: float | None = None
+        self.move_mode = False  # overlays take the mouse and can be dragged (DL-47)
+        self.placement_ver = 0  # bumped when a drag changed a saved position (the panel re-reads it)
 
     def _label(self, lane: Lane) -> str | None:
         st = self.cfg.overlay.lane(lane)
@@ -180,7 +194,7 @@ class SubtitleStore:
         if not (cur.dst or cur.src):
             return
         p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock())
-        p.refine_done = cur.untranslated or not self.refine_enabled  # nothing to refine
+        p.refine_done = cur.untranslated or not self.refine_enabled or ln not in self.refine_lanes
         self._bump(p)
         h = self.hist[ln]
         h.append(p)
@@ -197,7 +211,7 @@ class SubtitleStore:
     def snapshot(self) -> list[Message]:
         msgs: list[Message] = [{
             "t": "hello", "v": 1, "font_family": self.cfg.overlay.font_family,
-            "x11_bypass_wm": self.cfg.overlay.x11_bypass_wm,
+            "x11_bypass_wm": self.cfg.overlay.x11_bypass_wm, "ru": self.cfg.session.mine in ("ru", "uk", "be"),
             "lanes": {**{ln: style_dict(self.cfg.overlay.lane(ln)) for ln in LANES},
                       "assist": style_dict(self.cfg.overlay.assist), "notice": self._notice_style()},
         }]
@@ -207,10 +221,9 @@ class SubtitleStore:
             sub = self._sub(ln)
             if sub is not None:
                 msgs.append(sub)
-        a = self.cfg.overlay.assist
-        msgs.append({"t": "placement", "lane": "assist", "monitor": a.monitor, "anchor": a.anchor,
-                     "margin_pct": a.margin_pct})
+        msgs.append(self._assist_placement())
         msgs.append({"t": "visibility", "lane": "assist", "visible": self._assist_visible()})
+        msgs.append({"t": "move_mode", "on": self.move_mode})
         if self.assist_text:
             msgs.append(self._assist_msg())
         if self.notice_text:
@@ -226,11 +239,13 @@ class SubtitleStore:
                 "background": "rgba(0,0,0,0.5)", "show_source": False, "show_previous": False,
                 "max_lines": 2, "label": False}
 
+    def _notice_visible(self) -> bool:
+        return not self.hidden_all and not (self.share_active and self.cfg.share_mode.notice == "hide")
+
     def _notice_msgs(self) -> list[Message]:
         v = self.views["incoming"]
-        return [{"t": "placement", "lane": "notice", "monitor": v.monitor, "anchor": v.anchor,
-                 "margin_pct": v.margin_pct},
-                {"t": "visibility", "lane": "notice", "visible": not self.hidden_all},
+        return [{"t": "placement", "lane": "notice", **v.placement()},
+                {"t": "visibility", "lane": "notice", "visible": self._notice_visible()},
                 {"t": "sub", "lane": "notice", "id": 0, "rev": 0, "text": self.notice_text or "", "src": "",
                  "final": True, "unstable_from": None, "untranslated": False, "prev": None, "label": None,
                  "max_lines": 2, "refined": []}]
@@ -371,7 +386,7 @@ class SubtitleStore:
     def refine_job(self, ln: Lane) -> RefineJob | None:
         """The oldest block of finished, settled pieces the careful pass has not handled yet."""
         rc = self.cfg.mt.refine
-        if self.scope[ln] not in REFINE_SCOPES:
+        if self.scope[ln] not in REFINE_SCOPES or ln not in self.refine_lanes:
             return None
         h = self.hist[ln]
         i = next((k for k, p in enumerate(h) if not p.refine_done), None)
@@ -519,9 +534,7 @@ class SubtitleStore:
             self.scope[ln] = st.scope
             self.labels[ln] = self._label(ln)
             if not self.share_active:
-                v = self.views[ln]
-                v.monitor, v.anchor, v.margin_pct = st.monitor, st.anchor, st.margin_pct
-                v.visible = st.visible and self.cfg.lane_enabled(ln)
+                self.views[ln] = LaneView.of(st, st.visible and self.cfg.lane_enabled(ln))
         for m in self.snapshot():
             if m["t"] != "status":
                 self.send(m)
@@ -558,14 +571,44 @@ class SubtitleStore:
     # ------------------------------------------------------------------ visibility / placement
 
     def _placement(self, ln: Lane) -> Message:
-        v = self.views[ln]
-        return {"t": "placement", "lane": ln, "monitor": v.monitor, "anchor": v.anchor, "margin_pct": v.margin_pct}
+        return {"t": "placement", "lane": ln, **self.views[ln].placement()}
+
+    def _assist_placement(self) -> Message:
+        return {"t": "placement", "lane": "assist", **LaneView.of(self.cfg.overlay.assist, True).placement()}
+
+    def set_move_mode(self, state: str = "toggle") -> bool:
+        self.move_mode = (not self.move_mode) if state == "toggle" else state == "on"
+        self.send({"t": "move_mode", "on": self.move_mode})
+        return self.move_mode
+
+    def moved(self, lane: str, monitor: str, x_pct: float, y_pct: float) -> bool:
+        """A lane window was dragged: remember the free position (the app persists it)."""
+        if lane == "assist":
+            st = self.cfg.overlay.assist
+        elif lane in LANES:
+            st = self.cfg.overlay.lane(lane)
+        else:
+            return False
+        st.position, st.x_pct, st.y_pct = "free", x_pct, y_pct
+        if monitor:
+            st.monitor = monitor
+        if lane in LANES:
+            v = self.views[lane]
+            v.position, v.x_pct, v.y_pct, v.monitor = "free", x_pct, y_pct, st.monitor
+            self.send(self._placement(lane))
+            if lane == "incoming" and self.notice_text:
+                self.send(self._notice_msgs()[0])
+        else:
+            self.send(self._assist_placement())
+        self.placement_ver += 1
+        return True
 
     def _effective(self, ln: Lane) -> bool:
         return self.views[ln].visible and not self.hidden_all
 
     def _assist_visible(self) -> bool:
-        return self.assist_on and not self.hidden_all and not self.share_active
+        hide_in_share = self.share_active and self.cfg.share_mode.assist == "hide"
+        return self.assist_on and self.cfg.overlay.assist.visible and not self.hidden_all and not hide_in_share
 
     def set_visible(self, ln: Lane, visible: bool) -> None:
         if not self.cfg.lane_enabled(ln):
@@ -580,7 +623,7 @@ class SubtitleStore:
             self.send({"t": "visibility", "lane": ln, "visible": self._effective(ln)})
         self.send({"t": "visibility", "lane": "assist", "visible": self._assist_visible()})
         if self.notice_text:
-            self.send({"t": "visibility", "lane": "notice", "visible": not self.hidden_all})
+            self.send({"t": "visibility", "lane": "notice", "visible": self._notice_visible()})
         return self.hidden_all
 
     def set_scope(self, lanes: list[Lane], scope: str) -> dict[str, str]:
@@ -686,6 +729,8 @@ class SubtitleStore:
             "hidden_all": self.hidden_all,
             "scope": dict(self.scope),
             "assist": self.assist_on,
+            "move_mode": self.move_mode,
+            "placement_ver": self.placement_ver,
             "paused": self.paused,
             "status": {"state": self.status[0], "msg": self.status[1]},
             "monitors": [m.get("name") for m in self.monitors],

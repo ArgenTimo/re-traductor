@@ -62,6 +62,9 @@ class CoreController:
         self.stop_requested_at: float | None = None
         self._spawned_at: float | None = None
         self._restart_pending = False
+        self.retries = 0  # automatic re-starts after a crash during start-up (CUDA init flakes)
+        self.warning = ""
+        self._env: dict[str, str] = {}
 
     # ---------------------------------------------------------------- process
 
@@ -72,10 +75,12 @@ class CoreController:
         return argv
 
     def _popen(self, argv: list[str]) -> subprocess.Popen[bytes]:
+        import os
+
         log = _open_log()
         try:
             return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                    start_new_session=False)
+                                    start_new_session=False, env={**os.environ, **self._env} if self._env else None)
         finally:
             log.close()
 
@@ -101,6 +106,12 @@ class CoreController:
             self.send({"cmd": "resume"})
             self.state = "on"
             return
+        self.retries = 0
+        self.warning = ""
+        self._env = {}
+        self._start()
+
+    def _start(self) -> None:
         self.proc = self._spawn(self.argv())
         self._spawned_at = self.clock()
         self.state = "starting"
@@ -142,8 +153,18 @@ class CoreController:
         if st is None:
             if self.state == "starting":
                 if self.proc is not None and self.proc.poll() is not None:
+                    code = self.proc.returncode
+                    if code is not None and (code < 0 or code >= 128) and self.retries < 2:
+                        # killed by a signal while loading (seen: a CUDA initialisation abort after the
+                        # GPU woke up from power saving): try again, the second time without the GPU ASR
+                        self.retries += 1
+                        if self.retries == 2:
+                            self._env = {"CALLSUBS_ASR__DEVICE": "cpu"}
+                            self.warning = "speech recognition fell back to the CPU after a GPU start failure"
+                        self._start()
+                        return st
                     self.state = "error"
-                    self.error = self._last_log_line() or f"exited with code {self.proc.returncode}"
+                    self.error = self._last_log_line() or f"exited with code {code}"
                 elif self._spawned_at is not None and now - self._spawned_at > 180:
                     self.state = "error"
                     self.error = "the core did not answer for 3 minutes"

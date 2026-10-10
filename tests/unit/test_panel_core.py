@@ -152,3 +152,18 @@ def test_stuck_core_is_killed(env: Any) -> None:
     clock.t += 9
     c.poll(10)
     assert procs[0].killed
+
+
+def test_crash_during_start_is_retried_then_falls_back_to_cpu(env: Any) -> None:
+    c, core, procs, _clock = env
+    c.switch_on()
+    for n in (1, 2):
+        core.up = False
+        procs[-1].returncode = -6  # SIGABRT from a CUDA init failure
+        c.poll(10)
+        assert c.state == "starting" and len(procs) == n + 1
+    assert c._env == {"CALLSUBS_ASR__DEVICE": "cpu"} and c.warning
+    core.up = False
+    procs[-1].returncode = -6
+    c.poll(10)
+    assert c.state == "error"

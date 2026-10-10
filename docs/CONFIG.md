@@ -16,6 +16,7 @@ callsubs ctl share-mode [on|off|toggle]
 callsubs ctl hide-all [on|off|toggle]     # спрятать все оверлеи (демонстрация, скриншоты, запись)
 callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
+callsubs ctl move-mode [on|off|toggle]    # перетаскивать субтитры мышью; положение запоминается (DL-47)
 callsubs ctl pause|resume|quit|status|stats
 # только по сокету (панель): {"cmd":"history","lane":"incoming","since":N}, {"cmd":"reload"}, {"cmd":"preview"}
 callsubs doctor [--setup-echo-cancel] [--json]
@@ -133,11 +134,21 @@ anchor = "bottom"            # bottom | top
 margin_pct = 8
 max_width_pct = 70
 font_px = 30
+font_family = ""             # "" = [overlay] font_family
+bold = true                  # false — обычное начертание
 color = "#FFE45C"            # быстрый текст (может ещё измениться)
 refined_color = "#B9F5B0"    # текст, уже переписанный вдумчивым переводом (DL-42)
 background = "rgba(0,0,0,0.55)"
 show_source = true
 source_font_px = 18
+source_color = "#C8C8C8"
+previous_opacity = 0.7
+outline_px = 2               # обводка букв, 0 — без обводки
+outline_color = "#000000"
+corner_radius = 10
+position = "anchor"          # anchor — у края (anchor/margin_pct) | free — куда перетащили мышью (DL-47)
+x_pct = 50.0                 # free: центр по горизонтали, % ширины монитора
+y_pct = 90.0                 # free: нижний край, % высоты (плашка растёт вверх)
 max_lines = 2
 show_previous = true
 scope = "turn"               # line (одна живая строка) | sentence | utterance (с последней паузы) |
@@ -186,6 +197,10 @@ outgoing = "keep"
 auto_detect = true           # ловить окно-индикатор демонстрации (Chrome/Firefox/Zoom; PipeWire на Wayland)
 auto_action = "share"        # share — пресет «Демонстрация» | hide_all — спрятать всё
 detect_patterns = []         # свои регулярки заголовков окон (callsubs share-detect --titles)
+assist = "hide"              # при демонстрации: подсказки ответов hide | keep (DL-48)
+notice = "hide"              # строка подготовки при старте
+panel = "keep"               # окно панели управления
+tray = "keep"                # значок в трее
 
 [hotkeys]
 toggle_incoming = "<Ctrl><Alt>1"
@@ -196,12 +211,39 @@ quit = "<Ctrl><Alt>q"
 hide_all = "<Ctrl><Alt>h"
 scope = "<Ctrl><Alt>l"
 assist = "<Ctrl><Alt>a"
+move = "<Ctrl><Alt>m"        # режим перемещения субтитров мышью
 
 [ui]                         # панель управления
 language = "auto"            # auto (по session.mine) | ru | en
 keep_warm_min = 10.0         # после выключения свитчером модели держатся в памяти столько минут (мгновенное включение)
 startup_notice = true        # показывать ход подготовки на экране, там где появятся субтитры (DL-44)
 close_to_tray = true         # закрытие окна не выключает субтитры (значок в трее)
+show_tray = true             # значок в трее
+show_in_taskbar = true       # окно панели в панели задач / доке
+hide_all_hides_app = false   # «Скрыть всё» прячет и окно панели, и значок
+
+[lanes.incoming]             # ввод → вывод каждой дорожки отдельно (DL-49); пусто/default = общие настройки
+src = ""                     # язык речи ("" = session.their; можно "auto")
+dst = ""                     # язык субтитров ("" = session.mine)
+asr = "default"              # default ([asr]) | auto | sherpa-nemotron | whisper-chunked | nemo-gpu | provider:<имя>
+fast = "default"             # default ([mt]) | auto | local | none | hybrid | claude-cli | claude-api | provider:<имя>
+careful = "default"          # default ([mt.refine]) | off | auto | local | assist | claude-cli | claude-api | provider:<имя>
+
+[lanes.outgoing]             # то же для моей речи (src "" = session.mine, dst "" = session.their)
+# пример: собеседник говорит по-английски → я читаю по-русски, я говорю по-английски → он читает по-испански:
+# [session] their = "en", mine = "ru";  [lanes.outgoing] src = "en", dst = "es"
+
+# [providers.<имя>] — сторонние сервисы (DL-49); имя: строчные латинские буквы, цифры, '-', '_'
+# [providers.openrouter]
+# kind = "openai-chat"       # openai-chat (любой OpenAI-совместимый LLM) | deepl | openai-asr (распознавание)
+# base_url = "https://openrouter.ai/api/v1"   # как в OpenAI SDK, с /v1; Ollama: http://127.0.0.1:11434/v1
+# model = "openai/gpt-4o-mini"
+# key_env = "OPENROUTER_API_KEY"   # или файл key_file (по умолчанию ~/.config/callsubs/keys/<имя>, 0600)
+# key_file = ""
+# temperature = 0.2
+# timeout_sec = 20.0
+# prompt = ""                # свои инструкции ({lang} — язык перевода); для openai-asr — подсказка распознаванию
+# partial_step_sec = 1.0     # openai-asr: досылать растущую фразу каждые N с (живые слова); 0 — только финал
 
 [logging]
 level = "INFO"

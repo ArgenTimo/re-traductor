@@ -17,7 +17,7 @@ import numpy.typing as npt
 
 from callsubs.config import Lane
 
-TranslatorTag = Literal["local", "claude-cli", "claude-api", "none"]
+TranslatorTag = Literal["local", "claude-cli", "claude-api", "api", "none"]
 
 
 @dataclass(slots=True)

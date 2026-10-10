@@ -31,7 +31,7 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_builds_all_pages_in_russian(panel: Any) -> None:
-    assert panel.pages.count() == panel.nav.count() == 10
+    assert panel.pages.count() == panel.nav.count() == 13
     assert panel.nav.item(0).text() == "Главная"
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()
@@ -70,3 +70,26 @@ def test_history_renders_refined_and_fast(panel: Any) -> None:
     html = panel.transcript.toHtml()
     assert "точно" in html and "ещё быстро" in html and "быстро</" not in html.split("точно")[0]
     assert os.environ["QT_QPA_PLATFORM"] == "offscreen"
+
+
+def test_lanes_page_lists_services_and_saves_per_lane_engines(panel: Any) -> None:
+    from callsubs.config import ProviderConfig, load_config
+
+    panel.cfg.providers = {"or": ProviderConfig(kind="openai-chat", base_url="https://x/v1", model="m")}
+    panel._rebuild_engines()
+    fast = next(c for c, path, _ in panel._engine_combos if path == "lanes.incoming.fast")
+    asr = next(c for c, path, _ in panel._engine_combos if path == "lanes.incoming.asr")
+    assert fast.findData("provider:or") >= 0 and asr.findData("provider:or") < 0  # chat cannot recognise speech
+    fast.setCurrentIndex(fast.findData("provider:or"))
+    panel._save_now()
+    cfg = load_config()
+    assert cfg.lanes.incoming.fast == "provider:or" and cfg.providers["or"].model == "m"
+
+
+def test_panel_hides_itself_while_sharing_if_asked(panel: Any) -> None:
+    panel.show()
+    panel.cfg.share_mode.panel = "hide"
+    panel._apply_app_visibility({"share_mode": True})
+    assert not panel.isVisible()
+    panel._apply_app_visibility({"share_mode": False})
+    assert panel.isVisible()

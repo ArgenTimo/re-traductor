@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from callsubs import models
-from callsubs.config import Config, Lane
+from callsubs.config import LANES, Config, Lane, provider_ref
 from callsubs.mt.base import Translator
 from callsubs.mt.claude_api import ClaudeApiTranslator, api_key
 from callsubs.mt.claude_cli import ClaudeCliTranslator, cli_status
@@ -41,11 +41,14 @@ def local_available(cfg: Config) -> bool:
     return not cfg.mt.local.manage_server or models.llama_server_bin(cfg.mt.local.server_bin) is not None
 
 
-async def resolve_mode(cfg: Config) -> MtPlan:
-    s = cfg.session
-    if s.their == s.mine:
-        return MtPlan("none", "same language on both sides: live transcripts")
-    mode = cfg.mt.backend
+async def resolve_mode(cfg: Config, lane: Lane = "incoming") -> MtPlan:
+    """Fast translation of one lane: its ``[lanes.<lane>] fast`` engine, default ``[mt] backend``."""
+    src, dst = cfg.lane_langs(lane)
+    if src == dst:
+        return MtPlan("none", "same language in and out: live transcripts")
+    mode = cfg.lane_engine(lane, "fast")
+    if provider_ref(mode) is not None:
+        return MtPlan(mode, "configured")
     if mode != "auto":
         return MtPlan(mode, "configured")
     loc = local_available(cfg)
@@ -61,6 +64,10 @@ async def resolve_mode(cfg: Config) -> MtPlan:
     raise RuntimeError(
         f"no translator available: run `callsubs models download` (local) or log in to `claude` ({why})"
     )
+
+
+async def resolve_lanes(cfg: Config) -> dict[Lane, MtPlan]:
+    return {ln: await resolve_mode(cfg, ln) for ln in LANES if cfg.lane_enabled(ln)}
 
 
 class TranslatorFactory:
@@ -90,6 +97,14 @@ class TranslatorFactory:
         self.created.append(t)
         return t
 
+    def provider(self, name: str, lane: Lane, careful: bool = False) -> Translator:
+        from callsubs.mt.providers import make_translator
+
+        t = make_translator(name, self.cfg.providers[name], careful,
+                            lambda ok, msg: self.on_state(f"provider:{name}", ok, msg))
+        self.created.append(t)
+        return t
+
     def local_debounce(self) -> int:
         """Translation on a GPU takes ~0.15 s: update partial translations more often (DL-29)."""
         from callsubs.mt.llamacpp import resolve_gpu_layers
@@ -102,6 +117,11 @@ class TranslatorFactory:
         m = self.cfg.mt
         if plan.mode == "none":
             return TranslatorSet(None, None, passthrough=True)
+        name = provider_ref(plan.mode)
+        if name is not None:
+            p = self.provider(name, lane)
+            fb = self.local() if local_available(self.cfg) else None
+            return TranslatorSet(p, p, fallback=fb, debounce_ms=m.debounce_ms_claude)
         if plan.mode == "local":
             loc = self.local()
             return TranslatorSet(loc, loc, debounce_ms=self.local_debounce())

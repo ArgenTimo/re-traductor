@@ -301,3 +301,27 @@ def test_no_suggestion_while_switched_off() -> None:
     st.paused = True
     st.show_assist("• Hello")
     assert st.assist_text is None and not [m for m in out if m.get("lane") == "assist" and m["t"] == "sub"]
+
+
+def test_move_mode_and_dragged_position() -> None:
+    st, out, _ = make()
+    assert st.set_move_mode("on") and out[-1] == {"t": "move_mode", "on": True}
+    assert any(m == {"t": "move_mode", "on": True} for m in st.snapshot())
+    assert st.moved("outgoing", "HDMI-1", 30.0, 40.0)
+    pl = out[-1]
+    assert pl["t"] == "placement" and pl["lane"] == "outgoing" and pl["position"] == "free"
+    assert (pl["x_pct"], pl["y_pct"], pl["monitor"]) == (30.0, 40.0, "HDMI-1")
+    assert st.cfg.overlay.outgoing.position == "free" and st.placement_ver == 1
+    assert st.moved("assist", "", 80.0, 10.0) and out[-1]["lane"] == "assist"
+    assert not st.moved("notice", "", 1, 1)
+
+
+def test_share_mode_hides_suggestions_and_notice_only_if_asked() -> None:
+    st, _out, _ = make(share_mode={"assist": "keep", "notice": "hide"})
+    st.monitors = [{"name": "eDP-1", "primary": True}]
+    st.set_notice("Loading…")
+    st.share_mode("on")
+    assert st._assist_visible()  # kept on request
+    assert not st._notice_visible()
+    st.cfg.overlay.assist.visible = False
+    assert not st._assist_visible()  # hidden for myself as well

@@ -24,7 +24,16 @@ import cairo  # noqa: E402
 from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 
-from callsubs.overlay.layout import PAD_Y, LaneState, Layout, compose, parse_rgba  # noqa: E402
+from callsubs.overlay.layout import (  # noqa: E402
+    MOVE_HINT,
+    PAD_Y,
+    LaneState,
+    Layout,
+    compose,
+    free_pct,
+    parse_rgba,
+    place,
+)
 from callsubs.overlay.protocol import Message, OverlayClient  # noqa: E402
 
 LANES = ("incoming", "outgoing", "assist", "notice")
@@ -52,6 +61,7 @@ class LaneWindow:
         self._fade_id = 0
         self._anim_id = 0
         self._size = (1, 1)
+        self._pos = (0, 0)
         self.win = Gtk.Window(application=owner.app)
         self.win.add_css_class("callsubs")
         self.win.set_decorated(False)
@@ -66,11 +76,60 @@ class LaneWindow:
         self.area.set_draw_func(self._draw)
         self.win.set_child(self.area)
         self.win.connect("realize", self._on_realize)
+        self.movable = False
+        self._origin = (0, 0)  # window position (margins) when a drag began
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._drag_begin)
+        drag.connect("drag-update", self._drag_update)
+        drag.connect("drag-end", self._drag_end)
+        self.area.add_controller(drag)
 
     def _on_realize(self, *_a: Any) -> None:
+        self._apply_input()
+
+    def _apply_input(self) -> None:
         surface = self.win.get_surface()
         if surface is not None:
-            surface.set_input_region(cairo.Region())  # click-through
+            # click-through, except in move mode (None = the whole surface takes input)
+            surface.set_input_region(None if self.movable else cairo.Region())
+
+    # ------------------------------------------------------------ move mode (DL-47)
+
+    def set_movable(self, on: bool) -> None:
+        self.movable = on
+        self.win.set_can_target(on)
+        self._apply_input()
+        self.relayout()
+
+    def _drag_begin(self, _g: Any, _x: float, _y: float) -> None:
+        if self.movable:
+            self._origin = self._pos
+
+    def _drag_update(self, _g: Any, dx: float, dy: float) -> None:
+        if self.movable:
+            self._set_pos(int(self._origin[0] + dx), int(self._origin[1] + dy))
+
+    def _drag_end(self, _g: Any, dx: float, dy: float) -> None:
+        if not self.movable:
+            return
+        mon = self.monitor()
+        geo = mon.get_geometry() if mon is not None else None
+        screen = (0.0, 0.0, float(geo.width), float(geo.height)) if geo is not None else (0.0, 0.0, 1920.0, 1080.0)
+        w, h = self._size
+        xp, yp = free_pct(screen, self._pos[0], self._pos[1], w, h)
+        name = mon.get_connector() if mon is not None else self.placement.get("monitor")
+        self.placement = {**self.placement, "position": "free", "x_pct": xp, "y_pct": yp}
+        self.owner.client.send({"t": "moved", "lane": self.lane, "monitor": name, "x_pct": xp, "y_pct": yp})
+
+    def _set_pos(self, x: int, y: int) -> None:
+        """Layer surfaces have no position: anchor top-left and use the margins."""
+        self._pos = (x, y)
+        for e in (LayerShell.Edge.TOP, LayerShell.Edge.LEFT):
+            LayerShell.set_anchor(self.win, e, True)
+        for e in (LayerShell.Edge.BOTTOM, LayerShell.Edge.RIGHT):
+            LayerShell.set_anchor(self.win, e, False)
+        LayerShell.set_margin(self.win, LayerShell.Edge.LEFT, x)
+        LayerShell.set_margin(self.win, LayerShell.Edge.TOP, y)
 
     # ------------------------------------------------------------ geometry
 
@@ -84,8 +143,17 @@ class LaneWindow:
                 return m
         return items[0] if items else None  # "focused"/"primary": compositor decides for unset monitor
 
+    def font_key(self) -> tuple[str, bool]:
+        own = str(self.style.get("font_family") or "").strip()
+        family = f"{own}, {self.owner.families}" if own else self.owner.families
+        return family, not self.style.get("bold", True)
+
+    def pango(self, px: int, bold: bool, italic: bool) -> Any:
+        family, regular = self.font_key()
+        return self.owner.pango_layout(px, bold, italic, family, regular)
+
     def measure(self, text: str, px: int, bold: bool, italic: bool) -> float:
-        lay = self.owner.pango_layout(px, bold, italic)
+        lay = self.pango(px, bold, italic)
         lay.set_text(text, -1)
         w, _h = lay.get_pixel_size()
         return float(w)
@@ -94,17 +162,30 @@ class LaneWindow:
         mon = self.monitor()
         screen_w = mon.get_geometry().width if mon is not None else 1920
         screen_h = mon.get_geometry().height if mon is not None else 1080
-        self.layout = compose(self.state, self.style, screen_w, self.measure, time.monotonic())
+        state = self.state
+        if self.movable and self.lane_visible and not state.text and not state.src and self.lane in MOVE_HINT:
+            ru, en = MOVE_HINT[self.lane]
+            state = LaneState(text=ru if self.owner.ru else en)
+        self.layout = compose(state, self.style, screen_w, self.measure, time.monotonic())
         if self.layout.empty or not self.lane_visible:
             self.win.set_visible(False)
             return
-        w = int(self.layout.width) + 2 * OUTLINE_PX
-        h = int(self.layout.height) + 2 * OUTLINE_PX
-        anchor_bottom = self.placement.get("anchor", "bottom") == "bottom"
-        edge = LayerShell.Edge.BOTTOM if anchor_bottom else LayerShell.Edge.TOP
-        for e in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
-            LayerShell.set_anchor(self.win, e, e == edge)  # no left/right anchor → centred
-        LayerShell.set_margin(self.win, edge, int(screen_h * float(self.placement.get("margin_pct", 8)) / 100))
+        o = int(self.style.get("outline_px", OUTLINE_PX))
+        w = int(self.layout.width) + 2 * o
+        h = int(self.layout.height) + 2 * o
+        if self.placement.get("position") == "free":
+            x, y = place(self.placement, (0, 0, screen_w, screen_h), w, h)
+            self._set_pos(x, y)
+        else:
+            anchor_bottom = self.placement.get("anchor", "bottom") == "bottom"
+            edge = LayerShell.Edge.BOTTOM if anchor_bottom else LayerShell.Edge.TOP
+            for e in (LayerShell.Edge.TOP, LayerShell.Edge.BOTTOM, LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+                LayerShell.set_anchor(self.win, e, e == edge)  # no left/right anchor → centred
+                if e in (LayerShell.Edge.LEFT, LayerShell.Edge.RIGHT):
+                    LayerShell.set_margin(self.win, e, 0)
+            LayerShell.set_margin(self.win, edge, int(screen_h * float(self.placement.get("margin_pct", 8)) / 100))
+            x, y = place(self.placement, (0, 0, screen_w, screen_h), w, h)
+            self._pos = (x, y)
         if mon is not None and self.placement.get("monitor") not in ("focused", "primary"):
             LayerShell.set_monitor(self.win, mon)
         self._animate_to(w, h)
@@ -164,20 +245,30 @@ class LaneWindow:
         lay = self.layout
         if lay.empty:
             return
+        o = int(self.style.get("outline_px", OUTLINE_PX))
+        radius = float(self.style.get("corner_radius", 10))
+        oc = parse_rgba(str(self.style.get("outline_color") or "#000000"))
         r, g, b, a = parse_rgba(str(self.style.get("background", "rgba(0,0,0,0.55)")))
-        _rounded(cr, OUTLINE_PX, OUTLINE_PX, lay.width, lay.height, 10)
-        cr.set_source_rgba(r, g, b, a)
+        _rounded(cr, o, o, lay.width, lay.height, radius)
+        cr.set_source_rgba(r, g, b, max(a, 0.35) if self.movable else a)
         cr.fill()
-        y: float = OUTLINE_PX + PAD_Y
+        if self.movable:
+            _rounded(cr, o + 1, o + 1, lay.width - 2, lay.height - 2, radius)
+            cr.set_source_rgba(0.31, 0.64, 1.0, 1.0)
+            cr.set_line_width(2)
+            cr.set_dash([6, 4])
+            cr.stroke()
+            cr.set_dash([])
+        y: float = o + PAD_Y
         for block in lay.blocks:
             for line in block.lines:
-                x = OUTLINE_PX + (lay.width - line.width) / 2
+                x = o + (lay.width - line.width) / 2
                 cr.save()
                 cr.push_group()
                 cx = x
                 seg_paths: list[tuple[Any, str]] = []
                 for seg in line.segments:
-                    pl = self.owner.pango_layout(block.px, block.bold, seg.italic)
+                    pl = self.pango(block.px, block.bold, seg.italic)
                     pl.set_text(seg.text, -1)
                     cr.new_path()
                     cr.move_to(cx, y)
@@ -185,12 +276,13 @@ class LaneWindow:
                     seg_paths.append((cr.copy_path(), seg.color or block.color))
                     cx += pl.get_pixel_size()[0]
                 cr.new_path()
-                cr.set_source_rgba(0, 0, 0, 0.9)
-                cr.set_line_width(OUTLINE_PX * 2)
-                cr.set_line_join(cairo.LINE_JOIN_ROUND)
-                for path, _c in seg_paths:
-                    cr.append_path(path)
-                cr.stroke()
+                if o > 0:
+                    cr.set_source_rgba(oc[0], oc[1], oc[2], 0.9 * oc[3])
+                    cr.set_line_width(o * 2)
+                    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+                    for path, _c in seg_paths:
+                        cr.append_path(path)
+                    cr.stroke()
                 for path, c in seg_paths:
                     cr.append_path(path)
                     cr.set_source_rgba(*parse_rgba(c))
@@ -237,20 +329,24 @@ class GtkOverlay:
         self.windows: dict[str, LaneWindow] = {}
         self.styles: dict[str, dict[str, Any]] = {}
         self.client = OverlayClient(socket_path, lambda m: GLib.idle_add(self._handle, m), self.ready_msg)
-        self._pango: dict[tuple[int, bool, bool], Any] = {}
+        self._pango: dict[tuple[int, bool, bool, str, bool], Any] = {}
+        self.ru = False
+        self.move_mode = False
         self._ctx: Any = None
         self.app.connect("activate", self._activate)
 
-    def pango_layout(self, px: int, bold: bool, italic: bool) -> Any:
-        key = (px, bold, italic)
+    def pango_layout(self, px: int, bold: bool, italic: bool, family: str | None = None,
+                     regular: bool = False) -> Any:
+        family = family or self.families
+        key = (px, bold, italic, family, regular)
         if key not in self._pango:
             if self._ctx is None:
                 self._ctx = PangoCairo.FontMap.get_default().create_context()
             lay = Pango.Layout.new(self._ctx)
             desc = Pango.FontDescription()
-            desc.set_family(self.families)  # Pango accepts a comma-separated fallback list
+            desc.set_family(family)  # Pango accepts a comma-separated fallback list
             desc.set_absolute_size(px * Pango.SCALE)
-            desc.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.SEMIBOLD)
+            desc.set_weight(Pango.Weight.BOLD if bold else Pango.Weight.NORMAL if regular else Pango.Weight.SEMIBOLD)
             desc.set_style(Pango.Style.ITALIC if italic else Pango.Style.NORMAL)
             lay.set_font_description(desc)
             self._pango[key] = lay
@@ -286,10 +382,15 @@ class GtkOverlay:
         lane = str(m.get("lane", ""))
         if t == "hello":
             self.families = str(m.get("font_family") or self.families)
+            self.ru = bool(m.get("ru"))
             self._pango.clear()
             self.styles = {k: dict(v) for k, v in (m.get("lanes") or {}).items()}
             for ln, w in self.windows.items():
                 w.style = self.styles.get(ln, {})
+        elif t == "move_mode":
+            self.move_mode = bool(m.get("on"))
+            for ln in ("incoming", "outgoing", "assist"):
+                self.win(ln).set_movable(self.move_mode)
         elif t == "quit":
             self.app.quit()
         elif t == "disconnected":
@@ -305,7 +406,7 @@ class GtkOverlay:
                 w.lane_visible = bool(m.get("visible"))
                 w.relayout()
             elif t == "placement":
-                w.placement = {k: m.get(k) for k in ("monitor", "anchor", "margin_pct")}
+                w.placement = {k: m.get(k) for k in ("monitor", "anchor", "margin_pct", "position", "x_pct", "y_pct")}
                 w.relayout()
             elif t == "style":
                 w.style = dict(m.get("style") or {})

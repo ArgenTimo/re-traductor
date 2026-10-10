@@ -157,7 +157,8 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
     if show_prev and state.prev:
         ppx = max(10, int(px * 0.8))
         t = elide_left(state.prev, max_text_w, ppx, measure)
-        blocks.append(Block("prev", [Line([Segment(t)], measure(t, ppx, False, False))], ppx, False, color, 0.7))
+        blocks.append(Block("prev", [Line([Segment(t)], measure(t, ppx, False, False))], ppx, False, color,
+                            float(style.get("previous_opacity", 0.7))))
     if main_text:
         bold = bool(state.final and state.final_since is not None and now is not None
                     and now - state.final_since < BOLD_FINAL_SEC)
@@ -168,7 +169,7 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
     if src_text:
         t = elide_left(src_text, max_text_w, src_px, measure)
         blocks.append(Block("src", [Line([Segment(t)], measure(t, src_px, False, False))], src_px, False,
-                            "#C8C8C8", 0.85))
+                            str(style.get("source_color") or "#C8C8C8"), 0.85))
     width = max((ln.width for b in blocks for ln in b.lines), default=0.0) + 2 * PAD_X
     height = sum(b.height for b in blocks) + 2 * PAD_Y
     return Layout(blocks, min(width, max_text_w + 2 * PAD_X), height)
@@ -187,3 +188,38 @@ def parse_rgba(value: str) -> tuple[float, float, float, float]:
         a = int(v[7:9], 16) / 255 if len(v) == 9 else 1.0
         return r, g, b, a
     return 1.0, 1.0, 1.0, 1.0
+
+
+# ---------------------------------------------------------------- placement (OVERLAY §4, DL-47)
+
+Rect = tuple[float, float, float, float]  # x, y, w, h
+
+
+def place(placement: dict[str, Any], screen: Rect, box_w: float, box_h: float) -> tuple[int, int]:
+    """Top-left corner of a lane window. ``anchor``: centred at ``margin_pct`` from the top or bottom
+    edge; ``free``: horizontal centre at ``x_pct``, bottom edge at ``y_pct`` (the plate grows upwards),
+    kept on the screen."""
+    sx, sy, sw, sh = screen
+    if placement.get("position") == "free":
+        x = sx + sw * float(placement.get("x_pct", 50)) / 100 - box_w / 2
+        y = sy + sh * float(placement.get("y_pct", 90)) / 100 - box_h
+    else:
+        margin = sh * float(placement.get("margin_pct", 8)) / 100
+        x = sx + (sw - box_w) / 2
+        y = sy + sh - margin - box_h if placement.get("anchor", "bottom") == "bottom" else sy + margin
+    x = min(max(x, sx), sx + sw - box_w) if box_w <= sw else sx
+    y = min(max(y, sy), sy + sh - box_h) if box_h <= sh else sy
+    return int(x), int(y)
+
+
+def free_pct(screen: Rect, x: float, y: float, box_w: float, box_h: float) -> tuple[float, float]:
+    """Inverse of ``place`` for a dragged window: (x_pct, y_pct) of its centre / bottom edge."""
+    sx, sy, sw, sh = screen
+    xp = (x + box_w / 2 - sx) / sw * 100
+    yp = (y + box_h - sy) / sh * 100
+    return round(min(max(xp, 0.0), 100.0), 2), round(min(max(yp, 0.0), 100.0), 2)
+
+
+MOVE_HINT = {"incoming": ("Субтитры собеседника — перетащите", "Their subtitles — drag me"),
+             "outgoing": ("Мои субтитры — перетащите", "My subtitles — drag me"),
+             "assist": ("Подсказки — перетащите", "Suggestions — drag me")}

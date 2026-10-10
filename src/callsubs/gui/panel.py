@@ -53,6 +53,7 @@ from callsubs import models
 from callsubs.config import SCOPES, Config, load_config, save_config
 from callsubs.gui.core import CoreController, core_log_path
 from callsubs.gui.i18n import Tr, ui_lang
+from callsubs.gui.providers_page import ProvidersPage, engine_items
 from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch
 
 LANGS = [("en", "English"), ("ru", "Русский"), ("uk", "Українська"), ("de", "Deutsch"), ("fr", "Français"),
@@ -198,6 +199,9 @@ class Panel(QMainWindow):
         self._hist_open: dict[str, Any] | None = None
         self._last_backend = cfg.mt.backend if cfg.mt.backend != "none" else "local"
         self._quitting = False
+        self._engine_combos: list[tuple[QComboBox, str, str]] = []  # (combo, config path, stage)
+        self._placement_ver = 0
+        self._auto_hidden = False  # the panel hid itself for screen sharing / hide-all
         self.setWindowTitle("CallSubs")
         self.setMinimumSize(860, 600)
         self.resize(980, 700)
@@ -238,6 +242,16 @@ class Panel(QMainWindow):
         col.addWidget(title)
         col.addWidget(self.state_label)
         hl.addLayout(col, 1)
+        self.move_btn = QPushButton(t("Move subtitles"))
+        self.move_btn.setCheckable(True)
+        self.move_btn.setToolTip(t("Drag the subtitles with the mouse; press again to lock them"))
+        self.move_btn.clicked.connect(self._toggle_move)
+        hl.addWidget(self.move_btn)
+        self.share_btn = QPushButton(t("Screen sharing"))
+        self.share_btn.setCheckable(True)
+        self.share_btn.setToolTip(t("Apply the screen-sharing visibility (section «Visibility»)"))
+        self.share_btn.clicked.connect(lambda on: self.core.send({"cmd": "share_mode", "arg": "on" if on else "off"}))
+        hl.addWidget(self.share_btn)
         self.hide_btn = QPushButton(t("Hide everything"))
         self.hide_btn.setCheckable(True)
         self.hide_btn.setToolTip(t("Hide everything (screen sharing, screenshots)"))
@@ -276,8 +290,11 @@ class Panel(QMainWindow):
         for name, icon, build in [
             ("Home", "go-home", self._page_home),
             ("Session text", "text-x-generic", self._page_text),
+            ("Input & output", "media-playlist-shuffle", self._page_lanes),
             ("Appearance", "preferences-desktop-theme", self._page_look),
+            ("Visibility", "view-reveal", self._page_visibility),
             ("Translation", "accessories-dictionary", self._page_translation),
+            ("Services (API)", "network-server", self._page_providers),
             ("Recognition", "audio-input-microphone", self._page_asr),
             ("My speech", "audio-input-microphone", self._page_mic),
             ("Suggestions", "dialog-information", self._page_assist),
@@ -378,6 +395,56 @@ class Panel(QMainWindow):
         e.editingFinished.connect(lambda: self._changed(path, e.text().strip()))
         self._syncers.append(lambda: self._quiet(e, lambda: e.setText(str(get_path(self.cfg, path)))))
         return e
+
+    def _bg_color_button(self, path: str) -> ColorButton:
+        """Colour of the plate (the opacity slider keeps its alpha)."""
+        from callsubs.overlay.layout import parse_rgba
+
+        def hex_of(rgba: str) -> str:
+            r, g, b, _a = parse_rgba(rgba)
+            return f"#{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}"
+
+        b = ColorButton(hex_of(str(get_path(self.cfg, path))))
+
+        def changed(c: str) -> None:
+            col = QColor(c)
+            a = bg_alpha(str(get_path(self.cfg, path)))
+            self._changed(path, f"rgba({col.red()},{col.green()},{col.blue()},{a:.2f})")
+
+        b.changed.connect(changed)
+        self._syncers.append(lambda: b.set_color(hex_of(str(get_path(self.cfg, path)))))
+        return b
+
+    def _reset_position(self, prefix: str) -> None:
+        self._changed(f"{prefix}.position", "anchor")
+        self._sync_all()
+
+    def _toggle_move(self, on: bool) -> None:
+        r = self.core.send({"cmd": "move_mode", "arg": "on" if on else "off"})
+        if r is None:
+            self.move_btn.setChecked(False)
+            self.statusBar().showMessage(self.tr_("Switch the subtitles on first"), 3000)
+
+    def _engine_combo(self, path: str, stage: str) -> QComboBox:
+        c = self.combo(path, engine_items(self.cfg, stage, self.tr_))
+        self._engine_combos.append((c, path, stage))
+        return c
+
+    def _rebuild_engines(self) -> None:
+        for c, _path, stage in self._engine_combos:
+            items = engine_items(self.cfg, stage, self.tr_)
+            c.blockSignals(True)
+            try:
+                self._refill(c, items)
+            finally:
+                c.blockSignals(False)
+        self._sync_all()
+
+    @staticmethod
+    def _refill(c: QComboBox, items: list[tuple[Any, str]]) -> None:
+        c.clear()
+        for value, text in items:
+            c.addItem(text, value)
 
     def _bind_opacity(self, slider: QSlider, path: str) -> None:
         def changed(val: int) -> None:
@@ -564,6 +631,18 @@ class Panel(QMainWindow):
         f = self._form(c)
         f.addRow(self.check(f"{p}.visible", "Visible"))
         f.addRow(t("Font size"), self.spin(f"{p}.font_px", 10, 120, 1, suffix=" px"))
+        fam = QFontComboBox()
+        fam.setEditable(False)
+        fam.insertItem(0, t("Same as all lanes"))
+        own = str(get_path(self.cfg, f"{p}.font_family"))
+        if own:
+            fam.setCurrentFont(QFont(own.split(",")[0].strip()))
+        else:
+            fam.setCurrentIndex(0)
+        fam.currentIndexChanged.connect(lambda i, box=fam, pp=p: self._changed(
+            f"{pp}.font_family", "" if i == 0 else box.currentFont().family()))
+        f.addRow(t("Font"), fam)
+        f.addRow(self.check(f"{p}.bold", "Bold text"))
         colors = QHBoxLayout()
         colors.addWidget(self.color(f"{p}.color"))
         if lane != "assist":
@@ -576,11 +655,32 @@ class Panel(QMainWindow):
         op.setRange(0, 100)
         self._bind_opacity(op, f"{p}.background")
         f.addRow(t("Background opacity"), op)
+        bg = QHBoxLayout()
+        bg.addWidget(self._bg_color_button(f"{p}.background"))
+        bg.addStretch(1)
+        f.addRow(t("Background"), bg)
+        f.addRow(t("Rounded corners, px"), self.spin(f"{p}.corner_radius", 0, 40))
+        outline = QHBoxLayout()
+        outline.addWidget(self.spin(f"{p}.outline_px", 0, 8, suffix=" px"))
+        outline.addWidget(self.color(f"{p}.outline_color"))
+        outline.addStretch(1)
+        f.addRow(t("Text outline"), outline)
         if lane != "assist":
             f.addRow(self.check(f"{p}.show_source", "Show the original under the translation"))
-            f.addRow(t("Original font size"), self.spin(f"{p}.source_font_px", 8, 80, 1, suffix=" px"))
+            src = QHBoxLayout()
+            src.addWidget(self.spin(f"{p}.source_font_px", 8, 80, 1, suffix=" px"))
+            src.addWidget(self.color(f"{p}.source_color"))
+            src.addStretch(1)
+            f.addRow(t("Original: size and colour"), src)
             f.addRow(self.check(f"{p}.show_previous", "Show the previous phrase (dimmed)"))
+            f.addRow(t("Previous phrase opacity"), self.spin(f"{p}.previous_opacity", 0.1, 1.0, 0.05, 2))
         f.addRow(self.check(f"{p}.label", "Language tag (EN ⟵ RU)"))
+        pos = QHBoxLayout()
+        pos.addWidget(self.combo(f"{p}.position", [("anchor", "At the edge"), ("free", "Where I dragged it")]))
+        reset = QPushButton(t("Reset position"))
+        reset.clicked.connect(lambda _c=False, pp=p: self._reset_position(pp))
+        pos.addWidget(reset)
+        f.addRow(t("Placement"), pos)
         f.addRow(t("Position"), self.combo(f"{p}.anchor", [("bottom", "Bottom"), ("top", "Top")]))
         f.addRow(t("Distance from the edge, %"), self.spin(f"{p}.margin_pct", 0, 90, 1, 0, " %"))
         f.addRow(t("Width, % of the screen"), self.spin(f"{p}.max_width_pct", 20, 100, 5, 0, " %"))
@@ -595,6 +695,82 @@ class Panel(QMainWindow):
             ex.clicked.connect(lambda _c=False, ln=lane: self.core.send({"cmd": "preview", "lane": ln}))
             f.addRow("", ex)
         return c
+
+    def _page_lanes(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        v.addWidget(self._hint(t("Each direction has its own languages and engines. Example: they speak English → "
+                                 "I read Russian; I speak English → they read Spanish. Empty language = as on Home.")))
+        langs: list[tuple[Any, str]] = [("", t("As on Home"))] + [(c, f"{n} ({c})") for c, n in LANGS]
+        for lane, title, enable_path in (("incoming", "Their speech → my subtitles", "session.incoming_enabled"),
+                                         ("outgoing", "My speech → subtitles for them", "session.outgoing_enabled")):
+            c = Card(t(title))
+            f = self._form(c)
+            f.addRow(self.check(enable_path, "Enabled"))
+            p = f"lanes.{lane}"
+            src_items = [langs[0], ("auto", t("Auto-detect")), *langs[1:]]
+            lr = QHBoxLayout()
+            lr.addWidget(self.combo(f"{p}.src", src_items), 1)
+            lr.addWidget(QLabel("→"))
+            lr.addWidget(self.combo(f"{p}.dst", langs), 1)
+            f.addRow(t("Speech → subtitles"), lr)
+            f.addRow(t("Speech recognition"), self._engine_combo(f"{p}.asr", "asr"))
+            f.addRow(t("Fast translation"), self._engine_combo(f"{p}.fast", "fast"))
+            f.addRow(t("Careful pass"), self._engine_combo(f"{p}.careful", "careful"))
+            if lane == "outgoing":
+                c.add(self._hint(t("While this is off the microphone is not opened at all: nothing is "
+                                   "recorded or analysed.")))
+            v.addWidget(c)
+        v.addWidget(self._hint(t("Third-party services (OpenAI, OpenRouter, Ollama, DeepL, Whisper APIs …) are added "
+                                 "in «Services (API)» and then appear in these lists.")))
+        v.addStretch(1)
+        return w
+
+    def _page_providers(self) -> QWidget:
+        self.providers_page = ProvidersPage(self.cfg, self.tr_, lambda: self.save_timer.start(350),
+                                            self._rebuild_engines)
+        return self.providers_page
+
+    def _page_visibility(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Visibility"))
+        grid = QFormLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(10)
+        head = QHBoxLayout()
+        head.addWidget(QLabel(f"<b>{t('For me')}</b>"), 1)
+        head.addWidget(QLabel(f"<b>{t('While sharing the screen')}</b>"), 1)
+        grid.addRow("", head)
+        share_lane: list[tuple[Any, str]] = [("auto", "Automatic (another monitor or hide)"), ("hide", "Hide"),
+                                             ("keep", "Keep")]
+        share_lane += [(f"move:{scr.name()}", f"{t('Move to')} {scr.name()}") for scr in QGuiApplication.screens()]
+        keep_hide: list[tuple[Any, str]] = [("hide", "Hide"), ("keep", "Keep")]
+        rows: list[tuple[str, QWidget, QWidget]] = [
+            ("Their subtitles", self.check("overlay.incoming.visible", "Show"),
+             self.combo("share_mode.incoming", share_lane)),
+            ("My subtitles", self.check("overlay.outgoing.visible", "Show"),
+             self.combo("share_mode.outgoing", share_lane)),
+            ("Reply suggestions", self.check("overlay.assist.visible", "Show"),
+             self.combo("share_mode.assist", keep_hide)),
+            ("Start-up progress", self.check("ui.startup_notice", "Show"), self.combo("share_mode.notice", keep_hide)),
+            ("This window", self.check("ui.show_in_taskbar", "In the taskbar / dock"),
+             self.combo("share_mode.panel", keep_hide)),
+            ("Tray icon", self.check("ui.show_tray", "Show"), self.combo("share_mode.tray", keep_hide)),
+        ]
+        for label, mine, share in rows:
+            r = QHBoxLayout()
+            r.addWidget(mine, 1)
+            r.addWidget(share, 1)
+            grid.addRow(t(label), r)
+        c.add(grid)
+        c.add(self.check("ui.hide_all_hides_app", "«Hide everything» also hides this window and the tray icon"))
+        c.add(self._hint(t("Screen sharing is detected automatically (section «Sharing & keys») or switched by the "
+                           "«Screen sharing» button / Ctrl+Alt+S. A hidden window comes back from the menu icon "
+                           "or the tray.")))
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
 
     def _page_translation(self) -> QWidget:
         t = self.tr_
@@ -691,7 +867,7 @@ class Panel(QMainWindow):
         for key, label in [("toggle_incoming", "Toggle their lane"), ("toggle_outgoing", "Toggle my lane"),
                            ("share_mode", "Sharing preset"), ("hide_all", "Hide all"),
                            ("scope", "Next display mode"), ("assist", "Suggestions on/off"),
-                           ("pause", "Pause"), ("quit", "Quit")]:
+                           ("move", "Move subtitles"), ("pause", "Pause"), ("quit", "Quit")]:
             f.addRow(t(label), self.line(f"hotkeys.{key}"))
         k.add(self._hint(t("Hotkeys apply after a restart.")))
         v.addWidget(k)
@@ -845,20 +1021,29 @@ class Panel(QMainWindow):
         color = STATE_COLORS.get(state, MUTED)
         parts = [f"<span style='color:{color}; font-weight:600'>● {t(STATE_TEXT.get(state, state))}</span>"]
         if st is not None:
-            s = self.cfg.session
-            parts.append(f"{s.their.upper()} → {s.mine.upper()}")
+            langs = st.get("langs") or {}
+            arrows = [f"{a.upper()} → {b.upper()}" for a, b in langs.values()] if langs else \
+                [f"{self.cfg.session.their.upper()} → {self.cfg.session.mine.upper()}"]
+            parts.append(" · ".join(arrows))
             if st.get("translator"):
                 parts.append(t(TRANSLATOR_TEXT.get(str(st["translator"]), str(st["translator"]))))
             up = st.get("startup") or {}
             if state == "starting" and up.get("elapsed_ms") is not None:
                 parts.append(f"{up['elapsed_ms'] / 1000:.1f} s")
-            self.steps.set_steps(list(up.get("steps") or []), list(up.get("warnings") or []))
+            warns = list(up.get("warnings") or []) + ([t(self.core.warning)] if self.core.warning else [])
+            self.steps.set_steps(list(up.get("steps") or []), warns)
             lv = (st.get("levels") or {}).get("incoming")
             sp = bool((st.get("speaking") or {}).get("incoming"))
             if lv is not None:
                 self.meter.set_level(float(lv), sp)
                 self.speech_label.setText(t("speech") if sp else t("silence"))
             self.hide_btn.setChecked(bool(st.get("hidden_all")))
+            self.share_btn.setChecked(bool(st.get("share_mode")))
+            self.move_btn.setChecked(bool(st.get("move_mode")))
+            ver = int(st.get("placement_ver") or 0)
+            if ver != self._placement_ver:
+                self._placement_ver = ver
+                self._reload_positions()
             if st.get("session_log"):
                 self.session_label.setText(str(st["session_log"]))
             if state in ("on", "paused"):
@@ -866,11 +1051,55 @@ class Panel(QMainWindow):
         else:
             self.meter.set_level(-120, False)
             self.speech_label.setText("")
+        if st is None:
+            self.share_btn.setChecked(False)
+            self.move_btn.setChecked(False)
+        self._apply_app_visibility(st)
         self.state_label.setText(" &nbsp;·&nbsp; ".join(parts))
         self.error_label.setVisible(state == "error")
         self.error_label.setText(self.core.error)
         self._show_banner()
         self._update_tray(state)
+
+    def _reload_positions(self) -> None:
+        """A subtitle window was dragged: core saved its position, take it over (other edits stay)."""
+        try:
+            disk = load_config(self.config_path)
+        except Exception:
+            return
+        for lane in ("incoming", "outgoing", "assist"):
+            src, dst = getattr(disk.overlay, lane), getattr(self.cfg.overlay, lane)
+            for k in ("position", "x_pct", "y_pct", "monitor"):
+                setattr(dst, k, getattr(src, k))
+        self._sync_all()
+
+    def _apply_app_visibility(self, st: dict[str, Any] | None) -> None:
+        """Hide this window / the tray icon while sharing or with «hide everything» (if configured)."""
+        ui, sm = self.cfg.ui, self.cfg.share_mode
+        sharing = bool(st and st.get("share_mode"))
+        hidden_all = bool(st and st.get("hidden_all")) and ui.hide_all_hides_app
+        hide_panel = hidden_all or (sharing and sm.panel == "hide")
+        if hide_panel and self.isVisible():
+            self._auto_hidden = True
+            self.hide()
+        elif not hide_panel and self._auto_hidden:
+            self._auto_hidden = False
+            self.show()
+        if self.tray is not None:
+            want = ui.show_tray and not hidden_all and not (sharing and sm.tray == "hide")
+            if want != self.tray.isVisible():
+                self.tray.setVisible(want)
+        self._apply_taskbar()
+
+    def _apply_taskbar(self) -> None:
+        want_skip = not self.cfg.ui.show_in_taskbar
+        if getattr(self, "_skip", None) == want_skip or not self.isVisible():
+            return
+        self._skip = want_skip
+        if QGuiApplication.platformName() == "xcb":
+            from callsubs.gui.x11 import set_skip_taskbar
+
+            set_skip_taskbar(int(self.winId()), want_skip)
 
     def _poll_history(self) -> None:
         h = self.core.send({"cmd": "history", "lane": "incoming", "since": self._hist_ver}, 0.5)
@@ -924,6 +1153,12 @@ class Panel(QMainWindow):
         hide = QAction(t("Hide everything"), menu)
         hide.triggered.connect(lambda: self.hide_btn.click())
         menu.addAction(hide)
+        share = QAction(t("Screen sharing"), menu)
+        share.triggered.connect(lambda: self.share_btn.click())
+        menu.addAction(share)
+        move = QAction(t("Move subtitles"), menu)
+        move.triggered.connect(lambda: self.move_btn.click())
+        menu.addAction(move)
         sub = menu.addMenu(t("Display mode"))
         for s in SCOPES:
             a = QAction(t(SCOPE_TEXT[s][0]), sub)
@@ -940,7 +1175,8 @@ class Panel(QMainWindow):
         tray.activated.connect(lambda reason: self.bring_up()
                                if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.setToolTip("CallSubs")
-        tray.show()
+        if self.cfg.ui.show_tray:
+            tray.show()
         self.tray = tray
         self._tray_menu = menu
 
@@ -956,6 +1192,7 @@ class Panel(QMainWindow):
         self.tray_toggle.setChecked(self.core.switch_checked)
 
     def bring_up(self) -> None:
+        self._auto_hidden = False
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -964,7 +1201,7 @@ class Panel(QMainWindow):
         if self._quitting:
             e.accept()
             return
-        if self.tray is not None and self.cfg.ui.close_to_tray and self.core.running:
+        if self.tray is not None and self.tray.isVisible() and self.cfg.ui.close_to_tray and self.core.running:
             e.ignore()
             self.hide()
             self.tray.showMessage("CallSubs", self.tr_("CallSubs keeps running in the tray."),

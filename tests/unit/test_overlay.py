@@ -287,3 +287,15 @@ async def test_x11_hotkey_grab_fires_action(monkeypatch: pytest.MonkeyPatch) -> 
 
 async def _false() -> bool:
     return False
+
+
+def test_anchor_and_free_placement_round_trip() -> None:
+    from callsubs.overlay.layout import free_pct, place
+
+    screen = (1920.0, 0.0, 1920.0, 1080.0)  # the second monitor
+    assert place({"anchor": "bottom", "margin_pct": 10}, screen, 400, 100) == (1920 + 760, 1080 - 108 - 100)
+    assert place({"anchor": "top", "margin_pct": 10}, screen, 400, 100)[1] == 108
+    x, y = place({"position": "free", "x_pct": 25, "y_pct": 50}, screen, 400, 100)
+    assert (x, y) == (1920 + 280, 440)
+    assert free_pct(screen, x, y, 400, 100) == (25.0, 50.0)
+    assert place({"position": "free", "x_pct": 100, "y_pct": 0}, screen, 400, 100) == (1920 + 1520, 0)  # clamped

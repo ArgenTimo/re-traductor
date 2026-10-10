@@ -84,6 +84,9 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
  "prev":"предыдущая финальная фраза или null","untranslated":false,"label":null,   // prev/untranslated/label — расширение v1
  "max_lines":5,"refined":[[0,12]]}   // refined — диапазоны символов, уже переписанные вдумчивым переводом (DL-42)
 {"t":"sub","lane":"notice",...}       // дорожка notice: ход подготовки при старте (DL-44), размещается как incoming
+{"t":"placement","lane":"incoming","monitor":"eDP","anchor":"bottom","margin_pct":8,
+ "position":"free","x_pct":37.1,"y_pct":29.4}   // free — куда перетащили (DL-47)
+{"t":"move_mode","on":true}           // окна принимают мышь и перетаскиваются
 {"t":"quit"}
 {"t":"clear","lane":"incoming"}
 {"t":"visibility","lane":"incoming","visible":false}
@@ -93,6 +96,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 // overlay → core
 {"t":"ready","backend":"layershell","monitors":[{"name":"DP-1","w":2560,"h":1440,"scale":1.0}]}
 {"t":"error","msg":"..."}
+{"t":"moved","lane":"incoming","monitor":"eDP","x_pct":37.1,"y_pct":29.4}   // окно отпустили после перетаскивания
 ```
 
 Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
@@ -162,6 +166,8 @@ callsubs/
     startup.py              # шаги подготовки при старте (ctl status + надпись на экране)
     sessionlog.py           # журнал сессии: transcript.jsonl + incoming.flac (по флагам)
     mt/refine.py            # вдумчивый перевод законченных предложений (второй проход)
+    mt/providers.py         # сторонние сервисы: OpenAI-совместимый чат, DeepL, ключи (DL-49)
+    asr/http_api.py         # распознавание через OpenAI-совместимый /audio/transcriptions
     ipc.py                  # overlay/control сокеты
     health.py               # метрики, backlog, деградация
     tray.py                 # QSystemTrayIcon — отдельный процесс `python -m callsubs.tray`, ходит в control.sock
@@ -174,7 +180,7 @@ callsubs/
       x11_qt.py             # PySide6, xcb
     gui/panel.py            # панель управления: свитчер, подготовка, текст сессии, настройки, трей
     gui/core.py             # процесс core глазами панели (без Qt): старт, пауза «в тепле», остановка
-    gui/widgets.py, gui/i18n.py
+    gui/widgets.py, gui/i18n.py, gui/providers_page.py, gui/x11.py
     doctor.py
     models.py               # реестр моделей, загрузка, sha256
   scripts/install-system-deps.sh

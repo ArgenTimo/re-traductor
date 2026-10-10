@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from callsubs import models
 from callsubs.asr.base import StreamingASR
-from callsubs.config import LANES, Config, Lane
+from callsubs.config import LANES, Config, Lane, provider_ref
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,7 +66,11 @@ def select(cfg: Config, lane: Lane) -> AsrChoice:
     lang = cfg.lane_langs(lane)[0]
     chunk = _lane_chunk(cfg, lane)
     pref = _lane_model_pref(cfg, lane)
-    backend = cfg.asr.backend
+    backend = cfg.lane_engine(lane, "asr")
+    name = provider_ref(backend)
+    if name is not None:
+        prov = cfg.providers[name]
+        return AsrChoice("api", name, f"provider {name} ({prov.base_url or 'default URL'}, {prov.model or 'default'})")
     if backend == "auto" and pref.startswith("whisper"):
         backend = "whisper-chunked"
     if backend == "auto":
@@ -102,6 +106,11 @@ def threads_for(cfg: Config, lane: Lane, choices: dict[Lane, AsrChoice]) -> int:
 
 def create(cfg: Config, lane: Lane, choice: AsrChoice, threads: int) -> StreamingASR:
     lang = cfg.lane_langs(lane)[0]
+    if choice.backend == "api":
+        from callsubs.asr.http_api import HttpApiASR
+
+        assert choice.model
+        return HttpApiASR(choice.model, cfg.providers[choice.model], lang)
     if choice.backend == "sherpa-nemotron":
         from callsubs.asr.sherpa_nemotron import SherpaNemotronASR
 

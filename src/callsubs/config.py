@@ -34,6 +34,26 @@ class _Section(BaseModel):
     model_config = ConfigDict(extra="forbid", validate_assignment=True)
 
 
+_LANG_RE = re.compile(r"[a-z]{2,3}(-[a-z0-9]{2,8})?")
+_PROVIDER_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
+ASR_ENGINES = ("default", "auto", "sherpa-nemotron", "whisper-chunked", "nemo-gpu")
+FAST_ENGINES = ("default", "auto", "local", "none", "hybrid", "claude-cli", "claude-api")
+CAREFUL_ENGINES = ("default", "off", "auto", "local", "assist", "claude-cli", "claude-api")
+
+
+def provider_ref(engine: str) -> str | None:
+    """"provider:<name>" → name."""
+    return engine.split(":", 1)[1] if engine.startswith("provider:") else None
+
+
+def _engine(v: str, allowed: tuple[str, ...]) -> str:
+    v = v.strip()
+    name = provider_ref(v)
+    if v in allowed or (name is not None and _PROVIDER_RE.fullmatch(name)):
+        return v
+    raise ValueError(f"engine must be one of {', '.join(allowed)} or provider:<name>")
+
+
 class SessionConfig(_Section):
     their: str = "auto"  # "auto": the speaker's language is detected by the ASR (DL-41)
     mine: str = "ru"
@@ -50,7 +70,7 @@ class SessionConfig(_Section):
         v = v.strip().lower()
         if v == "auto" and info.field_name == "their":
             return v
-        if not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", v):
+        if not _LANG_RE.fullmatch(v):
             raise ValueError(f"invalid language code: {v!r}")
         return v
 
@@ -168,11 +188,23 @@ class LaneStyle(_Section):
     margin_pct: float = Field(8, ge=0, le=95)
     max_width_pct: float = Field(70, gt=5, le=100)
     font_px: int = Field(30, ge=8, le=200)
+    font_family: str = ""  # "" = [overlay] font_family
+    bold: bool = True
     color: str = "#FFE45C"  # fast text (live, may still change)
     refined_color: str = "#B9F5B0"  # text the careful pass has re-translated (DL-42)
     background: str = "rgba(0,0,0,0.55)"
     show_source: bool = True
     source_font_px: int = Field(18, ge=6, le=200)
+    source_color: str = "#C8C8C8"
+    previous_opacity: float = Field(0.7, ge=0.1, le=1.0)
+    outline_px: int = Field(2, ge=0, le=8)
+    outline_color: str = "#000000"
+    corner_radius: int = Field(10, ge=0, le=40)
+    # "anchor": centred, at margin_pct from the top/bottom edge; "free": where it was dragged to
+    # (move mode, DL-47): x_pct = horizontal centre, y_pct = bottom edge, in % of the monitor
+    position: Literal["anchor", "free"] = "anchor"
+    x_pct: float = Field(50.0, ge=0.0, le=100.0)
+    y_pct: float = Field(90.0, ge=0.0, le=100.0)
     max_lines: int = Field(2, ge=1, le=10)
     show_previous: bool = True
     label: bool = False
@@ -221,6 +253,11 @@ class ShareModeConfig(_Section):
     auto_detect: bool = True  # watch for the browser/Zoom "you are sharing" indicator window
     auto_action: Literal["share", "hide_all"] = "share"  # what to do while sharing is detected
     detect_patterns: list[str] = Field(default_factory=list)  # extra title regexes (case-insensitive)
+    # what else to hide while sharing (DL-48): reply suggestions, start-up notice, the panel, the tray icon
+    assist: Literal["hide", "keep"] = "hide"
+    notice: Literal["hide", "keep"] = "hide"
+    panel: Literal["hide", "keep"] = "keep"
+    tray: Literal["hide", "keep"] = "keep"
 
     @field_validator("incoming", "outgoing")
     @classmethod
@@ -239,6 +276,7 @@ class HotkeysConfig(_Section):
     hide_all: str = "<Ctrl><Alt>h"
     scope: str = "<Ctrl><Alt>l"
     assist: str = "<Ctrl><Alt>a"
+    move: str = "<Ctrl><Alt>m"
 
 
 class AssistConfig(_Section):
@@ -257,11 +295,72 @@ class AssistConfig(_Section):
     timeout_sec: float = Field(8.0, gt=0)
 
 
+class LaneEngines(_Section):
+    """Per-lane input → output (DL-49): languages and the engine of every stage."""
+
+    src: str = ""  # language spoken on this lane; "" = from [session] (incoming: their, outgoing: mine)
+    dst: str = ""  # language of its subtitles; "" = from [session]
+    # default = the global section; provider:<name> = a [providers.<name>] service
+    asr: str = "default"  # default ([asr]) | auto | sherpa-nemotron | whisper-chunked | nemo-gpu | provider:<name>
+    fast: str = "default"  # default ([mt]) | auto | local | none | hybrid | claude-cli | claude-api | provider:<name>
+    careful: str = "default"  # default ([mt.refine]) | off | auto | local | assist | claude-* | provider:<name>
+
+    @field_validator("src", "dst")
+    @classmethod
+    def _lang(cls, v: str, info: ValidationInfo) -> str:
+        v = v.strip().lower()
+        if v == "" or (v == "auto" and info.field_name == "src") or _LANG_RE.fullmatch(v):
+            return v
+        raise ValueError(f"invalid language code: {v!r}")
+
+    @field_validator("asr")
+    @classmethod
+    def _asr(cls, v: str) -> str:
+        return _engine(v, ASR_ENGINES)
+
+    @field_validator("fast")
+    @classmethod
+    def _fast(cls, v: str) -> str:
+        return _engine(v, FAST_ENGINES)
+
+    @field_validator("careful")
+    @classmethod
+    def _careful(cls, v: str) -> str:
+        return _engine(v, CAREFUL_ENGINES)
+
+
+class LanesConfig(_Section):
+    incoming: LaneEngines = LaneEngines()
+    outgoing: LaneEngines = LaneEngines()
+
+    def lane(self, lane: Lane) -> LaneEngines:
+        return self.incoming if lane == "incoming" else self.outgoing
+
+
+class ProviderConfig(_Section):
+    """A third-party service any stage can use (``provider:<name>``, DL-49). Keys are never stored
+    here: ``key_env`` or ``key_file`` (default ``~/.config/callsubs/keys/<name>``, 0600)."""
+
+    kind: Literal["openai-chat", "openai-asr", "deepl"]
+    base_url: str = ""  # OpenAI-compatible: https://api.openai.com/v1, https://openrouter.ai/api/v1,
+    #                     http://127.0.0.1:11434/v1 (Ollama) …; deepl: https://api-free.deepl.com/v2
+    model: str = ""
+    key_env: str = ""
+    key_file: str = ""
+    temperature: float = Field(0.2, ge=0.0, le=2.0)
+    timeout_sec: float = Field(20.0, gt=0)
+    prompt: str = ""  # openai-chat: own system prompt ("{lang}" = target language)
+    partial_step_sec: float = Field(1.0, ge=0.0)  # openai-asr: re-transcribe the phrase every N s; 0 = finals only
+
+
 class UiConfig(_Section):
     language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
     startup_notice: bool = True  # show start-up progress on screen where the subtitles appear
     close_to_tray: bool = True  # closing the panel window keeps subtitles running (tray icon)
+    show_tray: bool = True  # tray icon of the panel
+    show_in_taskbar: bool = True  # the panel window in the taskbar / dock
+    hide_all_hides_app: bool = False  # "hide everything" also hides the panel window and the tray icon
 
 
 class LoggingConfig(_Section):
@@ -288,6 +387,8 @@ class Config(BaseSettings):
     share_mode: ShareModeConfig = ShareModeConfig()
     hotkeys: HotkeysConfig = HotkeysConfig()
     assist: AssistConfig = AssistConfig()
+    lanes: LanesConfig = LanesConfig()
+    providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = UiConfig()
     logging: LoggingConfig = LoggingConfig()
 
@@ -309,14 +410,43 @@ class Config(BaseSettings):
     def _check(self) -> Config:
         if not (self.session.incoming_enabled or self.session.outgoing_enabled):
             raise ValueError("both lanes are disabled")
+        for name in self.providers:
+            if not _PROVIDER_RE.fullmatch(name):
+                raise ValueError(f"provider name {name!r}: lowercase letters, digits, '-' and '_'")
+        kinds = {"asr": ("openai-asr",), "fast": ("openai-chat", "deepl"), "careful": ("openai-chat", "deepl")}
+        for ln in LANES:
+            le = self.lanes.lane(ln)
+            for stage, ok in kinds.items():
+                ref = provider_ref(getattr(le, stage))
+                if ref is None:
+                    continue
+                prov = self.providers.get(ref)
+                if prov is None:
+                    raise ValueError(f"lanes.{ln}.{stage}: provider {ref!r} is not defined in [providers]")
+                if prov.kind not in ok:
+                    raise ValueError(f"lanes.{ln}.{stage}: provider {ref!r} is {prov.kind}, needs {' or '.join(ok)}")
         return self
 
     def lane_langs(self, lane: Lane) -> tuple[str, str]:
-        """(source, destination) language for a lane (TRANSLATION §3)."""
+        """(source, destination) language for a lane (TRANSLATION §3); [lanes.*] src/dst override."""
         s = self.session
         if lane == "incoming":
-            return s.their, s.mine
-        return s.mine, (s.their_default if s.their == "auto" else s.their)
+            src, dst = s.their, s.mine
+        else:
+            src, dst = s.mine, (s.their_default if s.their == "auto" else s.their)
+        le = self.lanes.lane(lane)
+        return le.src or src, le.dst or dst
+
+    def lane_engine(self, lane: Lane, stage: Literal["asr", "fast", "careful"]) -> str:
+        """The engine of a stage with "default" resolved to the global sections."""
+        v = getattr(self.lanes.lane(lane), stage)
+        if v != "default":
+            return str(v)
+        if stage == "asr":
+            return self.asr.backend
+        if stage == "fast":
+            return self.mt.backend
+        return self.mt.refine.backend if self.mt.refine.enabled else "off"
 
     def lane_enabled(self, lane: Lane) -> bool:
         return self.session.incoming_enabled if lane == "incoming" else self.session.outgoing_enabled
@@ -372,14 +502,18 @@ def save_config(cfg: Config, path: Path | None = None) -> Path:
     Config._toml_path = None
     defaults = Config.model_construct()
 
-    def emit(prefix: str, model: BaseModel, default: BaseModel) -> None:
+    def emit(prefix: str, model: BaseModel, default: BaseModel | None) -> None:
+        """``default`` None: write every value (entries of a user-defined table like [providers.x])."""
         scalars: list[tuple[str, Any]] = []
-        nested: list[tuple[str, BaseModel, BaseModel]] = []
+        nested: list[tuple[str, BaseModel, BaseModel | None]] = []
         for name in type(model).model_fields:
-            v, d = getattr(model, name), getattr(default, name)
+            v = getattr(model, name)
+            d = getattr(default, name, None) if default is not None else None
             if isinstance(v, BaseModel):
                 nested.append((name, v, d))
-            elif v != d:
+            elif isinstance(v, dict) and v and all(isinstance(x, BaseModel) for x in v.values()):
+                nested += [(f"{name}.{key}", item, None) for key, item in v.items()]
+            elif default is None or v != d:
                 scalars.append((name, v))
         if scalars:
             lines.append(f"[{prefix}]")
@@ -389,7 +523,12 @@ def save_config(cfg: Config, path: Path | None = None) -> Path:
             emit(f"{prefix}.{k}", v, d)
 
     for name in Config.model_fields:
-        emit(name, getattr(cfg, name), getattr(defaults, name))
+        v = getattr(cfg, name)
+        if isinstance(v, dict):
+            for key, item in v.items():
+                emit(f"{name}.{key}", item, None)
+        else:
+            emit(name, v, getattr(defaults, name))
     tmp = target.with_suffix(".tmp")
     tmp.write_text("\n".join(lines))
     tmp.replace(target)

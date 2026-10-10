@@ -32,7 +32,7 @@ def fake_app(monkeypatch: pytest.MonkeyPatch) -> app_mod.App:
     monkeypatch.setattr(app_mod, "threads_for", lambda cfg, ln, ch: 1)
     monkeypatch.setattr(app_mod, "make_vad", lambda: EnergyVad(-40))
 
-    async def plan(cfg: Config) -> hybrid.MtPlan:
+    async def plan(cfg: Config, lane: str = "incoming") -> hybrid.MtPlan:
         return hybrid.MtPlan("local", "test")
 
     monkeypatch.setattr(hybrid, "resolve_mode", plan)
@@ -182,7 +182,7 @@ async def test_careful_pass_refines_finished_sentences(fake_app: app_mod.App) ->
     for lane in app.lanes.values():
         await lane.capture.stop()
     try:
-        assert app.refiner is not None and app.refiner.engine == "local"
+        assert app.refiner is not None and app.refiner.engines == {"incoming": "local"}
         await feed(app, "incoming", tone_bursts([(0.3, 2.0), (3.0, 4.5)], total=6.0))
         await asyncio.sleep(1.5)
         last = [m for m in got if m["t"] == "sub" and m["lane"] == "incoming"][-1]
@@ -257,5 +257,26 @@ async def test_auto_share_detection_restores_only_its_own_change(fake_app: app_m
         assert app.store.hidden_all
         app._on_share_detected(False)
         assert not app.store.hidden_all
+    finally:
+        await app.shutdown()
+
+
+async def test_dragged_position_is_saved_to_config(fake_app: app_mod.App) -> None:
+    from callsubs import paths
+    from callsubs.config import load_config
+
+    paths.config_file().parent.mkdir(parents=True, exist_ok=True)
+    paths.config_file().write_text('[session]\nmine = "ru"\n[overlay.incoming]\nfont_px = 40\n')
+    app = fake_app
+    await app.setup()
+    try:
+        assert (await app._on_control({"cmd": "move_mode", "arg": "on"}))["move_mode"]
+        app._on_overlay({"t": "moved", "lane": "incoming", "monitor": "DP-1", "x_pct": 33.3, "y_pct": "bogus"})
+        app._on_overlay({"t": "moved", "lane": "incoming", "monitor": "DP-1", "x_pct": 33.3, "y_pct": 120})
+        cfg = load_config()
+        inc = cfg.overlay.incoming
+        assert (inc.position, inc.x_pct, inc.y_pct, inc.monitor, inc.font_px) == ("free", 33.3, 100.0, "DP-1", 40)
+        st = await app._on_control({"cmd": "status"})
+        assert st["move_mode"] and st["placement_ver"] == 1
     finally:
         await app.shutdown()
