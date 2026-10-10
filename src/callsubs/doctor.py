@@ -241,6 +241,15 @@ class Doctor:
         self.add("audio", "capture tools", "ok", ", ".join(tools))
         sink = _run(["pactl", "get-default-sink"])[1].strip()
         source = _run(["pactl", "get-default-source"])[1].strip()
+        from callsubs.audio.routing import parse_sinks, pick_real_sink
+
+        devices = parse_sinks(_run(["pactl", "list", "sinks"])[1])
+        real = pick_real_sink(sink, devices) if devices else sink
+        if real and real != sink:
+            self.add("audio", "default output", "warn",
+                     f"'{sink}' is a virtual output (another app's?), not a device: subtitles still work; dubbing "
+                     f"plays into '{real}'. If you hear nothing, choose your headphones as the output in the "
+                     "sound settings", ["pactl set-default-sink " + real])
         if self.quick_capture and "parec" in tools:
             for label, dev, what in (("output monitor", "@DEFAULT_MONITOR@", sink), ("microphone", "@DEFAULT_SOURCE@",
                                                                                      source)):

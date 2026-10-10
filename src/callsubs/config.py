@@ -476,6 +476,9 @@ class DubConfig(_Section):
     incoming: DubLane = DubLane()
     outgoing: DubLane = Field(default_factory=lambda: DubLane(original_volume=0))
     max_lag_sec: float = Field(6.0, gt=0)  # speech this far behind → faster, then older phrases are skipped
+    # where I hear the dub: empty = the default output, or — if that is a virtual sink (another app's) — a
+    # real device (playing, Bluetooth first); or a sink name from `pactl list short sinks`
+    output_device: str = ""
     # speak each complete, stable sentence of a translation still in progress instead of waiting for the
     # end of the utterance (long utterances otherwise add their whole length to the delay, DL-57)
     early: bool = True

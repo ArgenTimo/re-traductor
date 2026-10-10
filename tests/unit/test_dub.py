@@ -28,6 +28,7 @@ class FakePulse:
     def __init__(self) -> None:
         self.default_sink = "bluez_headset"
         self.sinks = {"1": "bluez_headset"}
+        self.api = {"bluez_headset": "bluez5"}
         self.inputs: dict[int, dict[str, Any]] = {
             10: {"sink": "1", "app": "Google Chrome", "module": None},
             11: {"sink": "1", "app": "callsubs-dub-incoming", "module": None},
@@ -48,8 +49,14 @@ class FakePulse:
         if cmd == "get-default-source":
             return "alsa_mic\n"
         if cmd == "set-default-sink":
+            if args[1] not in self.sinks.values():
+                raise RuntimeError("no such sink")
             self.default_sink = args[1]
             return ""
+        if args[:2] == ("list", "sinks"):
+            return "\n".join(f"Sink #{i}\n\tState: RUNNING\n\tName: {n}\n\tProperties:\n"
+                             + (f'\t\tdevice.api = "{self.api[n]}"\n' if n in self.api else "")
+                             for i, n in self.sinks.items())
         if args[:3] == ("list", "short", "sinks"):
             return "".join(f"{i}\t{n}\tmodule\tfloat32le 2ch 48000Hz\tRUNNING\n" for i, n in self.sinks.items())
         if args[:2] == ("list", "sink-inputs"):
@@ -530,3 +537,30 @@ def test_separation_worker_without_its_model() -> None:
     from callsubs.audio.separate import NO_MODEL, main
 
     assert main(["--source", "x.monitor", "--sink", "-", "--model", "/nonexistent/uvr.onnx"]) == NO_MODEL
+
+
+def test_real_output_is_a_device_not_another_apps_virtual_sink() -> None:
+    from callsubs.audio.routing import Device, pick_real_sink
+
+    sinks = [Device("alsa_speakers", "SUSPENDED", "alsa"), Device("bluez_phones", "RUNNING", "bluez5"),
+             Device("holovoice_in", "RUNNING", "")]
+    assert pick_real_sink("alsa_speakers", sinks) == "alsa_speakers"  # a real default stays
+    assert pick_real_sink("holovoice_in", sinks) == "bluez_phones"  # a virtual one: the playing device
+    assert pick_real_sink("holovoice_in", sinks, "alsa_speakers") == "alsa_speakers"  # configured
+    assert pick_real_sink("holovoice_in", [Device("holovoice_in", "RUNNING", "")]) == "holovoice_in"
+
+
+async def test_previous_virtual_default_is_put_back(tmp_path: Path) -> None:
+    pulse = FakePulse()
+    pulse.sinks["2"] = "holovoice_in"  # another app's virtual sink is the default output
+    pulse.default_sink = "holovoice_in"
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    assert await r.intercept_incoming(original_volume=20) == "bluez_headset"  # I hear the dub there
+    await r.restore()
+    assert pulse.default_sink == "holovoice_in"  # as it was
+    pulse.default_sink = "holovoice_in"
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    await r.intercept_incoming(original_volume=20)
+    del pulse.sinks["2"]  # the other app went away meanwhile
+    await r.restore()
+    assert pulse.default_sink == "bluez_headset"

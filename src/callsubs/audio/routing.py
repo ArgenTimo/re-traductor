@@ -64,6 +64,7 @@ class RoutingState:
     modules: list[int] = field(default_factory=list)  # loaded by us, in load order
     moved: dict[str, str] = field(default_factory=dict)  # sink-input id → sink it came from
     default_sink_changed: bool = False
+    prev_default_sink: str = ""  # the default output before (may be another app's virtual sink): put back
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,6 +99,44 @@ def parse_short_sinks(text: str) -> dict[str, str]:
         if len(parts) >= 2:
             out[parts[0]] = parts[1]
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class Device:
+    name: str
+    state: str
+    api: str  # "alsa", "bluez5" … — empty for virtual devices (null sinks of CallSubs or other apps)
+
+
+def parse_sinks(text: str) -> list[Device]:
+    """``pactl list sinks``: name, state and device.api of each output."""
+    out: list[Device] = []
+    for block in re.split(r"\n(?=Sink #)", text.strip()):
+        name = re.search(r"^\s*Name:\s*(\S+)", block, re.M)
+        if not name:
+            continue
+        state = re.search(r"^\s*State:\s*(\S+)", block, re.M)
+        api = re.search(r'device\.api = "([^"]*)"', block)
+        out.append(Device(name.group(1), state.group(1) if state else "", api.group(1) if api else ""))
+    return out
+
+
+def pick_real_sink(default: str, sinks: list[Device], configured: str = "") -> str:
+    """My headphones / speakers. The default output, unless it is a virtual sink (ours or another app's,
+    e.g. left behind by a voice app that was closed): then a hardware output — one that is playing,
+    Bluetooth before built-in, as listed."""
+    names = {d.name for d in sinks}
+    if configured and configured in names:
+        return configured
+    by_name = {d.name: d for d in sinks}
+    d = by_name.get(default)
+    if d is not None and d.api and not OWN_CLIENTS.match(d.name):
+        return default
+    hw = [d for d in sinks if d.api and not OWN_CLIENTS.match(d.name)]
+    if not hw:
+        return "" if OWN_CLIENTS.match(default) else default
+    hw.sort(key=lambda d: (d.state != "RUNNING", d.api != "bluez5"))
+    return hw[0].name
 
 
 def volume_arg(percent: int) -> str:
@@ -151,13 +190,26 @@ class AudioRouter:
 
     # ---------------------------------------------------------------- set-up
 
+    async def real_output(self, configured: str = "") -> str:
+        default = (await self.run("get-default-sink")).strip()
+        try:
+            sinks = parse_sinks(await self.run("list", "sinks"))
+        except RuntimeError:
+            sinks = []
+        real = pick_real_sink(default, sinks, configured) if sinks else default
+        if real and real != default:
+            log.warning("the default output is not a real device: dubbing plays into another one",
+                        default=default, real=real)
+        self.state.prev_default_sink = self.state.prev_default_sink or default
+        return real
+
     async def intercept_incoming(self, original_volume: int, voice_cut_db: float = 0.0,
-                                 separate: tuple[str, int] | None = None) -> str:
+                                 separate: tuple[str, int] | None = None, real_sink: str = "") -> str:
         """Returns the real output, where the dubbed speech must be played. ``separate``: (model path,
         background volume %) — the original's voice and background are separated (DL-76) instead of the
         plain loopback; falls back to it if the separation cannot start."""
         s = self.state
-        s.real_sink = s.real_sink or (await self.run("get-default-sink")).strip()
+        s.real_sink = s.real_sink or await self.real_output(real_sink)
         if not s.real_sink or s.real_sink == IN_SINK:
             raise RuntimeError("cannot find my real audio output (default sink)")
         self._save()
@@ -284,9 +336,13 @@ class AudioRouter:
 
 async def restore_state(s: RoutingState, run: Runner = pactl) -> None:
     """Undo an interception (also from a stale state file of a crashed session)."""
-    if s.default_sink_changed and s.real_sink:
-        with contextlib.suppress(RuntimeError):
-            await run("set-default-sink", s.real_sink)
+    if s.default_sink_changed:
+        for back in dict.fromkeys(x for x in (s.prev_default_sink, s.real_sink) if x):  # gone → my real output
+            try:
+                await run("set-default-sink", back)
+                break
+            except RuntimeError:
+                continue
     if s.real_sink:
         with contextlib.suppress(RuntimeError):
             names = parse_short_sinks(await run("list", "short", "sinks"))

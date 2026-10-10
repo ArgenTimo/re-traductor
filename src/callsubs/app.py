@@ -267,7 +267,8 @@ class App:
         try:
             if "incoming" in want:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(
-                    d.incoming.original_volume, d.incoming.original_voice_cut_db, await self._separation())
+                    d.incoming.original_volume, d.incoming.original_voice_cut_db, await self._separation(),
+                    d.output_device)
                 if self.router.separator is not None:
                     self._tasks.append(asyncio.create_task(self._watch_separation(), name="separate"))
             if "outgoing" in want:
