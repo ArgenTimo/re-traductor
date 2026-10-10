@@ -27,7 +27,7 @@ from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 from callsubs.overlay.layout import PAD_Y, LaneState, Layout, compose, parse_rgba  # noqa: E402
 from callsubs.overlay.protocol import Message, OverlayClient  # noqa: E402
 
-LANES = ("incoming", "outgoing", "assist")
+LANES = ("incoming", "outgoing", "assist", "notice")
 OUTLINE_PX = 2
 FADE_MS = 400
 ANIM_MS = 120
@@ -175,20 +175,26 @@ class LaneWindow:
                 cr.save()
                 cr.push_group()
                 cx = x
+                seg_paths: list[tuple[Any, str]] = []
                 for seg in line.segments:
                     pl = self.owner.pango_layout(block.px, block.bold, seg.italic)
                     pl.set_text(seg.text, -1)
+                    cr.new_path()
                     cr.move_to(cx, y)
                     PangoCairo.layout_path(cr, pl)
+                    seg_paths.append((cr.copy_path(), seg.color or block.color))
                     cx += pl.get_pixel_size()[0]
-                path = cr.copy_path()
+                cr.new_path()
                 cr.set_source_rgba(0, 0, 0, 0.9)
                 cr.set_line_width(OUTLINE_PX * 2)
                 cr.set_line_join(cairo.LINE_JOIN_ROUND)
+                for path, _c in seg_paths:
+                    cr.append_path(path)
                 cr.stroke()
-                cr.append_path(path)
-                cr.set_source_rgba(*parse_rgba(block.color))
-                cr.fill()
+                for path, c in seg_paths:
+                    cr.append_path(path)
+                    cr.set_source_rgba(*parse_rgba(c))
+                    cr.fill()
                 cr.pop_group_to_source()
                 cr.paint_with_alpha(block.opacity)
                 cr.restore()
@@ -205,6 +211,7 @@ class LaneWindow:
             text=str(m.get("text") or ""), src=str(m.get("src") or ""), final=final,
             unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
             label=m.get("label"), max_lines=m.get("max_lines"),
+            refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

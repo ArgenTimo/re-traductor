@@ -2,7 +2,8 @@
 
 Top → bottom: optional label ("EN ⟵ RU"), previous final (1 line, elided on the left, 70 %
 opacity), current translation (word-wrapped, last ``max_lines`` lines, unstable tail in
-italics, bold for 400 ms after the final), source line (1 line, elided on the left, grey).
+italics, bold for 400 ms after the final; words inside ``refined`` ranges — re-translated by the
+careful pass — in ``refined_color``), source line (1 line, elided on the left, grey).
 When the translation failed (``untranslated``) the source text takes the main slot with a marker.
 """
 
@@ -26,6 +27,7 @@ UNTRANSLATED_MARK = "⚠ "
 class Segment:
     text: str
     italic: bool = False
+    color: str | None = None  # None = the block colour
 
 
 @dataclass(slots=True)
@@ -70,6 +72,7 @@ class LaneState:
     label: str | None = None
     final_since: float | None = None  # monotonic time the translation became final
     max_lines: int | None = None  # per-message override (scope "turn" shows more lines)
+    refined: list[tuple[int, int]] = field(default_factory=list)  # char ranges of careful text
 
 
 def _words_with_offsets(text: str) -> list[tuple[str, int]]:
@@ -77,35 +80,39 @@ def _words_with_offsets(text: str) -> list[tuple[str, int]]:
 
 
 def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
-         unstable_from: int | None = None) -> list[Line]:
-    """Greedy word wrap; words starting at/after ``unstable_from`` are italic."""
+         unstable_from: int | None = None, refined: list[tuple[int, int]] | None = None,
+         refined_color: str | None = None) -> list[Line]:
+    """Greedy word wrap; words starting at/after ``unstable_from`` are italic, words inside a
+    ``refined`` range get ``refined_color``."""
     lines: list[Line] = []
-    cur: list[tuple[str, bool]] = []
+    cur: list[tuple[str, bool, str | None]] = []
     cur_w = 0.0
     space = measure(" ", px, bold, False)
+    ranges = refined or []
     for word, off in _words_with_offsets(text):
         italic = unstable_from is not None and off >= unstable_from
+        color = refined_color if any(a <= off < b for a, b in ranges) else None
         w = measure(word, px, bold, italic)
         add = w if not cur else space + w
         if cur and cur_w + add > max_w:
             lines.append(_mk_line(cur, cur_w))
             cur, cur_w = [], 0.0
             add = w
-        cur.append((word, italic))
+        cur.append((word, italic, color))
         cur_w += add
     if cur:
         lines.append(_mk_line(cur, cur_w))
     return lines
 
 
-def _mk_line(words: list[tuple[str, bool]], width: float) -> Line:
+def _mk_line(words: list[tuple[str, bool, str | None]], width: float) -> Line:
     segs: list[Segment] = []
-    for i, (w, it) in enumerate(words):
+    for i, (w, it, color) in enumerate(words):
         piece = w if i == 0 else " " + w
-        if segs and segs[-1].italic == it:
+        if segs and segs[-1].italic == it and segs[-1].color == color:
             segs[-1].text += piece
         else:
-            segs.append(Segment(piece, it))
+            segs.append(Segment(piece, it, color))
     return Line(segs, width)
 
 
@@ -154,7 +161,9 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
     if main_text:
         bold = bool(state.final and state.final_since is not None and now is not None
                     and now - state.final_since < BOLD_FINAL_SEC)
-        lines = wrap(main_text, max_text_w, px, bold, measure, main_unstable)
+        refined = state.refined if main_text is state.text else []
+        lines = wrap(main_text, max_text_w, px, bold, measure, main_unstable, refined,
+                     str(style.get("refined_color") or color))
         blocks.append(Block("main", lines[-max_lines:], px, bold, main_color))
     if src_text:
         t = elide_left(src_text, max_text_w, src_px, measure)

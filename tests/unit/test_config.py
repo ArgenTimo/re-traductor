@@ -11,7 +11,7 @@ from callsubs.config import Config, load_config, nest, save_config
 
 def test_defaults_match_config_md() -> None:
     cfg = load_config()
-    assert cfg.session.their == "en" and cfg.session.mine == "ru"
+    assert cfg.session.their == "auto" and cfg.session.mine == "ru"  # DL-41
     assert cfg.vad.pause_ms == 600 and cfg.vad.preroll_ms == 200
     assert cfg.segment.max_utt_sec == 12.0 and cfg.segment.max_words == 40
     assert cfg.asr.incoming_chunk_ms == 320  # DL-1
@@ -23,6 +23,20 @@ def test_defaults_match_config_md() -> None:
     assert cfg.hotkeys.share_mode == "<Ctrl><Alt>s"
     assert not cfg.session.save_transcript
     assert not cfg.logging.log_text
+
+
+def test_save_writes_only_changes_and_lane_tables_keep_their_defaults() -> None:
+    from callsubs.config import Config, save_config
+
+    cfg = Config()
+    cfg.overlay.outgoing.color = "#123456"
+    cfg.session.save_audio = True
+    text = save_config(cfg).read_text()
+    assert "[overlay.outgoing]" in text and 'color = "#123456"' in text and "save_audio = true" in text
+    assert "font_px" not in text and "[asr]" not in text  # defaults are not frozen into the file
+    back = load_config()
+    assert back.overlay.outgoing.color == "#123456" and back.overlay.outgoing.font_px == 24
+    assert back.overlay.outgoing.margin_pct == 22 and back.session.save_audio
 
 
 def test_priority_cli_over_env_over_toml(monkeypatch: pytest.MonkeyPatch) -> None:

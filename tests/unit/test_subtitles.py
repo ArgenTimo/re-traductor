@@ -85,14 +85,13 @@ def test_outgoing_has_no_previous_line_and_label() -> None:
 
 
 def test_noise_utterance_does_not_replace_previous() -> None:
-    st, out, _ = make()
+    st, out, clock = make()
     st.on_mt(mt(1, 1, "said something", final=True))
     n = len(out)
     st.on_asr(AsrFinal("incoming", 2, "", 1.0))
     st.on_mt(mt(2, 2, "", final=True))
-    assert len(out) == n and st.cur["incoming"] is not None and st.cur["incoming"].id == 1
-    st.cur["incoming"].asr_final = True
-    st.clock.t += 10  # type: ignore[attr-defined]
+    assert len(out) == n and [p.dst for p in st.hist["incoming"]] == ["said something"]
+    clock.t += 10
     st.tick()
     assert out[-1] == {"t": "clear", "lane": "incoming"}  # the real utterance still fades
 

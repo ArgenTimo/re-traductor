@@ -129,22 +129,71 @@ async def test_second_instance_refused(fake_app: app_mod.App) -> None:
     await fake_app.shutdown()
 
 
-async def test_transcript_is_private_and_only_when_enabled(fake_app: app_mod.App) -> None:
+async def test_session_log_is_private_and_only_when_enabled(fake_app: app_mod.App) -> None:
+    import json
     import os
 
-    from callsubs import paths
+    from callsubs.sessionlog import sessions_dir
 
     await fake_app.setup()
-    assert fake_app._transcript is None and not paths.transcripts_dir().exists()
+    assert fake_app.slog is None and not sessions_dir().exists()
     await fake_app.shutdown()
     fake_app.cfg.session.save_transcript = True
-    app2 = app_mod.App(fake_app.cfg, tray=False, overlay=False, hotkeys=False)
-    await app2.setup()
-    files = list(paths.transcripts_dir().iterdir())
-    assert len(files) == 1
-    assert oct(os.stat(files[0]).st_mode & 0o777) == "0o600"
-    assert oct(os.stat(paths.transcripts_dir()).st_mode & 0o777) == "0o700"
-    await app2.shutdown()
+    fake_app.cfg.session.save_audio = True
+    fake_app.cfg.session.outgoing_enabled = False
+    app = app_mod.App(fake_app.cfg, tray=False, overlay=False, hotkeys=False)
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()
+    try:
+        await feed(app, "incoming", tone_bursts([(0.3, 2.0), (3.0, 4.5)], total=6.0))
+        await asyncio.sleep(1.0)
+    finally:
+        await app.shutdown()
+    (d,) = list(sessions_dir().iterdir())
+    assert oct(os.stat(d).st_mode & 0o777) == "0o700"
+    names = sorted(p.name for p in d.iterdir())
+    assert names[0].startswith("incoming.") and names[1] == "transcript.jsonl"
+    for p in d.iterdir():
+        assert oct(os.stat(p).st_mode & 0o777) == "0o600"
+    recs = [json.loads(x) for x in (d / "transcript.jsonl").read_text().splitlines()]
+    assert recs[0]["type"] == "start" and recs[-1]["type"] == "end"
+    utts = [r for r in recs if r["type"] == "utt"]
+    assert len(utts) == 2 and all(r["fast"].startswith("T:") and r["src"] for r in utts)
+    assert 0 <= utts[0]["audio_t0"] < utts[0]["audio_t1"] <= utts[1]["audio_t0"] < utts[1]["audio_t1"] <= 6.1
+    assert "first_text_ms" in utts[0]
+
+
+async def test_careful_pass_refines_finished_sentences(fake_app: app_mod.App) -> None:
+    from tests.unit.test_scheduler import FakeTr as Tr
+
+    careful = Tr(prefix="R:", delay=0.002)
+    app = fake_app
+    app.cfg.overlay.incoming.scope = "all"
+    app.cfg.mt.refine.settle_sec = 0.1
+    app.cfg.session.outgoing_enabled = False
+    app.store.scope["incoming"] = "all"
+    app.factory._local = careful  # type: ignore[assignment]
+    got: list[dict[str, Any]] = []
+    app.store.send = got.append
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()
+    try:
+        assert app.refiner is not None and app.refiner.engine == "local"
+        await feed(app, "incoming", tone_bursts([(0.3, 2.0), (3.0, 4.5)], total=6.0))
+        await asyncio.sleep(1.5)
+        last = [m for m in got if m["t"] == "sub" and m["lane"] == "incoming"][-1]
+        assert last["refined"] and last["text"].startswith("R:")
+        assert all(r.final for r in careful.reqs)
+        st = await app._on_control({"cmd": "status"})
+        assert st["refine"]["done"] >= 1 and st["startup"]["phase"] == "ready"
+        h = await app._on_control({"cmd": "history"})
+        assert h["items"] and all(i["refined"] is not None for i in h["items"])
+    finally:
+        await app.shutdown()
 
 
 async def test_bleed_of_incoming_into_mic_is_hidden(fake_app: app_mod.App, monkeypatch: pytest.MonkeyPatch) -> None:

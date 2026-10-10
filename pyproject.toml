@@ -20,6 +20,7 @@ dependencies = [
     "dbus-fast>=2.21",
     "python-xlib>=0.33",
     "PySide6-Essentials>=6.7",
+    "soundfile>=0.12",
 ]
 
 [project.optional-dependencies]

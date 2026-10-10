@@ -1,17 +1,22 @@
-"""SubtitleStore: what each lane shows (FR-7…FR-10, ARCHITECTURE §5, OVERLAY §3–4).
+"""SubtitleStore: what each lane shows (FR-7…FR-10, ARCHITECTURE §5, OVERLAY §3–4, DL-42).
 
 Source of truth for subtitles and lane visibility/placement; the overlay only draws.
 
-- current utterance = everything said since the last pause, translated as it grows;
-- when the next utterance starts, the finished one moves to the dimmed "previous" line;
-- ``fade_after_sec`` of silence after a final → ``clear`` (overlay fades out; 0 = never);
-- translation results with an older revision, or partials after the final, are dropped;
-  a late Claude refinement of the previous utterance updates the "previous" line;
-- share mode (``ctl share-mode``) applies ``[share_mode]`` and restores the saved views;
-- scope per lane: ``sentence`` (last sentence), ``utterance`` (since the last pause) or ``turn``
-  (all utterances until the other side speaks or ``turn_gap_sec`` of silence);
-- ``hide_all`` hides every overlay (both lanes and suggestions) without touching the views;
-- the ``assist`` overlay shows reply suggestions to me only: hidden in share mode and by hide_all.
+Model: per lane, the open utterance (``cur``, translated as it grows) and the history of finished
+ones (``Piece``: source, fast translation, careful translation once the refine pass is done).
+What a lane shows is a window over that history (``scope``):
+
+- ``line`` — one live line: the tail of the speech flow, constantly updated;
+- ``sentence`` — the last (or unfinished) sentence;
+- ``utterance`` — everything since the last pause; the finished one above it dimmed;
+- ``turn`` — every utterance until the other side speaks or ``turn_gap_sec`` of silence;
+- ``all`` — everything since the start (or since the last clear); the overlay keeps the last lines.
+
+Text the careful pass has re-translated is marked with ``refined`` char ranges so the overlay
+can draw it in ``refined_color``. ``fade_after_sec`` of silence → ``clear`` (0 = never).
+Translation results with an older revision, or partials after the final, are dropped; a late final
+of an already finished utterance (hybrid: Claude) updates it in the history.
+Share mode, hide-all and reply suggestions (``assist``) are handled here as well.
 """
 
 from __future__ import annotations
@@ -58,6 +63,10 @@ def style_dict(style: LaneStyle) -> dict[str, Any]:
 _SENT_END = re.compile(r"[.?!…。？！]+[\"'»”)\]]*(?=\s|$)")
 
 
+def _ends_sentence(text: str) -> bool:
+    return bool(_SENT_END.search(text.rstrip()[-4:] + " ")) if text.strip() else False
+
+
 def last_sentence(text: str) -> tuple[str, int]:
     """(last sentence, its start offset): the unfinished tail if there is one, else the last
     complete sentence."""
@@ -73,14 +82,34 @@ def last_sentence(text: str) -> tuple[str, int]:
 
 
 @dataclass(slots=True)
-class Turn:
-    """Finished utterances of the current turn of a lane (scope ``turn``)."""
+class Piece:
+    """A finished utterance in the lane history."""
 
-    dst: list[str]
-    src: list[str]
-    broken: bool = False  # the other lane spoke: the next utterance starts a new turn
-    gen: int = 0
-    refined: tuple[int, str] | None = None  # whole-turn re-translation of the first N utterances
+    id: int
+    src: str
+    dst: str  # fast translation (the source itself without a translator)
+    untranslated: bool = False
+    refined: str | None = None  # careful translation; "" = merged into the refined text of a previous piece
+    refine_done: bool = False  # the careful pass has handled it (refined, merged, failed or skipped)
+    at: float = 0.0  # when it became final (store clock)
+    ver: int = 0  # store version of the last change (control panel history sync)
+
+    @property
+    def shown(self) -> str:
+        return self.refined if self.refined is not None else (self.dst or self.src)
+
+
+@dataclass(slots=True)
+class RefineJob:
+    lane: Lane
+    ids: list[int]
+    src: str
+    fast: str
+    context: list[tuple[str, str]]
+
+
+HIST_MAX = 2000
+REFINE_SCOPES: tuple[Scope, ...] = ("utterance", "turn", "all")  # scopes that show finished text
 
 
 class SubtitleStore:
@@ -89,7 +118,15 @@ class SubtitleStore:
         self.send = send
         self.clock = clock
         self.cur: dict[Lane, Shown | None] = {ln: None for ln in LANES}
-        self.prev: dict[Lane, tuple[int, str] | None] = {ln: None for ln in LANES}
+        self.hist: dict[Lane, list[Piece]] = {ln: [] for ln in LANES}
+        self.dropped: dict[Lane, int] = {ln: 0 for ln in LANES}  # pieces trimmed from the front
+        # absolute piece numbers (dropped + index)
+        self.view_start: dict[Lane, int] = {ln: 0 for ln in LANES}  # after a clear
+        self.turn_start: dict[Lane, int] = {ln: 0 for ln in LANES}
+        self.prev_turn_start: dict[Lane, int] = {ln: 0 for ln in LANES}
+        self.turn_broken: dict[Lane, bool] = {ln: False for ln in LANES}
+        self.last_final_at: dict[Lane, float | None] = {ln: None for ln in LANES}
+        self.ver = 0
         self.views: dict[Lane, LaneView] = {}
         for ln in LANES:
             st = cfg.overlay.lane(ln)
@@ -100,38 +137,14 @@ class SubtitleStore:
         self.paused = False
         self.labels = {ln: self._label(ln) for ln in LANES}
         self.scope: dict[Lane, Scope] = {ln: cfg.overlay.lane(ln).scope for ln in LANES}
-        self._turn_gen = 0
-        self.turn: dict[Lane, Turn] = {ln: self._new_turn() for ln in LANES}
         self.hidden_all = False
         self.assist_on = cfg.assist.enabled
         self.assist_text: str | None = None
         self.assist_at = 0.0
-
-    def _new_turn(self) -> Turn:
-        self._turn_gen += 1
-        return Turn([], [], gen=self._turn_gen)
-
-    # ------------------------------------------------------------------ whole-turn refinement
-
-    def turn_job(self, ln: Lane) -> tuple[int, int, str] | None:
-        """(turn gen, utterances covered, joined source) when a turn of ≥ 2 finished utterances can be
-        re-translated as one coherent text; None otherwise."""
-        cur = self.cur[ln]
-        if self.scope[ln] != "turn" or cur is None or not cur.final:
-            return None
-        t = self.turn[ln]
-        if not t.dst:
-            return None
-        src = " ".join(x for x in [*t.src, cur.src] if x)
-        return (t.gen, len(t.dst) + 1, src) if src else None
-
-    def apply_turn_refined(self, ln: Lane, gen: int, count: int, text: str) -> bool:
-        t = self.turn[ln]
-        if t.gen != gen or not text.strip():
-            return False  # the turn has ended meanwhile
-        t.refined = (count, text.strip())
-        self._emit(ln)
-        return True
+        self.on_finished: Callable[[Lane], None] | None = None  # a piece entered the history
+        self.refine_enabled = False  # set by the app when a careful translator is available
+        self.notice_text: str | None = None  # start-up progress, drawn where the subtitles appear
+        self.preview_until: float | None = None
 
     def _label(self, lane: Lane) -> str | None:
         st = self.cfg.overlay.lane(lane)
@@ -140,6 +153,45 @@ class SubtitleStore:
         src, dst = self.cfg.lane_langs(lane)
         return f"{short_tag(dst)} ⟵ {short_tag(src)}"
 
+    # ------------------------------------------------------------------ history helpers
+
+    def _end(self, ln: Lane) -> int:
+        return self.dropped[ln] + len(self.hist[ln])
+
+    def _slice(self, ln: Lane, a: int, b: int | None = None) -> list[Piece]:
+        off = self.dropped[ln]
+        lo = max(0, a - off)
+        hi = len(self.hist[ln]) if b is None else max(0, b - off)
+        return self.hist[ln][lo:hi]
+
+    def _find(self, ln: Lane, utt_id: int) -> Piece | None:
+        for p in reversed(self.hist[ln][-20:]):
+            if p.id == utt_id:
+                return p
+        return None
+
+    def _bump(self, p: Piece) -> None:
+        self.ver += 1
+        p.ver = self.ver
+
+    def _finish(self, ln: Lane, cur: Shown) -> None:
+        """The open utterance becomes a history piece."""
+        self.cur[ln] = None
+        if not (cur.dst or cur.src):
+            return
+        p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock())
+        p.refine_done = cur.untranslated or not self.refine_enabled  # nothing to refine
+        self._bump(p)
+        h = self.hist[ln]
+        h.append(p)
+        if len(h) > HIST_MAX:
+            cut = len(h) - HIST_MAX
+            del h[:cut]
+            self.dropped[ln] += cut
+        self.last_final_at[ln] = p.at
+        if self.on_finished is not None:
+            self.on_finished(ln)
+
     # ------------------------------------------------------------------ snapshot for (re)connect
 
     def snapshot(self) -> list[Message]:
@@ -147,21 +199,49 @@ class SubtitleStore:
             "t": "hello", "v": 1, "font_family": self.cfg.overlay.font_family,
             "x11_bypass_wm": self.cfg.overlay.x11_bypass_wm,
             "lanes": {**{ln: style_dict(self.cfg.overlay.lane(ln)) for ln in LANES},
-                      "assist": style_dict(self.cfg.overlay.assist)},
+                      "assist": style_dict(self.cfg.overlay.assist), "notice": self._notice_style()},
         }]
         for ln in LANES:
             msgs.append(self._placement(ln))
             msgs.append({"t": "visibility", "lane": ln, "visible": self._effective(ln)})
-            if self.cur[ln] is not None:
-                msgs.append(self._sub(ln))
+            sub = self._sub(ln)
+            if sub is not None:
+                msgs.append(sub)
         a = self.cfg.overlay.assist
         msgs.append({"t": "placement", "lane": "assist", "monitor": a.monitor, "anchor": a.anchor,
                      "margin_pct": a.margin_pct})
         msgs.append({"t": "visibility", "lane": "assist", "visible": self._assist_visible()})
         if self.assist_text:
             msgs.append(self._assist_msg())
+        if self.notice_text:
+            msgs += self._notice_msgs()
         msgs.append({"t": "status", "state": self.status[0], "msg": self.status[1]})
         return msgs
+
+    # ------------------------------------------------------------------ start-up notice
+
+    def _notice_style(self) -> dict[str, Any]:
+        inc = self.cfg.overlay.incoming
+        return {**style_dict(inc), "font_px": max(12, round(inc.font_px * 0.6)), "color": "#E8E8E8",
+                "background": "rgba(0,0,0,0.5)", "show_source": False, "show_previous": False,
+                "max_lines": 2, "label": False}
+
+    def _notice_msgs(self) -> list[Message]:
+        v = self.views["incoming"]
+        return [{"t": "placement", "lane": "notice", "monitor": v.monitor, "anchor": v.anchor,
+                 "margin_pct": v.margin_pct},
+                {"t": "visibility", "lane": "notice", "visible": not self.hidden_all},
+                {"t": "sub", "lane": "notice", "id": 0, "rev": 0, "text": self.notice_text or "", "src": "",
+                 "final": True, "unstable_from": None, "untranslated": False, "prev": None, "label": None,
+                 "max_lines": 2, "refined": []}]
+
+    def set_notice(self, text: str | None) -> None:
+        self.notice_text = text
+        if text:
+            for m in self._notice_msgs():
+                self.send(m)
+        else:
+            self.send({"t": "clear", "lane": "notice"})
 
     # ------------------------------------------------------------------ subtitle inputs
 
@@ -169,10 +249,16 @@ class SubtitleStore:
         cur = self.cur[ln]
         return cur is None or cur.id != utt_id
 
+    def _known(self, ln: Lane, utt_id: int) -> bool:
+        h = self.hist[ln]
+        return bool(h) and utt_id <= h[-1].id
+
     def on_asr(self, ev: AsrPartial | AsrFinal) -> None:
         ln = ev.lane
         if isinstance(ev, AsrFinal) and not ev.text and self._is_new(ln, ev.utt_id):
             return  # noise: nothing was shown for it, keep the screen as is
+        if self._is_new(ln, ev.utt_id) and self._known(ln, ev.utt_id):
+            return  # late ASR event of an utterance that is already finished
         cur = self._ensure(ln, ev.utt_id)
         if cur is None:
             return
@@ -182,18 +268,22 @@ class SubtitleStore:
             cur.final_at = self.clock()
             if not ev.text and not cur.dst:
                 self.cur[ln] = None  # nothing was said (noise): keep the previous state
+                self._emit(ln)
                 return
         self._emit(ln)
 
     def on_mt(self, r: MtResult) -> None:
         ln = r.lane
         cur = self.cur[ln]
-        p = self.prev[ln]
-        if cur is not None and r.utt_id < cur.id:
-            # late refinement of the previous utterance
-            if r.final and p is not None and p[0] == r.utt_id and r.text:
-                self.prev[ln] = (r.utt_id, r.text)
+        if self._is_new(ln, r.utt_id) and self._known(ln, r.utt_id):
+            # late final of a finished utterance (hybrid: Claude after local)
+            p = self._find(ln, r.utt_id)
+            if r.final and p is not None and r.text and p.refined is None:
+                p.dst, p.untranslated = r.text, r.untranslated
+                self._bump(p)
                 self._emit(ln)
+            return
+        if cur is not None and r.utt_id < cur.id:
             return
         if r.final and not r.text and self._is_new(ln, r.utt_id):
             return
@@ -209,9 +299,7 @@ class SubtitleStore:
             cur.final_at = self.clock()
             if r.src_text:
                 cur.src = r.src_text
-            if not r.text and not cur.src:
-                self.cur[ln] = None
-                return
+            self._finish(ln, cur)
         self._emit(ln)
 
     def discard(self, lane: Lane, utt_id: int) -> None:
@@ -219,13 +307,13 @@ class SubtitleStore:
         cur = self.cur[lane]
         if cur is not None and cur.id == utt_id:
             self.cur[lane] = None
-            if self.prev[lane] is None:
-                self.send({"t": "clear", "lane": lane})
-            else:
-                pid, ptext = self.prev[lane]  # type: ignore[misc]
-                self.cur[lane] = Shown(pid, dst=ptext, final=True, asr_final=True, final_at=self.clock())
-                self.prev[lane] = None
-                self._emit(lane)
+        else:
+            p = self._find(lane, utt_id)
+            if p is None:
+                return
+            self.hist[lane].remove(p)
+            self.ver += 1
+        self._emit(lane)
 
     def _ensure(self, ln: Lane, utt_id: int) -> Shown | None:
         if self.paused:
@@ -236,92 +324,236 @@ class SubtitleStore:
         if cur is not None and utt_id < cur.id:
             return None  # stale event of an older utterance
         other: Lane = "outgoing" if ln == "incoming" else "incoming"
-        self.turn[other].broken = True  # this lane speaks now: the other side's turn is over
-        t = self.turn[ln]
-        gap = cur is not None and self.clock() - cur.final_at > self.cfg.overlay.lane(ln).turn_gap_sec
-        new_turn = t.broken or gap or cur is None
-        if new_turn:
-            self.turn[ln] = self._new_turn()
+        self.turn_broken[other] = True  # this lane speaks now: the other side's turn is over
         if cur is not None:
-            if self.scope[ln] == "turn" and not new_turn and (cur.dst or cur.src):
-                t.dst.append(cur.dst or cur.src)
-                t.src.append(cur.src)
-                self.prev[ln] = None
-            elif self.scope[ln] == "turn":
-                # the finished turn stays visible as the dimmed "previous" line: context is not lost
-                whole = self._turn_text(t, cur)
-                keep = self.cfg.overlay.lane(ln).show_previous and whole
-                self.prev[ln] = (cur.id, whole) if keep else None
-            else:
-                keep = self.cfg.overlay.lane(ln).show_previous and (cur.dst or cur.src)
-                self.prev[ln] = (cur.id, cur.dst or cur.src) if keep else None
+            self._finish(ln, cur)  # its translation final may still arrive (then it updates the piece)
+        last = self.last_final_at[ln]
+        gap = last is not None and self.clock() - last > self.cfg.overlay.lane(ln).turn_gap_sec
+        if self.turn_broken[ln] or gap:
+            self.prev_turn_start[ln] = self.turn_start[ln]
+            self.turn_start[ln] = self._end(ln)
+            self.turn_broken[ln] = False
         new = Shown(utt_id)
         self.cur[ln] = new
         return new
 
     def tick(self) -> None:
-        """Fade lanes that have been silent for ``fade_after_sec`` after a final."""
+        """Fade lanes that have been silent for ``fade_after_sec`` after a final (0 = never)."""
         now = self.clock()
         fade = self.cfg.segment.fade_after_sec
         for ln in LANES:
-            cur = self.cur[ln]
-            if fade > 0 and cur is not None and cur.asr_final and now - cur.final_at >= fade:
-                self.cur[ln] = None
-                self.prev[ln] = None
-                self.turn[ln] = self._new_turn()
-                self.send({"t": "clear", "lane": ln})
+            last = self.last_final_at[ln]
+            if fade > 0 and self.cur[ln] is None and last is not None and now - last >= fade \
+                    and self.view_start[ln] < self._end(ln):
+                self._clear(ln)
         if self.assist_text and now - self.assist_at >= self.cfg.assist.show_sec:
             self.clear_assist()
+        if self.preview_until is not None and now >= self.preview_until:
+            self.preview_until = None
+            for ln in LANES:
+                self.send({"t": "visibility", "lane": ln, "visible": self._effective(ln)})
+                self._emit(ln)
+
+    def _clear(self, ln: Lane) -> None:
+        self.cur[ln] = None
+        end = self._end(ln)
+        self.view_start[ln] = self.turn_start[ln] = self.prev_turn_start[ln] = end
+        self.send({"t": "clear", "lane": ln})
 
     def clear_all(self) -> None:
         for ln in LANES:
-            if self.cur[ln] is not None or self.prev[ln] is not None:
-                self.cur[ln] = None
-                self.prev[ln] = None
-                self.turn[ln] = self._new_turn()
-                self.send({"t": "clear", "lane": ln})
+            if self.cur[ln] is not None or self.view_start[ln] < self._end(ln):
+                self._clear(ln)
         self.clear_assist()
 
-    @staticmethod
-    def _turn_text(t: Turn, cur: Shown) -> str:
-        parts = [*t.dst, cur.dst or cur.src]
-        start, lead = 0, ""
-        if t.refined is not None and t.refined[0] <= len(parts):
-            start, lead = t.refined  # coherent re-translation replaces the piecewise one
-        return " ".join(([lead] if lead else []) + [p for p in parts[start:] if p])
+    # ------------------------------------------------------------------ careful second pass (DL-42)
 
-    def _sub(self, ln: Lane) -> Message:
-        cur = self.cur[ln]
-        assert cur is not None
-        prev = self.prev[ln]
-        text, src, unstable = cur.dst, cur.src, cur.unstable_from
+    def refine_job(self, ln: Lane) -> RefineJob | None:
+        """The oldest block of finished, settled pieces the careful pass has not handled yet."""
+        rc = self.cfg.mt.refine
+        if self.scope[ln] not in REFINE_SCOPES:
+            return None
+        h = self.hist[ln]
+        i = next((k for k, p in enumerate(h) if not p.refine_done), None)
+        if i is None:
+            return None
+        now = self.clock()
+        speaking = self.cur[ln] is not None
+        block: list[Piece] = []
+        chars = 0
+        waiting = False  # the block stopped mid-sentence before a piece that is not ready yet
+        full = False
+        for k in range(i, len(h)):
+            p = h[k]
+            if k == len(h) - 1 and not speaking and now - p.at < rc.settle_sec:
+                waiting = True  # the newest piece is fresh: the speaker may go on with the same sentence
+                break
+            if block and chars + len(p.src) > rc.max_chars:
+                full = True
+                break
+            block.append(p)
+            chars += len(p.src) + 1
+            if _ends_sentence(p.src):
+                break
+        else:
+            waiting = speaking or now - h[-1].at < 3 * rc.settle_sec
+        if not block or (waiting and not full and not _ends_sentence(block[-1].src)):
+            return None  # mid-sentence: the next utterance probably finishes it
+        ctx: list[tuple[str, str]] = []
+        for p in reversed(h[:i]):
+            if len(ctx) >= rc.context_blocks:
+                break
+            if p.refined:
+                ctx.append((p.src, p.refined))
+        ctx.reverse()
+        return RefineJob(ln, [p.id for p in block], " ".join(p.src for p in block if p.src),
+                         " ".join(p.dst for p in block if p.dst), ctx)
+
+    def apply_refined(self, ln: Lane, ids: list[int], text: str | None) -> bool:
+        """Careful translation of the pieces ``ids`` (None/empty = failed: keep the fast text)."""
+        h = self.hist[ln]
+        by_id = {p.id: p for p in h[-200:]}
+        pieces = [by_id[i] for i in ids if i in by_id]
+        if len(pieces) != len(ids):
+            return False  # trimmed meanwhile
+        # the merged block was joined from several pieces: src of the first piece keeps them all
+        if text and text.strip():
+            pieces[0].refined = text.strip()
+            if len(pieces) > 1:
+                pieces[0].src = " ".join(p.src for p in pieces if p.src)
+            for p in pieces[1:]:
+                p.refined = ""
+                p.src = ""
+        for p in pieces:
+            p.refine_done = True
+            self._bump(p)
+        self._emit(ln)
+        return True
+
+    # ------------------------------------------------------------------ rendering
+
+    def _window(self, ln: Lane) -> tuple[list[Piece], list[Piece] | None, int]:
+        """(pieces shown before the open utterance, previous block for the dimmed line, max_lines)."""
         style = self.cfg.overlay.lane(ln)
-        max_lines = style.max_lines
         scope = self.scope[ln]
+        end = self._end(ln)
+        vs = self.view_start[ln]
+        if scope == "all":
+            return self._slice(ln, max(vs, end - 60)), None, style.turn_max_lines
         if scope == "turn":
-            t = self.turn[ln]
-            text = self._turn_text(t, Shown(cur.id, dst=cur.dst))
-            refined_all = t.refined is not None and t.refined[0] > len(t.dst)
-            if unstable is not None:
-                unstable = None if refined_all or not cur.dst else unstable + len(text) - len(cur.dst)
-            src = " ".join([*(x for x in t.src if x), cur.src]).strip()
-            max_lines = style.turn_max_lines
-        elif scope == "sentence":
+            ts = max(vs, self.turn_start[ln])
+            prev = self._slice(ln, max(vs, self.prev_turn_start[ln]), ts) if style.show_previous else None
+            return self._slice(ln, ts), prev or None, style.turn_max_lines
+        if scope == "line":
+            return self._slice(ln, max(vs, end - 3)), None, 1
+        # utterance / sentence: the open utterance, or the last finished one while silent
+        last = self._slice(ln, max(vs, end - 1))
+        shown = [] if self.cur[ln] is not None else last
+        before = self._slice(ln, max(vs, end - (1 if self.cur[ln] is not None else 2)), end - len(shown))
+        prev = before if style.show_previous and scope == "utterance" else None
+        return shown, prev or None, style.max_lines
+
+    def _sub(self, ln: Lane) -> Message | None:
+        cur = self.cur[ln]
+        pieces, prev, max_lines = self._window(ln)
+        if cur is None and not pieces:
+            return None
+        parts: list[tuple[str, str]] = []  # (text, kind)
+        for p in pieces:
+            t = p.shown
+            if t:
+                parts.append((t, "refined" if p.refined else "fast"))
+        cur_text = cur.dst if cur is not None else ""
+        if cur_text:
+            parts.append((cur_text, "cur"))
+        text, unstable = "", None
+        refined: list[list[int]] = []
+        for t, kind in parts:
+            if text:
+                text += " "
+            a = len(text)
+            text += t
+            if kind == "refined":
+                if refined and refined[-1][1] == a - 1:
+                    refined[-1][1] = len(text)  # contiguous with the previous range
+                else:
+                    refined.append([a, len(text)])
+            elif kind == "cur" and cur is not None and cur.unstable_from is not None:
+                unstable = a + cur.unstable_from
+        srcs = [p.src for p in pieces if p.src] + ([cur.src] if cur is not None and cur.src else [])
+        src = " ".join(srcs)
+        scope = self.scope[ln]
+        if scope == "sentence":
             text, start = last_sentence(text)
+            refined = [[max(0, a - start), b - start] for a, b in refined if b > start]
             if unstable is not None:
                 unstable = max(0, unstable - start)
             src, _ = last_sentence(src)
         if src == text:
             src = ""  # no translation (translator "none" or same language): don't repeat the line
+        untranslated = bool(cur.untranslated) if cur is not None else bool(pieces and pieces[-1].untranslated)
+        if len(pieces) + (cur is not None) > 1:
+            untranslated = False  # several pieces: untranslated ones simply show their source text
+        prev_text = " ".join(p.shown for p in prev if p.shown) if prev else None
+        last_id = cur.id if cur is not None else pieces[-1].id
         return {
-            "t": "sub", "lane": ln, "id": cur.id, "rev": cur.rev, "text": text, "src": src,
-            "final": cur.final, "unstable_from": unstable, "untranslated": cur.untranslated,
-            "prev": prev[1] if prev else None, "label": self.labels[ln], "max_lines": max_lines,
+            "t": "sub", "lane": ln, "id": last_id, "rev": cur.rev if cur is not None else 0, "text": text,
+            "src": src, "final": cur is None, "unstable_from": unstable, "untranslated": untranslated,
+            "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
+            "refined": refined,
         }
 
     def _emit(self, ln: Lane) -> None:
-        if self.cur[ln] is not None:
-            self.send(self._sub(ln))
+        sub = self._sub(ln)
+        if sub is not None:
+            self.send(sub)
+        elif self.cur[ln] is None:
+            self.send({"t": "clear", "lane": ln})
+
+    # ------------------------------------------------------------------ live settings
+
+    def restyle(self) -> None:
+        """The overlay settings changed (control panel): resend styles, placement and subtitles."""
+        for ln in LANES:
+            st = self.cfg.overlay.lane(ln)
+            self.scope[ln] = st.scope
+            self.labels[ln] = self._label(ln)
+            if not self.share_active:
+                v = self.views[ln]
+                v.monitor, v.anchor, v.margin_pct = st.monitor, st.anchor, st.margin_pct
+                v.visible = st.visible and self.cfg.lane_enabled(ln)
+        for m in self.snapshot():
+            if m["t"] != "status":
+                self.send(m)
+        for ln in LANES:
+            if self._sub(ln) is None:
+                self.send({"t": "clear", "lane": ln})
+
+    def preview(self, lane: str = "incoming") -> None:
+        """Sample subtitles to judge the look (control panel "Show example")."""
+        ln: Lane = "outgoing" if lane == "outgoing" else "incoming"
+        ru = self.cfg.session.mine in ("ru", "uk", "be")
+        done = "Так выглядит уточнённый перевод." if ru else "This is how refined text looks."
+        fast = "А так — быстрый, он ещё может измениться" if ru else "And this is fast text, it may still change"
+        text = f"{done} {fast}"
+        self.preview_until = self.clock() + 6.0
+        self.send({"t": "visibility", "lane": ln, "visible": not self.hidden_all})
+        self.send({"t": "sub", "lane": ln, "id": 0, "rev": 0, "text": text, "src": "Original speech is shown here",
+                   "final": False, "unstable_from": text.rindex(" ") + 1, "untranslated": False,
+                   "prev": "Предыдущая фраза" if ru else "The previous sentence", "label": self.labels[ln],
+                   "max_lines": self.cfg.overlay.lane(ln).turn_max_lines, "refined": [[0, len(done)]]})
+
+    # ------------------------------------------------------------------ history for the control panel
+
+    def history(self, ln: Lane, since: int = 0) -> dict[str, Any]:
+        """Pieces changed after version ``since`` (absolute numbers ``n``) and the open utterance."""
+        off = self.dropped[ln]
+        items = [{"n": off + k, "id": p.id, "src": p.src, "fast": p.dst, "refined": p.refined,
+                  "done": p.refine_done, "untranslated": p.untranslated}
+                 for k, p in enumerate(self.hist[ln]) if p.ver > since]
+        cur = self.cur[ln]
+        return {"ver": self.ver, "items": items,
+                "open": {"id": cur.id, "src": cur.src, "text": cur.dst} if cur is not None else None}
 
     # ------------------------------------------------------------------ visibility / placement
 
@@ -347,6 +579,8 @@ class SubtitleStore:
         for ln in LANES:
             self.send({"t": "visibility", "lane": ln, "visible": self._effective(ln)})
         self.send({"t": "visibility", "lane": "assist", "visible": self._assist_visible()})
+        if self.notice_text:
+            self.send({"t": "visibility", "lane": "notice", "visible": not self.hidden_all})
         return self.hidden_all
 
     def set_scope(self, lanes: list[Lane], scope: str) -> dict[str, str]:

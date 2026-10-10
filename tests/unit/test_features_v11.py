@@ -80,35 +80,85 @@ def test_scope_turn_ends_after_long_silence() -> None:
     assert subs(out)[-1]["text"] == "Два."
 
 
-def test_turn_refinement_replaces_piecewise_translation() -> None:
+def test_refine_job_takes_settled_sentences_in_order() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
+    st.refine_enabled = True
     final(st, "incoming", 1, "I think", "Я думаю", 1)
-    assert st.turn_job("incoming") is None  # one utterance: nothing to merge
-    clock.t += 1
+    assert st.refine_job("incoming") is None  # fresh and mid-sentence
+    clock.t += 0.5
     final(st, "incoming", 2, "we should go.", "мы должны идти.", 2)
-    job = st.turn_job("incoming")
-    assert job is not None and job[1:] == (2, "I think we should go.")
-    assert st.apply_turn_refined("incoming", job[0], job[1], "Думаю, нам пора.")
-    assert subs(out)[-1]["text"] == "Думаю, нам пора."
-    # the next utterance is appended after the refined head while it is being spoken
+    assert st.refine_job("incoming") is None  # the newest piece has not settled yet
+    clock.t += 2
+    job = st.refine_job("incoming")
+    assert job is not None and job.ids == [1, 2] and job.src == "I think we should go."
+    assert job.fast == "Я думаю мы должны идти." and job.context == []
+    assert st.apply_refined("incoming", job.ids, "Думаю, нам пора.")
+    m = subs(out)[-1]
+    assert m["text"] == "Думаю, нам пора." and m["refined"] == [[0, len("Думаю, нам пора.")]]
+    assert st.refine_job("incoming") is None
+    # the next utterance appears after the refined text, in the fast colour, with its unstable tail
     st.on_asr(AsrPartial("incoming", 3, "Now", 0, 0.0))  # type: ignore[arg-type]
     st.on_mt(MtResult("incoming", 3, 3, "Сейчас", False, "local", unstable_from=0))
     m = subs(out)[-1]
     assert m["text"] == "Думаю, нам пора. Сейчас" and m["unstable_from"] == len("Думаю, нам пора. ")
+    assert m["refined"] == [[0, len("Думаю, нам пора.")]]
+    st.on_asr(AsrFinal("incoming", 3, "Now we go.", 1.0))  # type: ignore[arg-type]
+    st.on_mt(MtResult("incoming", 3, 4, "Теперь идём.", True, "local"))
+    clock.t += 2
+    job = st.refine_job("incoming")
+    assert job is not None and job.ids == [3] and job.context == [("I think we should go.", "Думаю, нам пора.")]
 
 
-def test_stale_turn_refinement_is_ignored() -> None:
-    st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
+def test_failed_refinement_keeps_fast_text_and_moves_on() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "all"}})
+    st.refine_enabled = True
     final(st, "incoming", 1, "One.", "Один.", 1)
-    clock.t += 1
     final(st, "incoming", 2, "Two.", "Два.", 2)
-    job = st.turn_job("incoming")
+    clock.t += 2
+    job = st.refine_job("incoming")
+    assert job is not None and job.ids == [1]
+    st.apply_refined("incoming", job.ids, None)
+    job = st.refine_job("incoming")
+    assert job is not None and job.ids == [2]
+    st.apply_refined("incoming", job.ids, "Два!")
+    m = subs(out)[-1]
+    assert m["text"] == "Один. Два!" and m["refined"] == [[6, 10]]
+
+
+def test_no_refinement_in_line_and_sentence_scopes() -> None:
+    st, _out, clock = make(overlay={"incoming": {"scope": "line"}})
+    st.refine_enabled = True
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    clock.t += 5
+    assert st.refine_job("incoming") is None
+
+
+def test_scope_all_accumulates_across_turns_and_line_keeps_one_line() -> None:
+    st, out, clock = make(overlay={"incoming": {"scope": "all", "turn_max_lines": 9}})
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "outgoing", 1, "Да", "Yes", 2)
+    clock.t += 30
+    final(st, "incoming", 2, "Two.", "Два.", 3)
+    m = subs(out)[-1]
+    assert m["text"] == "Один. Два." and m["max_lines"] == 9 and m["prev"] is None
+    st.set_scope(["incoming"], "line")
+    m = subs(out)[-1]
+    assert m["max_lines"] == 1 and m["text"].endswith("Два.")
+
+
+def test_history_reports_changes_since_a_version() -> None:
+    st, _out, clock = make(overlay={"incoming": {"scope": "all"}})
+    st.refine_enabled = True
+    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 2, "Two.", "Два.", 2)
+    h = st.history("incoming")
+    assert [i["fast"] for i in h["items"]] == ["Один.", "Два."] and h["open"] is None
+    clock.t += 2
+    job = st.refine_job("incoming")
     assert job is not None
-    final(st, "outgoing", 1, "Да", "Yes", 3)
-    clock.t += 1
-    final(st, "incoming", 3, "Three.", "Три.", 4)  # a new turn began meanwhile
-    assert not st.apply_turn_refined("incoming", job[0], job[1], "Один, два.")
-    assert subs(out)[-1]["text"] == "Три."
+    st.apply_refined("incoming", job.ids, "Раз.")
+    h2 = st.history("incoming", h["ver"])
+    assert [(i["n"], i["refined"]) for i in h2["items"]] == [(0, "Раз.")]
 
 
 def test_defaults_never_fade_and_keep_previous_turn() -> None:
@@ -136,7 +186,8 @@ def test_fade_is_configurable() -> None:
 def test_set_scope_cycles_and_validates() -> None:
     st, _out, _ = make()
     assert st.scope["incoming"] == "turn"  # default: the whole turn accumulates (DL-39)
-    assert st.set_scope(["incoming"], "next") == {"incoming": "sentence"}
+    assert st.set_scope(["incoming"], "next") == {"incoming": "all"}
+    assert st.set_scope(["incoming"], "next") == {"incoming": "line"}
     assert st.set_scope(["incoming", "outgoing"], "sentence") == {"incoming": "sentence", "outgoing": "sentence"}
     with pytest.raises(ValueError):
         st.set_scope(["incoming"], "everything")

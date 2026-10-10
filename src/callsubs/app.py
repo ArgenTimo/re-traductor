@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import os
 import signal
 import sys
@@ -17,8 +16,8 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -40,9 +39,12 @@ from callsubs.hotkeys import HotkeyManager
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
 from callsubs.mt import hybrid
 from callsubs.mt.glossary import Glossary
+from callsubs.mt.refine import ChatTranslator, Refiner, RefineRecord
 from callsubs.mt.scheduler import LaneTranslator, PriorityGate, SchedParams
 from callsubs.segment import PipelineParams, SegmentParams, SpeechPipeline
+from callsubs.sessionlog import SessionLog, prune
 from callsubs.sharewatch import ShareWatcher
+from callsubs.startup import Startup
 from callsubs.subtitles import SubtitleStore
 
 log = logs.get("app")
@@ -70,15 +72,16 @@ def make_vad() -> VadModel:
     return EnergyVad()
 
 
-TURN_REFINE_MAX_CHARS = 700  # longer turns keep the piecewise translation (prompt cost, VRAM ctx)
-
-
 def _warm_up_asr(asr: StreamingASR) -> None:
     """One silent decode (CUDA kernels, onnxruntime arenas), then a fresh stream."""
     with contextlib.suppress(Exception):
         asr.accept(np.zeros(16000 * 2 // 3, dtype=np.float32))
         asr.poll()
         asr.reset()
+
+
+def _ms(a: float | None, b: float | None) -> float | None:
+    return round((a - b) * 1000) if a is not None and b is not None else None
 
 
 def _nice_thread(increment: int) -> None:
@@ -96,12 +99,14 @@ class LaneRuntime:
     utt_start_wall: dict[int, float] = field(default_factory=dict)
     open_utt: int | None = None
     speech_end_wall: float = 0.0
+    speech_start_lag: float | None = None  # lag of the last VAD speech start (session audio log)
 
 
 class App:
     def __init__(self, cfg: Config, overlay_cmd: list[str] | None = None, tray: bool = True,
-                 overlay: bool = True, hotkeys: bool = True) -> None:
+                 overlay: bool = True, hotkeys: bool = True, config_path: Path | None = None) -> None:
         self.cfg = cfg
+        self.config_path = config_path
         self.stop_event = asyncio.Event()
         self.overlay_server = OverlayServer(snapshot=self._snapshot, on_message=self._on_overlay)
         self.store = SubtitleStore(cfg, self.overlay_server.broadcast)
@@ -123,16 +128,25 @@ class App:
         self.children: dict[str, asyncio.subprocess.Process] = {}
         self._tasks: list[asyncio.Task[Any]] = []
         self._bg: set[asyncio.Future[Any]] = set()
-        self._turn_job: asyncio.Task[None] | None = None
-        self._transcript: Any = None
+        self.refiner: Refiner | None = None
+        self.slog: SessionLog | None = None
         self.plan: hybrid.MtPlan | None = None
         self.started = time.monotonic()
+        self.startup = Startup(self.store.set_notice if cfg.ui.startup_notice else None,
+                               mine=cfg.session.mine)
 
     # ================================================================== startup
 
     async def setup(self) -> None:
         paths.ensure_runtime_dir()
         await self.control.start()
+        # the overlay first: start-up progress is shown where the subtitles will appear
+        await self.overlay_server.start()
+        if self.want_overlay:
+            self._spawn_child("overlay", self.overlay_cmd or [
+                sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
+                "--socket", str(self.overlay_server.path)])
+        st = self.startup
         self.plan = await hybrid.resolve_mode(self.cfg)
         log.info("translator", mode=self.plan.mode, reason=self.plan.reason)
         enabled = [ln for ln in LANES if self.cfg.lane_enabled(ln)]
@@ -144,14 +158,22 @@ class App:
         loop = asyncio.get_running_loop()
         # translation servers load their models while the ASR model loads below (faster start)
         tsets = {ln: self.factory.lane_set(self.plan, ln) for ln in enabled}
+        if self.plan.mode == "none":
+            st.skip("translator")
+        else:
+            st.begin("translator", self.plan.mode)
         await self.factory.start_all()
         self._background(self._warm_up_translation())
+        st.begin("asr", (choices[enabled[0]].model or "") if enabled else "")
         for ln in enabled:
             ex = ThreadPoolExecutor(1, thread_name_prefix=f"asr-{ln}",
                                     initializer=_nice_thread, initargs=(0 if ln == "incoming" else 5,))
             asr: StreamingASR = await loop.run_in_executor(
                 ex, create_asr, self.cfg, ln, choices[ln], threads_for(self.cfg, ln, choices))
+            st.done("asr")
+            st.begin("asr_warmup")
             await loop.run_in_executor(ex, _warm_up_asr, asr)
+            st.done("asr_warmup")
             pipe = SpeechPipeline(ln, asr, make_vad(), params)
             src, dst = self.cfg.lane_langs(ln)
             tset = tsets[ln]
@@ -173,25 +195,22 @@ class App:
             inc, out = self.lanes["incoming"].pipeline, self.lanes["outgoing"].pipeline
             gate_db = self.cfg.audio.mic_gate_dbfs
             out.gate.suppressed = lambda: inc.speaking and out.level_db < gate_db
-        if self.cfg.session.save_transcript:
-            # speech text: private to the user (dir 0700, file 0600 regardless of umask)
-            tdir = paths.transcripts_dir()
-            tdir.mkdir(mode=0o700, parents=True, exist_ok=True)
-            tdir.chmod(0o700)
-            fn = tdir / f"{datetime.now():%Y%m%d-%H%M%S}.jsonl"
-            fd = os.open(fn, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
-            self._transcript = os.fdopen(fd, "a", encoding="utf-8")
-            log.info("saving transcript", path=str(fn))
+        s = self.cfg.session
+        with contextlib.suppress(OSError):
+            if n := prune(s.keep_days):
+                log.info("old session logs deleted", count=n)
+        if s.save_transcript or s.save_audio:
+            # speech text and sound: private to the user (dir 0700, files 0600 regardless of umask)
+            self.slog = SessionLog(self.cfg, {
+                "their": s.their, "mine": s.mine, "translator": self.plan.mode,
+                "asr": {ln: choices[ln].model for ln in enabled}, "lanes": enabled,
+                "scope": self.cfg.overlay.incoming.scope, "refine": self.cfg.mt.refine.model_dump()})
 
     async def start(self) -> None:
-        await self.overlay_server.start()
         if assist_available(self.cfg) and "incoming" in self.lanes:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
             self._background(self._start_assistant())
-        if self.want_overlay:
-            self._spawn_child("overlay", self.overlay_cmd or [
-                sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
-                "--socket", str(self.overlay_server.path)])
+        self._setup_refiner()
         if self.want_tray:
             self._spawn_child("tray", [sys.executable, "-m", "callsubs.tray"], restart=False)
         for ln, lane in self.lanes.items():
@@ -207,10 +226,16 @@ class App:
         self.watcher = DefaultDeviceWatcher([lane.capture for lane in self.lanes.values()])
         self._tasks.append(asyncio.create_task(self.watcher.run(), name="device-watcher"))
         self._tasks.append(asyncio.create_task(self._ticker(), name="ticker"))
+        if self.refiner is not None:
+            self._tasks.append(asyncio.create_task(self.refiner.run(), name="refiner"))
         method = await self.hotkeys.start() if self.want_hotkeys else "off"
         if paths.on_battery():
             log.warning("on battery: CPU/GPU are power-limited, expect slower subtitles — plug in the charger")
-        log.info("ready", lanes=list(self.lanes), hotkeys=method, overlay_socket=str(self.overlay_server.path))
+            self.startup.warn("battery")
+        self.startup.done("capture")
+        self.startup.ready()
+        log.info("ready", lanes=list(self.lanes), hotkeys=method, overlay_socket=str(self.overlay_server.path),
+                 startup_ms=self.startup.total_ms())
 
     # ================================================================== lane processing
 
@@ -225,6 +250,8 @@ class App:
                 continue
             pcm = np.concatenate([f.pcm for f in frames])
             t_end = frames[-1].t
+            if self.slog is not None:
+                self.slog.pcm(lane.name, pcm)
             try:
                 events = await loop.run_in_executor(lane.executor, lane.pipeline.process, pcm, t_end)
             except Exception as e:
@@ -234,7 +261,10 @@ class App:
                 continue
             wall_end = time.monotonic()
             for ev in events:
-                self._dispatch(lane, ev, wall_end - max(0.0, t_end - getattr(ev, "t", t_end)))
+                lag = max(0.0, t_end - getattr(ev, "t", t_end))
+                if self.slog is not None:
+                    self._log_marks(lane, ev, lag)
+                self._dispatch(lane, ev, wall_end - lag)
             self.health.update_load(lane.name, lane.capture.backlog_ms, lane.pipeline.rtf.value,
                                     lane.capture.dropped_frames)
 
@@ -279,6 +309,19 @@ class App:
             for k in sorted(lane.utt_start_wall)[:100]:
                 del lane.utt_start_wall[k]
 
+    def _log_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
+        """Positions of an utterance in the session audio file."""
+        assert self.slog is not None
+        if isinstance(ev, SpeechStart):
+            lane.speech_start_lag = lag
+        elif isinstance(ev, AsrPartial) and lane.open_utt != ev.utt_id:
+            # first words of a new utterance: it began at the VAD speech start (if one is pending)
+            start_lag = lane.speech_start_lag if lane.speech_start_lag is not None else lag
+            self.slog.mark(lane.name, ev.utt_id, "audio_t0", start_lag)
+            lane.speech_start_lag = None
+        elif isinstance(ev, AsrFinal) and ev.revision == 0:
+            self.slog.mark(lane.name, ev.utt_id, "audio_t1", lag)
+
     def _is_bleed(self, lane: LaneRuntime, utt: int, text: str) -> bool:
         start = lane.utt_start_wall.get(utt, time.monotonic())
         return self.bleed.is_bleed(text, start, time.monotonic())
@@ -287,13 +330,18 @@ class App:
         self.store.on_mt(r)
         if r.text:
             self.health.text_shown(r.lane, r.utt_id, r.final)
-        if r.final and r.lane == "incoming" and r.translator != "none" and not r.untranslated:
-            self._schedule_turn_refine()
-        if r.final and self._transcript is not None and r.text:
-            rec = {"t": datetime.now().isoformat(timespec="seconds"), "lane": r.lane, "utt": r.utt_id,
-                   "src": r.src_text, "dst": r.text, "translator": r.translator}
-            self._transcript.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            self._transcript.flush()
+            if self.startup.first_text is None and r.lane == "incoming":
+                self.startup.text_shown()
+        if r.final and self.slog is not None and (r.text or r.src_text):
+            u = self.health.utts.get((r.lane, r.utt_id))
+            timings: dict[str, float | None] = {}
+            if u is not None:
+                timings = {
+                    "first_text_ms": _ms(u.first_text, u.speech_start),
+                    "final_after_end_ms": _ms(u.final_text, u.speech_end),
+                    "asr_final_after_end_ms": _ms(u.asr_final, u.speech_end),
+                }
+            self.slog.utterance(r.lane, r.utt_id, r.src_text, r.text, r.translator, r.untranslated, timings)
 
     def _cap_backlog(self, ln: Lane, ms: float) -> None:
         lane = self.lanes[ln]
@@ -326,6 +374,7 @@ class App:
         while True:
             await asyncio.sleep(0.2)
             self.store.tick()
+            self.startup.tick()
             for ln, lane in self.lanes.items():
                 m = lane.translator.metrics
                 if m.first_token_ms or m.last_token_ms:
@@ -418,11 +467,60 @@ class App:
             st.update({"ok": True, "translator": self.plan.mode if self.plan else None,
                        "uptime_sec": round(time.monotonic() - self.started),
                        "overlay_clients": self.overlay_server.connected,
-                       "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing)})
+                       "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing),
+                       "startup": self.startup.state(),
+                       "refine": self.refiner.stats() if self.refiner else None,
+                       "session_log": str(self.slog.dir) if self.slog else None,
+                       "pid": os.getpid(),
+                       "levels": {ln: round(lane.pipeline.level_db, 1) for ln, lane in self.lanes.items()},
+                       "speaking": {ln: lane.pipeline.speaking for ln, lane in self.lanes.items()}})
             return st
         if cmd == "stats":
-            return {"ok": True, **self.health.stats()}
+            out = {"ok": True, **self.health.stats()}
+            if self.refiner is not None:
+                out["refine"] = self.refiner.stats()
+            return out
+        if cmd == "history":
+            ln: Lane = "outgoing" if lane == "outgoing" else "incoming"
+            return {"ok": True, "lane": ln, **self.store.history(ln, int(req.get("since") or 0))}
+        if cmd == "reload":
+            return {"ok": True, **self._reload()}
+        if cmd == "preview":
+            self.store.preview(str(req.get("lane") or "incoming"))
+            return {"ok": True}
         return {"ok": False, "error": f"unknown command {cmd!r}"}
+
+    # settings that apply without a restart; the rest is reported back as "restart_needed"
+    LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging")
+
+    def _reload(self) -> dict[str, Any]:
+        """Re-read config.toml (the control panel saved it) and apply what can change live."""
+        from callsubs.config import load_config
+
+        new = load_config(self.config_path)
+        old = self.cfg
+        restart = [name for name in type(old).model_fields
+                   if name not in (*self.LIVE_SECTIONS, "mt", "assist") and getattr(old, name) != getattr(new, name)]
+        if old.mt.model_copy(update={"refine": new.mt.refine}) != new.mt:
+            restart.append("mt")
+        if old.mt.refine != new.mt.refine and (old.mt.refine.backend != new.mt.refine.backend
+                                               or (self.refiner is None and new.mt.refine.enabled)):
+            restart.append("mt.refine")
+        if old.assist.model_copy(update={"show_sec": new.assist.show_sec, "enabled": new.assist.enabled}) \
+                != new.assist:
+            restart.append("assist")
+        for name in self.LIVE_SECTIONS:
+            setattr(old, name, getattr(new, name))
+        old.mt.refine = new.mt.refine
+        old.assist.show_sec = new.assist.show_sec
+        if self.refiner is not None:
+            self.store.refine_enabled = new.mt.refine.enabled
+        if old.assist.enabled != new.assist.enabled and self.assistant is not None:
+            old.assist.enabled = new.assist.enabled
+            self.store.set_assist("on" if new.assist.enabled else "off")
+        self.store.restyle()
+        log.info("settings reloaded", restart_needed=restart)
+        return {"restart_needed": restart}
 
     async def _pause(self, on: bool) -> None:
         if self.store.paused == on:
@@ -439,15 +537,22 @@ class App:
     async def _warm_up_translation(self) -> None:
         """First real request is slow (cold GPU kernels, empty prompt cache): pay it at startup."""
         local = getattr(self.factory, "_local", None)
-        if local is None or not await local.wait_ready(90):
+        if local is None:
+            if self.plan is not None and self.plan.mode != "none":
+                self.startup.done("translator")
+            return
+        if not await local.wait_ready(90):
+            self.startup.fail("translator", "llama-server did not start")
             return
         from callsubs.mt.base import MTRequest
 
+        self.startup.begin("translator", "warm-up")
         t0 = time.monotonic()
         for ln in self.cfg.lane_langs("incoming"), self.cfg.lane_langs("outgoing"):
             with contextlib.suppress(Exception):
                 async for _ in local.translate(MTRequest("incoming", 0, 0, ln[0], ln[1], "Hello, how are you?", False)):
                     pass
+        self.startup.done("translator")
         log.info("translation warmed up", ms=round((time.monotonic() - t0) * 1000))
 
     async def _start_assistant(self) -> None:
@@ -459,34 +564,61 @@ class App:
             await self.assistant.start()
             log.info("reply suggestions on", model=self.cfg.assist.model)
 
-    def _schedule_turn_refine(self) -> None:
-        """Scope ``turn``: re-translate the whole turn as one text after each final (DL-39) — the
-        piecewise translations of short utterances read better once the model sees them together."""
+    def _setup_refiner(self) -> None:
+        """Careful second pass (DL-42): which engine re-translates finished sentences."""
+        rc = self.cfg.mt.refine
+        if self.plan is None or self.plan.mode == "none" or not rc.enabled or "incoming" not in self.lanes:
+            return
+        engine = rc.backend
         local = getattr(self.factory, "_local", None)
-        job = self.store.turn_job("incoming")
-        if local is None or job is None or self.health.mt_slow or len(job[2]) > TURN_REFINE_MAX_CHARS:
-            return
-        if self._turn_job is not None:
-            self._turn_job.cancel()
-        self._turn_job = asyncio.create_task(self._refine_turn(local, job), name="turn-refine")
+        if engine == "auto":
+            if local is None:
+                return  # Claude finals are already the careful translation
+            engine = "local"
+        translator: Any
+        if engine == "local":
+            if local is None:
+                log.warning("careful pass: the local model is not running, refinement is off")
+                return
+            translator = local
+        elif engine == "assist":
+            server = self._assist_server()
+            if server is None:
+                log.warning("careful pass: the suggestion model is not installed, refinement is off")
+                return
+            translator = ChatTranslator(lambda: f"http://{server.host}:{server.port}" if server.ready.is_set()
+                                        else None)
+            self._background(translator.start())
+        else:
+            translator = self.factory.claude(engine, "incoming")
+            self._background(translator.start())
 
-    async def _refine_turn(self, local: Any, job: tuple[int, int, str]) -> None:
-        from callsubs.mt.base import MTRequest
+        async def idle() -> None:
+            # lowest priority: never delays a final or an incoming partial
+            while not (self.gate.finals_idle.is_set() and self.gate.incoming_idle.is_set()):
+                await self.gate.finals_idle.wait()
+                await self.gate.incoming_idle.wait()
 
-        gen, count, text = job
-        await asyncio.sleep(0.15)
-        # lowest priority: never delays a final or an incoming partial
-        await self.gate.finals_idle.wait()
-        await self.gate.incoming_idle.wait()
-        src, dst = self.cfg.lane_langs("incoming")
-        out = ""
-        try:
-            async for piece in local.translate(MTRequest("incoming", 0, 0, src, dst, text, True)):
-                out = piece
-        except Exception as e:
-            log.debug("turn refinement failed", error=str(e))
-            return
-        self.store.apply_turn_refined("incoming", gen, count, out)
+        langs = {ln: self.cfg.lane_langs(ln) for ln in self.lanes}
+        self.refiner = Refiner(self.store, translator, engine, langs, idle, lambda: self.health.mt_slow,
+                               self._on_refined)
+        self.store.refine_enabled = True
+        self.store.on_finished = lambda ln: self.refiner.kick() if self.refiner else None
+        log.info("careful pass on", engine=engine)
+
+    def _assist_server(self) -> Any:
+        if self.assistant is not None:
+            return self.assistant.server
+        if not assist_available(self.cfg.model_copy(update={"assist": self.cfg.assist.model_copy(
+                update={"enabled": True})})):
+            return None
+        self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend, suggest=False)
+        self._background(self._start_assistant())
+        return self.assistant.server
+
+    def _on_refined(self, rec: RefineRecord) -> None:
+        if self.slog is not None:
+            self.slog.refine(rec.lane, rec.ids, rec.src, rec.fast, rec.refined, rec.ms, rec.engine)
 
     def _background(self, coro: Any) -> None:
         task = asyncio.ensure_future(coro)
@@ -542,15 +674,18 @@ class App:
         await self.control.close()
         for lane in self.lanes.values():
             lane.executor.shutdown(wait=False, cancel_futures=True)
-        if self._transcript is not None:
-            self._transcript.close()
+        if self.slog is not None:
+            summary: dict[str, Any] = {"stats": self.health.stats()}
+            if self.refiner is not None:
+                summary["refine"] = self.refiner.stats()
+            self.slog.close(summary)
         from callsubs.asr import nemo_gpu
 
         nemo_gpu.shutdown_workers()
 
 
-async def amain(cfg: Config) -> int:
-    app = App(cfg)
+async def amain(cfg: Config, config_path: Path | None = None, tray: bool = True) -> int:
+    app = App(cfg, tray=tray, config_path=config_path)
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, app.stop_event.set)
@@ -570,5 +705,5 @@ async def amain(cfg: Config) -> int:
     return 0
 
 
-def run(cfg: Config) -> int:
-    return asyncio.run(amain(cfg))
+def run(cfg: Config, config_path: Path | None = None, tray: bool = True) -> int:
+    return asyncio.run(amain(cfg, config_path, tray))

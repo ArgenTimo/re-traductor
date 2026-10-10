@@ -33,6 +33,14 @@ def test_wrap_and_italic_tail() -> None:
     assert all(s.italic for s in lines[3].segments)
 
 
+def test_refined_ranges_get_their_colour() -> None:
+    text = "Done well. still live"
+    st = LaneState(text=text, refined=[(0, len("Done well."))], unstable_from=text.index("live"))
+    lay = compose(st, {**STYLE, "refined_color": "#00FF00", "max_width_pct": 100}, 1000, mono)
+    segs = [(s.text, s.italic, s.color) for s in lay.blocks[0].lines[0].segments]
+    assert segs == [("Done well.", False, "#00FF00"), (" still", False, None), (" live", True, None)]
+
+
 def test_compose_keeps_last_lines_prev_and_source() -> None:
     st = LaneState(text="a " * 60, src="hello there my friend " * 5, prev="earlier sentence that was long " * 4)
     lay = compose(st, STYLE, 1000, mono)

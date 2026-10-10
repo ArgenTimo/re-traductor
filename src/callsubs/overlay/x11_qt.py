@@ -29,7 +29,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 from callsubs.overlay.layout import PAD_Y, LaneState, Layout, compose, parse_rgba
 from callsubs.overlay.protocol import Message, OverlayClient
 
-LANES = ("incoming", "outgoing", "assist")
+LANES = ("incoming", "outgoing", "assist", "notice")
 OUTLINE_PX = 2
 ANIM_MS = 120
 FADE_MS = 400
@@ -166,21 +166,25 @@ class LaneWindow(QWidget):
             for line in block.lines:
                 x = OUTLINE_PX + (lay.width - line.width) / 2
                 baseline = y + block.px * 0.95
-                path = QPainterPath()
+                paths: list[tuple[QPainterPath, str]] = []
                 cx = x
                 for seg in line.segments:
                     f = qfont(self.owner.families, block.px, block.bold, seg.italic)
+                    path = QPainterPath()
                     path.addText(cx, baseline, f, seg.text)
+                    paths.append((path, seg.color or block.color))
                     cx += QFontMetricsF(f).horizontalAdvance(seg.text)
                 p.setOpacity(block.opacity)
                 p.setPen(QPen(QColor(0, 0, 0, 230), OUTLINE_PX * 2, Qt.PenStyle.SolidLine,
                               Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
                 p.setBrush(Qt.BrushStyle.NoBrush)
-                p.drawPath(path)
+                for path, _c in paths:
+                    p.drawPath(path)
                 p.setPen(Qt.PenStyle.NoPen)
-                cr, cg, cb, ca = parse_rgba(block.color)
-                p.setBrush(QColor.fromRgbF(cr, cg, cb, ca))
-                p.drawPath(path)
+                for path, c in paths:
+                    cr, cg, cb, ca = parse_rgba(c)
+                    p.setBrush(QColor.fromRgbF(cr, cg, cb, ca))
+                    p.drawPath(path)
                 y += line_h
         p.end()
 
@@ -193,6 +197,7 @@ class LaneWindow(QWidget):
             text=str(m.get("text") or ""), src=str(m.get("src") or ""), final=final,
             unstable_from=m.get("unstable_from"), prev=m.get("prev"), untranslated=bool(m.get("untranslated")),
             label=m.get("label"), max_lines=m.get("max_lines"),
+            refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

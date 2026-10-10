@@ -57,8 +57,10 @@ def available(cfg: Config) -> bool:
 
 
 class Assistant:
-    def __init__(self, cfg: Config, show: Callable[[str], None], health: Callable[[str, bool, str], None]) -> None:
+    def __init__(self, cfg: Config, show: Callable[[str], None], health: Callable[[str, bool, str], None],
+                 suggest: bool = True) -> None:
         self.cfg = cfg
+        self.suggest = suggest  # False: the server only serves the careful translation pass (DL-42)
         self.a: AssistConfig = cfg.assist
         self.show = show
         self.health = health
@@ -108,7 +110,7 @@ class Assistant:
             return
         self.history.append(("THEM", text.strip()))
         self.cancel()
-        if len(text.split()) >= self.a.min_words:
+        if self.suggest and len(text.split()) >= self.a.min_words:
             self._job = asyncio.create_task(self._suggest(list(self.history)), name="assist")
 
     def said(self, text: str) -> None:

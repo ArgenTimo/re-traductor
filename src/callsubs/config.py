@@ -24,8 +24,8 @@ Lane = Literal["incoming", "outgoing"]
 LANES: tuple[Lane, Lane] = ("incoming", "outgoing")
 
 TranslatorName = Literal["auto", "local", "claude-cli", "claude-api", "hybrid", "none"]
-Scope = Literal["sentence", "utterance", "turn"]
-SCOPES: tuple[Scope, ...] = ("sentence", "utterance", "turn")
+Scope = Literal["line", "sentence", "utterance", "turn", "all"]
+SCOPES: tuple[Scope, ...] = ("line", "sentence", "utterance", "turn", "all")  # order of `ctl scope next`
 ASRName = Literal["auto", "sherpa-nemotron", "nemo-gpu", "whisper-chunked"]
 OverlayBackend = Literal["auto", "layershell", "x11"]
 
@@ -35,12 +35,14 @@ class _Section(BaseModel):
 
 
 class SessionConfig(_Section):
-    their: str = "en"  # or "auto": the speaker's language is detected by the ASR
+    their: str = "auto"  # "auto": the speaker's language is detected by the ASR (DL-41)
     mine: str = "ru"
     their_default: str = "en"  # with their = "auto": the language my speech is translated into
     incoming_enabled: bool = True
     outgoing_enabled: bool = True
-    save_transcript: bool = False
+    save_transcript: bool = False  # session log: recognised text, fast and refined translations, timings
+    save_audio: bool = False  # session log: the incoming sound itself (FLAC/WAV next to the transcript)
+    keep_days: int = Field(14, ge=0)  # session logs older than this are deleted at start; 0 = keep forever
 
     @field_validator("their", "mine", "their_default")
     @classmethod
@@ -132,6 +134,17 @@ class MtHybridConfig(_Section):
     final: Literal["claude-cli", "claude-api", "local"] = "claude-cli"
 
 
+class MtRefineConfig(_Section):
+    """Careful second pass (DL-42): finished sentences are re-translated in the background with
+    more context and replace the fast translation on screen (shown in ``refined_color``)."""
+
+    enabled: bool = True
+    backend: Literal["auto", "local", "assist", "claude-cli", "claude-api"] = "auto"
+    settle_sec: float = Field(1.5, ge=0.0, le=30.0)  # the newest sentence waits this long before the pass
+    max_chars: int = Field(500, ge=50, le=4000)  # one block of sentences per request
+    context_blocks: int = Field(2, ge=0, le=10)  # earlier refined blocks given as context
+
+
 class MtConfig(_Section):
     backend: TranslatorName = "auto"
     context_turns: int = Field(2, ge=0, le=10)
@@ -145,6 +158,7 @@ class MtConfig(_Section):
     claude_cli: MtClaudeCliConfig = MtClaudeCliConfig()
     claude_api: MtClaudeApiConfig = MtClaudeApiConfig()
     hybrid: MtHybridConfig = MtHybridConfig()
+    refine: MtRefineConfig = MtRefineConfig()
 
 
 class LaneStyle(_Section):
@@ -154,15 +168,18 @@ class LaneStyle(_Section):
     margin_pct: float = Field(8, ge=0, le=95)
     max_width_pct: float = Field(70, gt=5, le=100)
     font_px: int = Field(30, ge=8, le=200)
-    color: str = "#FFE45C"
+    color: str = "#FFE45C"  # fast text (live, may still change)
+    refined_color: str = "#B9F5B0"  # text the careful pass has re-translated (DL-42)
     background: str = "rgba(0,0,0,0.55)"
     show_source: bool = True
     source_font_px: int = Field(18, ge=6, le=200)
     max_lines: int = Field(2, ge=1, le=10)
     show_previous: bool = True
     label: bool = False
-    scope: Scope = "turn"  # sentence | utterance (since the last pause) | turn (until the other side speaks)
-    turn_max_lines: int = Field(5, ge=1, le=20)
+    # line (one live line) | sentence | utterance (since the last pause) | turn (until the other side
+    # speaks) | all (everything since the start; the screen shows the last turn_max_lines lines)
+    scope: Scope = "turn"
+    turn_max_lines: int = Field(5, ge=1, le=30)
     turn_gap_sec: float = Field(20.0, gt=0)  # silence that ends a "turn" even if the other side stays quiet
 
 
@@ -184,6 +201,15 @@ class OverlayConfig(_Section):
     incoming: LaneStyle = LaneStyle()
     outgoing: LaneStyle = Field(default_factory=_outgoing_style)
     assist: LaneStyle = Field(default_factory=_assist_style)
+
+    @field_validator("outgoing", "assist", mode="before")
+    @classmethod
+    def _merge_lane_defaults(cls, v: Any, info: ValidationInfo) -> Any:
+        """A partial ``[overlay.outgoing]`` table keeps that lane's own defaults for the other keys."""
+        if isinstance(v, dict):
+            base = _outgoing_style() if info.field_name == "outgoing" else _assist_style()
+            return {**base.model_dump(), **v}
+        return v
 
     def lane(self, lane: Lane) -> LaneStyle:
         return self.incoming if lane == "incoming" else self.outgoing
@@ -231,6 +257,13 @@ class AssistConfig(_Section):
     timeout_sec: float = Field(8.0, gt=0)
 
 
+class UiConfig(_Section):
+    language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
+    keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
+    startup_notice: bool = True  # show start-up progress on screen where the subtitles appear
+    close_to_tray: bool = True  # closing the panel window keeps subtitles running (tray icon)
+
+
 class LoggingConfig(_Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_text: bool = False
@@ -255,6 +288,7 @@ class Config(BaseSettings):
     share_mode: ShareModeConfig = ShareModeConfig()
     hotkeys: HotkeysConfig = HotkeysConfig()
     assist: AssistConfig = AssistConfig()
+    ui: UiConfig = UiConfig()
     logging: LoggingConfig = LoggingConfig()
 
     @classmethod
@@ -330,29 +364,32 @@ def _toml_value(v: Any) -> str:
 
 
 def save_config(cfg: Config, path: Path | None = None) -> Path:
-    """Write the full config as TOML (used by the launcher to remember choices)."""
+    """Write the values that differ from the defaults as TOML (the control panel remembers
+    choices this way). Defaults are left out so that improved defaults reach existing users."""
     target = path or paths.config_file()
     target.parent.mkdir(parents=True, exist_ok=True)
-    lines: list[str] = []
+    lines: list[str] = ["# CallSubs settings: only values that differ from the defaults (docs/CONFIG.md)", ""]
+    Config._toml_path = None
+    defaults = Config.model_construct()
 
-    def emit(prefix: str, model: BaseModel) -> None:
+    def emit(prefix: str, model: BaseModel, default: BaseModel) -> None:
         scalars: list[tuple[str, Any]] = []
-        nested: list[tuple[str, BaseModel]] = []
+        nested: list[tuple[str, BaseModel, BaseModel]] = []
         for name in type(model).model_fields:
-            v = getattr(model, name)
+            v, d = getattr(model, name), getattr(default, name)
             if isinstance(v, BaseModel):
-                nested.append((name, v))
-            else:
+                nested.append((name, v, d))
+            elif v != d:
                 scalars.append((name, v))
         if scalars:
             lines.append(f"[{prefix}]")
             lines.extend(f"{k} = {_toml_value(v)}" for k, v in scalars)
             lines.append("")
-        for k, v in nested:
-            emit(f"{prefix}.{k}", v)
+        for k, v, d in nested:
+            emit(f"{prefix}.{k}", v, d)
 
     for name in Config.model_fields:
-        emit(name, getattr(cfg, name))
+        emit(name, getattr(cfg, name), getattr(defaults, name))
     tmp = target.with_suffix(".tmp")
     tmp.write_text("\n".join(lines))
     tmp.replace(target)
