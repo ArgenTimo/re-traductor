@@ -398,6 +398,16 @@ class BroadcastConfig(_Section):
             return {**_broadcast_style(str(info.field_name)).model_dump(), **v}
         return v
 
+    @model_validator(mode="before")
+    @classmethod
+    def _keep_window_source(cls, data: Any) -> Any:
+        """A config that already names a source window (written before ``source`` existed) keeps
+        broadcasting that one window: switching it silently to the whole screen would show the
+        viewers more than was chosen (security review, DL-54)."""
+        if isinstance(data, dict) and "source" not in data and (data.get("window_class") or data.get("window_id")):
+            return {**data, "source": "window"}
+        return data
+
     def lane(self, lane: Lane) -> LaneStyle:
         return self.incoming if lane == "incoming" else self.outgoing
 

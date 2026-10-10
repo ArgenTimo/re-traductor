@@ -116,3 +116,16 @@ def test_on_battery(tmp_path: Path) -> None:
     assert paths.on_battery(tmp_path)
     (tmp_path / "ACAD/online").write_text("1\n")
     assert not paths.on_battery(tmp_path)
+
+
+def test_existing_window_broadcast_is_not_widened_to_the_screen() -> None:
+    from callsubs import paths
+
+    f = paths.config_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text('[broadcast]\nenabled = true\nwindow_class = "mpv"\n')  # written before `source` existed
+    assert load_config().broadcast.source == "window"
+    f.write_text('[broadcast]\nenabled = true\nwindow_class = "mpv"\nsource = "screen"\n')  # explicit choice
+    assert load_config().broadcast.source == "screen"
+    f.write_text('[broadcast]\nenabled = true\n')
+    assert load_config().broadcast.source == "screen"  # new setup: the whole screen (DL-54)

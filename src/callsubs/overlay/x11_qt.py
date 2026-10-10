@@ -479,7 +479,7 @@ class BroadcastWindow(QWidget):
 
     def tick(self) -> None:
         now = time.monotonic()
-        if self.cfg.get("source", "screen") == "screen":
+        if self.cfg.get("source", "window") == "screen":  # an older core without the key meant one window
             self._show(self._grab_screen())
             return
         if self.wid is None and not self.lost and now >= self._resolve_at:
