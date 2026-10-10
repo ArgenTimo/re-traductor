@@ -41,6 +41,23 @@ class Embedder:
         return e / n if n > 0 else e
 
 
+def median_pitch(pcm: np.ndarray) -> float | None:
+    """Median F0 of a phrase, Hz (None: too little voiced speech). One phrase is noisy (±30 Hz)."""
+    from callsubs.questions import pitch_track
+
+    f0 = pitch_track(pcm[: 6 * SR][::2], SR // 2)
+    f0 = f0[~np.isnan(f0)] if len(f0) else f0
+    return float(np.median(f0)) if len(f0) >= 20 else None
+
+
+def gender_of(pitches: list[float]) -> str | None:
+    """"male" / "female" from the median of a speaker's phrase pitches (≤ 155 Hz / ≥ 175 Hz)."""
+    if not pitches:
+        return None
+    med = float(np.median(pitches))
+    return "male" if med <= 155 else "female" if med >= 175 else None
+
+
 @dataclass
 class _Voice:
     centroid: np.ndarray

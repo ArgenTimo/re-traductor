@@ -89,3 +89,105 @@ def test_speaker_colour_in_the_layout() -> None:
     lay = compose(st, {"max_width_pct": 100, "font_px": 20, "question_color": "#00F"}, 1000, mono)
     segs = [(s.text, s.color) for s in lay.blocks[0].lines[0].segments]
     assert segs == [("●", "#F00"), (" Hi.", None), (" ●", "#0F0"), (" Yes?", "#00F")]
+
+
+def test_speaker_of_falls_back_to_whoever_spoke_last() -> None:
+    st, _ = _store("tag")
+    _final(st, 1, "Привет.", "Hi.", 1)
+    assert st.speaker_of("incoming", 1) is None
+    st.set_speaker("incoming", 1, 2)
+    assert st.speaker_of("incoming", 1) == 2
+    assert st.speaker_of("incoming", 2) == 2  # still speaking, not measured yet
+
+
+def test_gender_from_pitch() -> None:
+    from callsubs.speakers import gender_of, median_pitch
+
+    t = np.arange(int(16000 * 1.5)) / 16000
+
+    def voice(f0: float) -> np.ndarray:
+        return (0.3 * np.sin(2 * np.pi * f0 * t) + 0.1 * np.sin(4 * np.pi * f0 * t)).astype(np.float32)
+
+    assert abs((median_pitch(voice(115)) or 0) - 115) < 3
+    assert abs((median_pitch(voice(220)) or 0) - 220) < 5  # not 110: no octave error
+    assert median_pitch(np.zeros(16000, np.float32)) is None
+    assert gender_of([140, 175, 150]) == "male" and gender_of([200, 160, 190]) == "female"
+    assert gender_of([165]) is None and gender_of([]) is None
+
+
+class _Eng:
+    name = "fake"
+
+    def __init__(self, voice: str) -> None:
+        self.voice, self.said = voice, []  # type: ignore[var-annotated]
+
+    async def start(self) -> None: ...
+
+    async def synthesize(self, text: str, speed: float = 1.0) -> Any:
+        from callsubs.tts.base import Speech
+
+        self.said.append(text)
+        return Speech(np.full(2205, 0.5, np.float32), 22050)
+
+    async def close(self) -> None: ...
+
+
+async def test_each_speaker_gets_a_voice_of_their_sex() -> None:
+    import asyncio
+
+    from callsubs.tts.voiceset import SpeakerVoices
+
+    made: dict[str, _Eng] = {}
+
+    def make(v: str) -> _Eng:
+        made[v] = _Eng(v)
+        return made[v]
+
+    main = _Eng("irina")
+    vs = SpeakerVoices(main, "irina", [("irina", "female"), ("denis", "male"), ("dmitri", "male"),
+                                       ("kseniya", "female")], make, max_voices=3)
+    assert vs.get(1) is main and vs.get(None) is main
+    vs.add_pitch(2, 210)
+    assert vs.get(2) is main and "kseniya" not in made  # one phrase: too early to tell
+    vs.add_pitch(2, 190)
+    assert vs.get(2) is main  # loading in the background: the lane's voice meanwhile
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert vs.get(2) is made["kseniya"]
+    vs.add_pitch(3, 120)
+    vs.add_pitch(3, 140)
+    assert vs.voice_for(3) == "denis"
+    assert vs.voice_for(4) is None  # nothing measured: decided on the second request
+    assert vs.voice_for(4) in {"irina", "kseniya", "denis"}  # max_voices reached: reuse
+    await vs.close()
+
+
+async def test_dubber_speaks_with_the_speakers_voice() -> None:
+    import asyncio
+
+    from callsubs.config import DubLane
+    from callsubs.dub import Dubber
+    from callsubs.tts.voiceset import SpeakerVoices
+
+    main, other = _Eng("a"), _Eng("b")
+    vs = SpeakerVoices(main, "a", [("b", None)], lambda v: other)
+    who = {1: 1, 2: 2}
+
+    class Player:
+        async def write(self, pcm: Any) -> None: ...
+        async def close(self) -> None: ...
+
+    vs.get(2)
+    vs.get(2)  # the second request decides and starts loading "b"
+    await asyncio.sleep(0)
+    d = Dubber("incoming", main, Player(), DubLane(enabled=True), 60.0, voices=vs, speaker_of=who.get)
+    await d.start()
+    task = asyncio.create_task(d.run())
+    d.say(1, "First.")
+    d.say(2, "Second.")
+    for _ in range(50):
+        await asyncio.sleep(0.01)
+        if other.said:
+            break
+    task.cancel()
+    assert main.said == ["First."] and other.said == ["Second."]

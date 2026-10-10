@@ -302,6 +302,8 @@ speed = 1.1
 volume = 100                 # % синтезированной речи
 original_volume = 15         # % амплитуды оригинала, который ещё слышен
 command = []                 # engine "command": ["piper", "--model", "/path.onnx", "--output_file", "-"]
+voice_per_speaker = true     # каждому говорящему свой голос (DL-72; нужен [speakers]): голос 1 — voice, остальные —
+speaker_voices = []          # эти (модели Piper или id голосов сервиса); пусто — другие установленные голоса Piper языка
 # [dub.incoming.options]     # свободные настройки плагина
 
 [dub.outgoing]               # моя речь → синтез в виртуальный микрофон «CallSubs-Microphone»

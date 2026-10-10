@@ -136,6 +136,7 @@ class SubtitleStore:
         self.cur: dict[Lane, Shown | None] = {ln: None for ln in LANES}
         self.hist: dict[Lane, list[Piece]] = {ln: [] for ln in LANES}
         self.dropped: dict[Lane, int] = {ln: 0 for ln in LANES}  # pieces trimmed from the front
+        self.last_speaker: dict[Lane, int] = {}
         # absolute piece numbers (dropped + index)
         self.view_start: dict[Lane, int] = {ln: 0 for ln in LANES}  # after a clear
         self.turn_start: dict[Lane, int] = {ln: 0 for ln in LANES}
@@ -463,8 +464,18 @@ class SubtitleStore:
         p.dst, p.questions = text, ranges
         return True
 
+    def speaker_of(self, ln: Lane, utt: int) -> int | None:
+        """Who said ``utt``; not measured yet (still speaking) → whoever spoke last in this lane."""
+        cur = self.cur[ln]
+        p: Piece | Shown | None = cur if cur is not None and cur.id == utt else self._find(ln, utt)
+        if p is not None and p.speaker is not None:
+            return p.speaker
+        return self.last_speaker.get(ln)
+
     def set_speaker(self, ln: Lane, utt: int, speaker: int | None) -> None:
         """Which voice said a finished phrase (measured in the background)."""
+        if speaker is not None:
+            self.last_speaker[ln] = speaker
         cur = self.cur[ln]
         if cur is not None and cur.id == utt:
             cur.speaker = speaker

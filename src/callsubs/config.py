@@ -448,6 +448,10 @@ class DubLane(_Section):
     original_volume: int = Field(15, ge=0, le=100)  # % of the original sound still heard / sent
     command: list[str] = Field(default_factory=list)  # engine "command": argv; text on stdin, WAV on stdout
     options: dict[str, str] = Field(default_factory=dict)  # free settings for plugins (paths, speaker id …)
+    # a voice per speaker (DL-72, needs [speakers]): speaker 1 keeps ``voice``, the others get these
+    # (Piper model names or service voice ids); empty = other installed Piper voices of the language
+    voice_per_speaker: bool = True
+    speaker_voices: list[str] = Field(default_factory=list)
 
     @field_validator("engine")
     @classmethod

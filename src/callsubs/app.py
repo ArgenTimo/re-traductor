@@ -287,12 +287,53 @@ class App:
             except Exception as e:
                 log.warning("no voice for dubbing", lane=ln, error=str(e))
                 continue
+            voices = self._speaker_voices(ln, engine)
             self.dubbers[ln] = Dubber(ln, engine, PacatPlayer(sink, ln), d.lane(ln), d.max_lag_sec,
                                       pauses=PausePolicy(d.follow_pauses, d.pause_scale, d.max_pause_sec,
-                                                         d.sentence_pause_sec))
+                                                         d.sentence_pause_sec),
+                                      voices=voices,
+                                      speaker_of=(lambda utt, ln=ln: self.store.speaker_of(ln, utt))  # type: ignore[misc]
+                                      if voices is not None else None)
         if d.collect_my_voice and "outgoing" in own and not self.cfg.mirrored("outgoing"):
             self.voice = VoiceCollector(self.cfg.lane_langs("outgoing")[0])
             log.info("collecting my voice samples", path=str(self.voice.dir))
+
+    def _speaker_voices(self, ln: Lane, engine: Any) -> Any:
+        """Other voices for other speakers (DL-72): Piper voices of the language, or the service's ids."""
+        from callsubs import models
+        from callsubs.config import provider_ref
+        from callsubs.tts.engines import OpenAITTSEngine, PiperEngine, piper_voices
+        from callsubs.tts.voiceset import SpeakerVoices
+
+        dl = self.cfg.dub.lane(ln)
+        sp = self.cfg.speakers
+        src_lane: Lane = "incoming" if self.cfg.mirrored(ln) else ln
+        if not (dl.voice_per_speaker and sp.enabled and getattr(sp, src_lane, False)):
+            return None
+        lang = self.cfg.lane_langs(ln)[1]
+
+        def gender(v: str) -> str | None:
+            info = models.voice_info(v)
+            return str(info["gender"]) if info and info.get("gender") else None
+
+        if isinstance(engine, PiperEngine):
+            names = dl.speaker_voices or [v for v in piper_voices(lang) if models.is_installed(v)]
+            make: Any = PiperEngine
+            main = engine.voice
+        elif isinstance(engine, OpenAITTSEngine) and dl.speaker_voices:
+            pname = provider_ref(dl.engine)
+            assert pname is not None
+            names = dl.speaker_voices
+            main = dl.voice
+
+            def make(v: str) -> Any:
+                return OpenAITTSEngine(pname, self.cfg.providers[pname], v)
+        else:
+            return None  # a clone / command / plugin speaks with its one voice
+        cands = [(v, gender(v)) for v in names]
+        if not [v for v, _ in cands if v != main]:
+            return None
+        return SpeakerVoices(engine, main, cands, make, max_voices=min(4, len(sp.palette) or 4))
 
     async def _spawn_guard(self) -> None:
         """Detached on purpose (no PDEATHSIG): it must outlive a crashed core to restore the sound."""
@@ -526,6 +567,13 @@ class App:
         n = self.speakers[ln].assign(emb, len(clip) / 16000)
         if n is None:
             return
+        for dln, dub in self.dubbers.items():  # a voice of the same sex for a new speaker (DL-72)
+            if dub.voices is not None and n not in dub.voices.assigned \
+                    and (dln == ln or (ln == "incoming" and self.cfg.mirrored(dln))):
+                from callsubs.speakers import median_pitch
+
+                with contextlib.suppress(Exception):
+                    dub.voices.add_pitch(n, await loop.run_in_executor(self._pitch_ex, median_pitch, clip))
         self.store.set_speaker(ln, utt, n)
         if ln == "incoming":
             for mln in self.mirrors:  # the same voice in a second language

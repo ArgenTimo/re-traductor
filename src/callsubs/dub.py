@@ -18,13 +18,16 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 import numpy as np
 
 from callsubs import logs
 from callsubs.config import DubLane, Lane
 from callsubs.tts.base import PCM, TTSEngine, TTSError, resample, trim_silence
+
+if TYPE_CHECKING:
+    from callsubs.tts.voiceset import SpeakerVoices
 
 log = logs.get("dub")
 
@@ -126,7 +129,8 @@ class PausePolicy:
 
 class Dubber:
     def __init__(self, lane: Lane, engine: TTSEngine, player: Player, cfg: DubLane, max_lag_sec: float,
-                 clock: Callable[[], float] = time.monotonic, pauses: PausePolicy | None = None) -> None:
+                 clock: Callable[[], float] = time.monotonic, pauses: PausePolicy | None = None,
+                 voices: SpeakerVoices | None = None, speaker_of: Callable[[int], int | None] | None = None) -> None:
         self.lane = lane
         self.engine = engine
         self.player = player
@@ -135,6 +139,8 @@ class Dubber:
         self.clock = clock
         self.queue: deque[Phrase] = deque()
         self.pauses = pauses or PausePolicy()
+        self.voices = voices  # a voice per speaker (DL-72)
+        self.speaker_of = speaker_of
         self._begun: deque[int] = deque(maxlen=200)  # utterances whose first sentence is queued
         self.paused_sec = 0.0
         self._wake = asyncio.Event()
@@ -279,13 +285,16 @@ class Dubber:
     async def _render(self, ph: Phrase) -> PCM | None:
         t0 = time.monotonic()
         speed = self._speed(ph)
+        engine = self.engine
+        if self.voices is not None and self.speaker_of is not None:
+            engine = self.voices.get(self.speaker_of(ph.utt))
         try:
-            speech = await self.engine.synthesize(ph.text, speed)
+            speech = await engine.synthesize(ph.text, speed)
             spoken_sec = len(trim_silence(speech.pcm, speech.sample_rate)) / max(1, speech.sample_rate)
             if ph.src_sec and spoken_sec > ph.src_sec * FIT_SLACK and speed < MAX_SPEEDUP:
                 # longer than the original: say it again faster so the dub keeps pace with the speaker
                 faster = min(MAX_SPEEDUP, speed * spoken_sec / ph.src_sec)
-                speech = await self.engine.synthesize(ph.text, faster)
+                speech = await engine.synthesize(ph.text, faster)
                 self.refits += 1
         except TTSError as e:
             self.failed += 1
@@ -328,4 +337,6 @@ class Dubber:
 
     async def close(self) -> None:
         await self.player.close()
+        if self.voices is not None:
+            await self.voices.close()
         await self.engine.close()

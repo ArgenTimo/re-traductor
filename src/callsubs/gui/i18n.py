@@ -128,6 +128,8 @@ RU: dict[str, str] = {
     "Speaker's pause in the dub, share": "Пауза говорящего в озвучке, доля",
     "Longest pause, s": "Самая длинная пауза, с",
     "Between sentences, s": "Между предложениями, с",
+    "A different voice for each speaker (by sex, installed voices)":
+        "Каждому говорящему свой голос (по полу, из установленных)",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",

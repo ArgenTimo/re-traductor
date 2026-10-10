@@ -104,14 +104,14 @@ def pitch_track(pcm: np.ndarray, sr: int = SR, frame: float = 0.04, hop: float =
             out.append(np.nan)
             continue
         ref = x[:n]
-        best, lag = 0.0, 0
         e0 = float(np.dot(ref, ref))
-        for k in range(lo, hi):
-            seg = x[k:k + n]
-            r = float(np.dot(ref, seg)) / math.sqrt(e0 * float(np.dot(seg, seg)) + 1e-12)
-            if r > best:
-                best, lag = r, k
-        out.append(sr / lag if best > 0.55 and lag else np.nan)
+        rs = [float(np.dot(ref, x[k:k + n])) / math.sqrt(e0 * float(np.dot(x[k:k + n], x[k:k + n])) + 1e-12)
+              for k in range(lo, hi)]
+        best = max(rs)
+        # the shortest period that fits almost as well: multiples of the period fit too (octave errors)
+        lag = lo + next(i for i, r in enumerate(rs) if r >= 0.9 * best
+                        and (i + 1 >= len(rs) or r >= rs[i + 1]) and (i == 0 or r >= rs[i - 1]))
+        out.append(sr / lag if best > 0.55 else np.nan)
     return np.array(out)
 
 
