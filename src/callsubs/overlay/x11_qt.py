@@ -467,6 +467,15 @@ def x11_after_map(wid: int, clickable: bool = False) -> None:
         for name in ("_NET_WM_STATE_ABOVE", "_NET_WM_STATE_SKIP_TASKBAR", "_NET_WM_STATE_SKIP_PAGER"):
             ev = event.ClientMessage(window=w, client_type=state, data=(32, [1, d.intern_atom(name), 0, 1, 0]))
             root.send_event(ev, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        # Qt sets its own type (UTILITY/NORMAL) on its connection while showing; under load that can land
+        # after x11_prepare's NOTIFICATION — put it back (the WM re-reads the type on change)
+        wtype = d.intern_atom("_NET_WM_WINDOW_TYPE")
+        note = d.intern_atom("_NET_WM_WINDOW_TYPE_NOTIFICATION")
+        cur = w.get_full_property(wtype, X.AnyPropertyType)
+        if cur is None or list(cur.value) != [note]:
+            from Xlib import Xatom
+
+            w.change_property(wtype, Xatom.ATOM, 32, [note])
         if d.has_extension("SHAPE"):
             if clickable:
                 w.shape_mask(shape.SO.Set, shape.SK.Input, 0, 0, X.NONE)

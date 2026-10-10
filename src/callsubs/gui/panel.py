@@ -1066,7 +1066,10 @@ class Panel(QMainWindow):
         if lane == "incoming":
             f.addRow(self.check(f"{p}.separate_voice",
                                 "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)"))
-            f.addRow(t("Background (music, effects), %"), self.spin(f"{p}.background_volume", 0, 150, 5))
+        f.addRow(t("Background (music, effects), %"), self.spin(f"{p}.background_volume", 0, 150, 5))
+        if lane == "outgoing":
+            f.addRow("", self._hint(t("When this lane sends the computer's sound and its voice is separated "
+                                      "(lane 1), the other side gets this background too.")))
         f.addRow(self.check(f"{p}.voice_per_speaker", "A different voice for each speaker (by sex, installed voices)"))
         cmd = QLineEdit()
         cmd.setPlaceholderText("piper --model /path/voice.onnx --output_file -")

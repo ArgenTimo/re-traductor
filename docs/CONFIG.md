@@ -308,6 +308,7 @@ volume = 100                 # % синтезированной речи
 original_volume = 15         # % амплитуды оригинала, который ещё слышен
 separate_voice = false       # только incoming: отделять голос оригинала от фона нейросетью (DL-76, NVIDIA; ≈2 с задержки оригинала)
 background_volume = 100      # фон (музыка, эффекты) при отделении, %; голос оригинала — original_volume
+                             # (в [dub.outgoing] — то же для звука фильма, который слышит собеседник)
 original_voice_cut_db = 0    # полоса речи оригинала тише на столько дБ, музыка и шумы как есть (DL-75); 0 — выкл.
 command = []                 # engine "command": ["piper", "--model", "/path.onnx", "--output_file", "-"]
 voice_per_speaker = true     # каждому говорящему свой голос (DL-72; нужен [speakers]): голос 1 — voice, остальные —

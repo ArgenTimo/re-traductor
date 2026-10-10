@@ -269,14 +269,15 @@ class App:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(
                     d.incoming.original_volume, d.incoming.original_voice_cut_db, await self._separation(),
                     d.output_device)
-                if self.router.separator is not None:
-                    self._tasks.append(asyncio.create_task(self._watch_separation(), name="separate"))
             if "outgoing" in want:
                 original = None  # my real microphone
                 if self.cfg.mirrored("outgoing"):  # the film's own sound, quieter, under the dub
                     original = f"{IN_SINK}.monitor" if "incoming" in self.dub_sinks else "@DEFAULT_MONITOR@"
-                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume, original,
-                                                                            d.outgoing.original_voice_cut_db)
+                self.dub_sinks["outgoing"] = await self.router.virtual_mic(
+                    d.outgoing.original_volume, original, d.outgoing.original_voice_cut_db,
+                    d.outgoing.background_volume if d.incoming.separate_voice else None)
+            if await self.router.start_separation():
+                self._tasks.append(asyncio.create_task(self._watch_separation(), name="separate"))
         except Exception as e:
             log.warning("audio interception failed: dubbing off", error=str(e))
             self.startup.fail("dub", str(e))
@@ -333,10 +334,8 @@ class App:
             return  # stopped on purpose
         log.warning("voice separation stopped: the original plays as it is", rc=rc)
         self.health.backend("separate", False, f"exited {rc}")
-        router.separator = None
-        dl = self.cfg.dub.incoming
         with contextlib.suppress(Exception):
-            await router.original_loopback(dl.original_volume, dl.original_voice_cut_db)
+            await router.separation_failed()
 
     def _speaker_voices(self, ln: Lane, engine: Any) -> Any:
         """Other voices for other speakers (DL-72): Piper voices of the language, or the service's ids."""

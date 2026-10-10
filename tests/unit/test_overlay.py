@@ -243,8 +243,13 @@ def test_x11_window_is_click_through_and_does_not_steal_focus(tmp_path: Path) ->
             wins.sort(key=lambda w: pid_of(w) != proc.pid)
             assert wins, "overlay window not found"
             w = wins[0]
+            note = d.intern_atom("_NET_WM_WINDOW_TYPE_NOTIFICATION")
+            for _ in range(30):  # the overlay fixes the type up right after map; a busy machine is slow
+                wtype = w.get_full_property(d.intern_atom("_NET_WM_WINDOW_TYPE"), X.AnyPropertyType)
+                if wtype is not None and note in list(wtype.value):
+                    break
+                await asyncio.sleep(0.1)
             rects = w.shape_get_rectangles(shape.SK.Input).rectangles
-            wtype = w.get_full_property(d.intern_atom("_NET_WM_WINDOW_TYPE"), X.AnyPropertyType)
             active = root.get_full_property(d.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
             after = int(active.value[0]) if active else 0
             assert d.intern_atom("_NET_WM_WINDOW_TYPE_NOTIFICATION") in list(wtype.value)

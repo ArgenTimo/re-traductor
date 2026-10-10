@@ -33,15 +33,21 @@ NO_MODEL = 4
 XFADE_SEC = 0.03
 
 
+def mix(stems: np.ndarray, voice_gain: float, bg_gain: float) -> np.ndarray:
+    """A 4-channel block (voice L R, background L R) → stereo for one output."""
+    res: np.ndarray = np.clip(stems[:CH] * voice_gain + stems[CH:] * bg_gain, -1.0, 1.0).astype(np.float32)
+    return res
+
+
 class BlockSeparator:
-    """Causal block streaming around any ``separate(stereo) -> (voice, background)``."""
+    """Causal block streaming around any ``separate(stereo) -> (voice, background)``; ``feed`` returns
+    4-channel blocks (voice L R, background L R), each output mixes them with its own gains."""
 
     def __init__(self, separate: Any, block: float = 1.5, context: float = 1.0, lookahead: float = 0.5,
-                 voice_gain: float = 0.1, bg_gain: float = 1.0, sr: int = SR) -> None:
+                 sr: int = SR) -> None:
         self.separate = separate
         self.B, self.C, self.L = int(block * sr), int(context * sr), int(lookahead * sr)
         self.X = int(XFADE_SEC * sr)
-        self.voice_gain, self.bg_gain = voice_gain, bg_gain
         self.buf = np.zeros((CH, 0), np.float32)
         self.buf_start = 0  # absolute sample index of buf[:, 0]
         self.pos = 0  # next output sample
@@ -70,16 +76,15 @@ class BlockSeparator:
         b = self.pos + self.B + self.L + self.X
         win = np.ascontiguousarray(self.buf[:, a - self.buf_start:b - self.buf_start])
         voice, bg = self.separate(win)
-        mixed = (bg * self.bg_gain + voice * self.voice_gain).astype(np.float32)
+        stems = np.concatenate([voice, bg], axis=0).astype(np.float32)
         i = self.pos - a
-        seg = mixed[:, i:i + self.B + self.X]
+        seg = stems[:, i:i + self.B + self.X]
         cur, extra = seg[:, :self.B].copy(), seg[:, self.B:self.B + self.X]
         if self._tail is not None and self.X:
             cur[:, :self.X] = self._tail * (1 - self._fade) + cur[:, :self.X] * self._fade
         self._tail = extra.copy()
         self.pos += self.B
-        res: np.ndarray = np.clip(cur, -1.0, 1.0)
-        return res
+        return cur
 
 
 class SeparatorProcess:
@@ -91,9 +96,14 @@ class SeparatorProcess:
         self.done: asyncio.Future[int] | None = None
 
     @staticmethod
-    def argv(source: str, sink: str, model: str, voice_gain: float, bg_gain: float, provider: str) -> list[str]:
-        return [sys.executable, "-m", "callsubs.audio.separate", "--source", source, "--sink", sink, "--model", model,
-                "--provider", provider, "--voice-gain", f"{voice_gain:.4f}", "--bg-gain", f"{bg_gain:.4f}"]
+    def argv(source: str, outputs: list[tuple[str, float, float]], model: str, provider: str) -> list[str]:
+        """``outputs``: (sink, voice gain, background gain) — my headphones, and the virtual microphone
+        when lane 2 sends the same sound to the other side."""
+        argv = [sys.executable, "-m", "callsubs.audio.separate", "--source", source, "--model", model,
+                "--provider", provider]
+        for sink, vg, bg in outputs:
+            argv.append(f"--out={sink}={vg:.4f}:{bg:.4f}")
+        return argv
 
     async def start(self, argv: list[str], timeout: float = 40.0) -> None:
         from callsubs import logs, proc
@@ -162,17 +172,20 @@ async def main_async(args: argparse.Namespace) -> int:
         os.nice(5)
     sep_fn = load_model(args.model, args.provider, args.threads)
     sep_fn(np.zeros((CH, SR), np.float32))  # warm-up (CUDA kernels)
-    stream = BlockSeparator(sep_fn, args.block, args.context, args.lookahead, args.voice_gain, args.bg_gain)
+    stream = BlockSeparator(sep_fn, args.block, args.context, args.lookahead)
     rec = await proc.spawn(["parec", "-d", args.source, "--format=float32le", f"--rate={SR}", f"--channels={CH}",
                             "--latency-msec=50", "--client-name=callsubs-separate", "--stream-name=original"],
                            stdout=asyncio.subprocess.PIPE, stdin=asyncio.subprocess.DEVNULL)
-    if args.sink == "-":  # tests: raw float32 stereo to stdout, nothing is played
-        play = await proc.spawn(["cat"], stdin=asyncio.subprocess.PIPE)
-    else:
-        play = await proc.spawn(["pacat", "-d", args.sink, "--format=float32le", f"--rate={SR}", f"--channels={CH}",
-                                 "--latency-msec=100", "--client-name=callsubs-separated",
-                                 "--stream-name=background"], stdin=asyncio.subprocess.PIPE)
-    assert rec.stdout is not None and play.stdin is not None
+    outs: list[tuple[asyncio.subprocess.Process, float, float]] = []
+    for sink, vg, bg in args.out:
+        if sink == "-":  # tests: raw float32 stereo to stdout, nothing is played
+            p = await proc.spawn(["cat"], stdin=asyncio.subprocess.PIPE)
+        else:
+            p = await proc.spawn(["pacat", "-d", sink, "--format=float32le", f"--rate={SR}", f"--channels={CH}",
+                                  "--latency-msec=100", "--client-name=callsubs-separated",
+                                  "--stream-name=background"], stdin=asyncio.subprocess.PIPE)
+        outs.append((p, vg, bg))
+    assert rec.stdout is not None and all(p.stdin is not None for p, _, _ in outs)
     loop = asyncio.get_running_loop()
     print("separate: ready", file=sys.stderr, flush=True)
     slow = n = 0
@@ -195,33 +208,49 @@ async def main_async(args: argparse.Namespace) -> int:
                 if slow >= 3:
                     print("separate: too slow for real time", file=sys.stderr, flush=True)
                     return TOO_SLOW
-                for b in blocks:
-                    play.stdin.write(np.ascontiguousarray(b.T).tobytes())
-                await play.stdin.drain()
+                for p, vg, bg in outs:
+                    assert p.stdin is not None
+                    for b in blocks:
+                        p.stdin.write(np.ascontiguousarray(mix(b, vg, bg).T).tobytes())
+                    await p.stdin.drain()
                 n += len(blocks)
                 ms.append(spent * 1000 / len(blocks))
                 if time.monotonic() - shown > 10:
                     shown = time.monotonic()
                     lat = sorted(ms)[len(ms) // 2]
                     print(f"separate: blocks={n} ms_per_block={lat:.0f} in_rms={float(np.sqrt(np.mean(x ** 2))):.4f}"
-                          f" out_rms={float(np.sqrt(np.mean(blocks[-1] ** 2))):.4f}", file=sys.stderr, flush=True)
+                          f" voice_rms={float(np.sqrt(np.mean(blocks[-1][:CH] ** 2))):.4f}"
+                          f" bg_rms={float(np.sqrt(np.mean(blocks[-1][CH:] ** 2))):.4f}", file=sys.stderr, flush=True)
                     ms.clear()
     finally:
         await proc.terminate(rec)
-        with contextlib.suppress(Exception):
-            play.stdin.close()
-        await proc.terminate(play)
+        for p, _, _ in outs:
+            with contextlib.suppress(Exception):
+                assert p.stdin is not None
+                p.stdin.close()
+            await proc.terminate(p)
+
+
+def _output(v: str) -> tuple[str, float, float]:
+    sink, _, gains = v.rpartition("=")
+    vg, _, bg = gains.partition(":")
+    try:
+        g = (float(vg), float(bg))
+    except ValueError:
+        raise argparse.ArgumentTypeError("expected SINK=VOICE_GAIN:BACKGROUND_GAIN") from None
+    if not sink or not all(0 <= x <= 2 for x in g):
+        raise argparse.ArgumentTypeError("expected SINK=VOICE_GAIN:BACKGROUND_GAIN, gains 0…2")
+    return sink, g[0], g[1]
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="callsubs.audio.separate")
     p.add_argument("--source", required=True)
-    p.add_argument("--sink", required=True)
+    p.add_argument("--out", type=_output, action="append", required=True,
+                   help="SINK=VOICE_GAIN:BACKGROUND_GAIN (repeat for several outputs; SINK '-' = stdout)")
     p.add_argument("--model", required=True)
     p.add_argument("--provider", default="cuda", choices=["cuda", "cpu"])
     p.add_argument("--threads", type=int, default=2)
-    p.add_argument("--voice-gain", type=float, default=0.1)
-    p.add_argument("--bg-gain", type=float, default=1.0)
     p.add_argument("--block", type=float, default=1.5)
     p.add_argument("--context", type=float, default=1.0)
     p.add_argument("--lookahead", type=float, default=0.5)

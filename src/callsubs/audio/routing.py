@@ -156,6 +156,9 @@ class AudioRouter:
         self.loopback: dict[str, int] = {}  # direction → module id of the original-sound loopback
         self.filters: dict[str, Any] = {}  # lane → VoiceFilter (DL-75)
         self.separator: Any = None  # SeparatorProcess (DL-76)
+        self._sep_model: str | None = None
+        self._sep_outputs: list[tuple[str, float, float, Any]] = []  # (sink, voice gain, bg gain, fallback)
+        self._sep_fallbacks: list[Any] = []
 
     # ---------------------------------------------------------------- state file
 
@@ -225,8 +228,12 @@ class AudioRouter:
                 await self.run("move-sink-input", str(si.id), IN_SINK)
                 s.moved[str(si.id)] = si.sink
                 self._save()
-        if separate is None or not await self._separate(separate[0], original_volume, separate[1]):
+        if separate is None:
             await self.original_loopback(original_volume, voice_cut_db)
+        else:  # started by start_separation(), once lane 2 has added its output too
+            self._sep_model = separate[0]
+            self._sep_outputs.append((s.real_sink, original_volume / 100, separate[1] / 100,
+                                      lambda: self.original_loopback(original_volume, voice_cut_db)))
         log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
         return s.real_sink
 
@@ -239,18 +246,34 @@ class AudioRouter:
             "source_dont_move=true", "sink_dont_move=true")
         await self.set_original_volume("incoming", original_volume)
 
-    async def _separate(self, model: str, voice_volume: int, bg_volume: int) -> bool:
+    async def start_separation(self) -> bool:
+        """One worker for every output asking for the separated sound (DL-76); on failure each output
+        gets its plain loopback."""
         from callsubs.audio.separate import SeparatorProcess
 
+        outputs, self._sep_outputs = self._sep_outputs, []
+        if not outputs or self._sep_model is None:
+            return False
         sp = SeparatorProcess()
         try:
-            await sp.start(sp.argv(f"{IN_SINK}.monitor", self.state.real_sink, model, voice_volume / 100,
-                                   bg_volume / 100, "cuda"))
+            await sp.start(sp.argv(f"{IN_SINK}.monitor", [(o, vg, bg) for o, vg, bg, _ in outputs],
+                                   self._sep_model, "cuda"))
         except (RuntimeError, OSError) as e:
             log.warning("voice separation failed: the original plays as it is", error=str(e))
+            for *_, fallback in outputs:
+                await fallback()
             return False
         self.separator = sp
+        self._sep_fallbacks = [f for *_, f in outputs]
         return True
+
+    async def separation_failed(self) -> None:
+        """The worker died: the plain original on every output it fed."""
+        self.separator = None
+        fallbacks, self._sep_fallbacks = self._sep_fallbacks, []
+        for f in fallbacks:
+            with contextlib.suppress(RuntimeError):
+                await f()
 
     async def _voice_filter(self, lane: str, target: str, cut_db: float) -> str:
         """The original goes through the voice filter (DL-75) when asked; straight to ``target`` otherwise
@@ -272,7 +295,7 @@ class AudioRouter:
         return sink
 
     async def virtual_mic(self, original_volume: int, original_source: str | None = None,
-                          voice_cut_db: float = 0.0) -> str:
+                          voice_cut_db: float = 0.0, background_volume: int | None = None) -> str:
         """Returns the sink the dubbed speech must be played into (it feeds "CallSubs Microphone").
         ``original_source``: what is mixed in quieter — my real microphone by default, or the
         computer's sound when lane 2 dubs the same sound in a second language."""
@@ -284,15 +307,23 @@ class AudioRouter:
         await self._load("module-remap-source", f"master={OUT_SINK}.monitor", f"source_name={MIC}",
                          "source_properties=device.description='CallSubs-Microphone'")
         source = original_source or s.real_source
-        if original_volume > 0 and source:
+        if background_volume is not None and self._sep_model is not None and original_source == f"{IN_SINK}.monitor":
+            # the film's sound for the other side, separated too: its background, its voice quieter (DL-76)
+            self._sep_outputs.append((OUT_SINK, original_volume / 100, background_volume / 100,
+                                      lambda: self._mic_loopback(source, original_volume, voice_cut_db, True)))
+        elif original_volume > 0 and source:
+            await self._mic_loopback(source, original_volume, voice_cut_db, original_source is not None)
+        log.info("virtual microphone ready", name="CallSubs Microphone", real_source=s.real_source)
+        return OUT_SINK
+
+    async def _mic_loopback(self, source: str, original_volume: int, voice_cut_db: float, computer: bool) -> None:
+        if original_volume > 0:
             # the voice filter only for the computer's sound (lane 2), never for my own microphone
-            into = await self._voice_filter("outgoing", OUT_SINK, voice_cut_db) if original_source else OUT_SINK
+            into = await self._voice_filter("outgoing", OUT_SINK, voice_cut_db) if computer else OUT_SINK
             self.loopback["outgoing"] = await self._load(
                 "module-loopback", f"source={source}", f"sink={into}", "latency_msec=40",
                 "source_dont_move=true", "sink_dont_move=true")
             await self.set_original_volume("outgoing", original_volume)
-        log.info("virtual microphone ready", name="CallSubs Microphone", real_source=s.real_source)
-        return OUT_SINK
 
     async def set_original_volume(self, direction: str, percent: int) -> None:
         mid = self.loopback.get(direction)

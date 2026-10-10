@@ -138,6 +138,8 @@ RU: dict[str, str] = {
     "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)":
         "Отделять голос оригинала от музыки и шумов (видеокарта NVIDIA, задержка ≈2 с)",
     "Background (music, effects), %": "Фон (музыка, эффекты), %",
+    "When this lane sends the computer's sound and its voice is separated (lane 1), the other side gets this background too.":
+        "Если эта дорожка передаёт звук компьютера и голос в нём отделяется (дорожка 1), собеседник получает и этот фон.",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",
