@@ -18,7 +18,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import httpx
 
@@ -44,6 +44,15 @@ class ModelSpec:
     url: str | None = None  # direct URL (single archive) instead of an HF repo
     default: bool = False
     languages: tuple[str, ...] = ()
+
+
+# the curated Piper voices (tts/voices.json): pinned HF revision, sha256 in models.lock.json
+PIPER_VOICES: list[dict[str, Any]] = json.loads(Path(__file__).with_name("tts").joinpath("voices.json").read_text())
+
+
+def voice_info(name: str) -> dict[str, Any] | None:
+    """Catalogue entry of a registry voice ``piper-<voice>``."""
+    return next((v for v in PIPER_VOICES if f"piper-{v['voice']}" == name), None)
 
 
 def _piper(voice: str, rev: str, lang: str, size_mb: int, note: str) -> ModelSpec:
@@ -182,10 +191,7 @@ REGISTRY: dict[str, ModelSpec] = {
             license="GPL-3.0 (espeak-ng data)",
             description="espeak-ng phoneme data shared by the Piper voices (sherpa-onnx)",
         ),
-        _piper("ru_RU-irina-medium", "b095bed45c39813266edf14ffa2bade5ebfc929c", "ru", 63, "Russian, female"),
-        _piper("ru_RU-denis-medium", "1e2f78fc13100abc60bf56264dc2ee254b4c5f8e", "ru", 63, "Russian, male"),
-        _piper("en_US-lessac-medium", "83f7470750b36549037551ef7007fa3b4b8697e0", "en", 63, "English (US), female"),
-        _piper("es_ES-davefx-medium", "d5cddb304d484989611c1684db8878d4ef2fc506", "es", 63, "Spanish, male"),
+        *(_piper(v["voice"], v["rev"], v["lang"], v["size_mb"], f"{v['lang']}, {v['gender']}") for v in PIPER_VOICES),
         ModelSpec(
             name="llama-server",
             kind="bin",

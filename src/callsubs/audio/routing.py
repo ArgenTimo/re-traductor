@@ -174,8 +174,10 @@ class AudioRouter:
         log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
         return s.real_sink
 
-    async def virtual_mic(self, original_volume: int) -> str:
-        """Returns the sink the dubbed speech must be played into (it feeds "CallSubs Microphone")."""
+    async def virtual_mic(self, original_volume: int, original_source: str | None = None) -> str:
+        """Returns the sink the dubbed speech must be played into (it feeds "CallSubs Microphone").
+        ``original_source``: what is mixed in quieter — my real microphone by default, or the
+        computer's sound when lane 2 dubs the same sound in a second language."""
         s = self.state
         s.real_source = s.real_source or (await self.run("get-default-source")).strip()
         self._save()
@@ -183,9 +185,10 @@ class AudioRouter:
                          "sink_properties=device.description='CallSubs-microphone-feed'")
         await self._load("module-remap-source", f"master={OUT_SINK}.monitor", f"source_name={MIC}",
                          "source_properties=device.description='CallSubs-Microphone'")
-        if original_volume > 0 and s.real_source:
+        source = original_source or s.real_source
+        if original_volume > 0 and source:
             self.loopback["outgoing"] = await self._load(
-                "module-loopback", f"source={s.real_source}", f"sink={OUT_SINK}", "latency_msec=40",
+                "module-loopback", f"source={source}", f"sink={OUT_SINK}", "latency_msec=40",
                 "source_dont_move=true", "sink_dont_move=true")
             await self.set_original_volume("outgoing", original_volume)
         log.info("virtual microphone ready", name="CallSubs Microphone", real_source=s.real_source)

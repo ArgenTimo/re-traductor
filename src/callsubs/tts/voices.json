@@ -1,0 +1,392 @@
+[
+ {
+  "voice": "ru_RU-irina-medium",
+  "lang": "ru",
+  "gender": "female",
+  "rev": "b095bed45c39813266edf14ffa2bade5ebfc929c",
+  "onnx": "ru_RU-irina-medium.onnx",
+  "onnx_sha256": "c88536aaa9d823b20d1225e19759553bff546bc09cbf186d9d40919665be03bc",
+  "size_mb": 63,
+  "tokens_sha256": "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
+ },
+ {
+  "voice": "ru_RU-denis-medium",
+  "lang": "ru",
+  "gender": "male",
+  "rev": "1e2f78fc13100abc60bf56264dc2ee254b4c5f8e",
+  "onnx": "ru_RU-denis-medium.onnx",
+  "onnx_sha256": "f0129d8cbd0fef7df16a101d0cd302b25a8fd8bbda7b11af885b1e9f3e974dcf",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "ru_RU-dmitri-medium",
+  "lang": "ru",
+  "gender": "male",
+  "rev": "51cc3e9ea521e33ef3771f11e02b29ecb42a91f1",
+  "onnx": "ru_RU-dmitri-medium.onnx",
+  "onnx_sha256": "9d6319458fe67d443586aa2c2fe99b6f0d8b92ac9496168204442ef93d6b64e6",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "ru_RU-ruslan-medium",
+  "lang": "ru",
+  "gender": "male",
+  "rev": "22c226825c24319e30cbf8a3844a240b9f6b1951",
+  "onnx": "ru_RU-ruslan-medium.onnx",
+  "onnx_sha256": "43d3e034b04abe67c9ceab09a062617260e71804f55779cc68979a7b3e434064",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_US-lessac-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "83f7470750b36549037551ef7007fa3b4b8697e0",
+  "onnx": "en_US-lessac-medium.onnx",
+  "onnx_sha256": "ea793a648ce0370665f99fbf891eae3b3a973565c72b08534bb5b2c04e8f2332",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_US-amy-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "79936839cc9409b1a752a45c629fe21639e1c1b2",
+  "onnx": "en_US-amy-medium.onnx",
+  "onnx_sha256": "fbaa8e36d8f26fe6f3ebb65cab461e629d8b37a5b7c5fb78fb64317db73e1c25",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_US-kristin-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "6fdc68249ba2b1b41c1c42ec74341d1599e2c96e",
+  "onnx": "en_US-kristin-medium.onnx",
+  "onnx_sha256": "f9a5c375c70ddc33ccdb3969c76a4d7cc5255ac08119a312b0034a1d07041be6",
+  "size_mb": 64,
+  "tokens_sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ {
+  "voice": "en_US-hfc_female-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "127829225a73a7f87cb0f07be5aef40895b87abd",
+  "onnx": "en_US-hfc_female-medium.onnx",
+  "onnx_sha256": "6d8b3711715f17f29b9f0ded97571924ead9a06e300bfdf3680b014a51ddc9e5",
+  "size_mb": 63,
+  "tokens_sha256": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ {
+  "voice": "en_US-ryan-medium",
+  "lang": "en",
+  "gender": "male",
+  "rev": "2784cf0f7510312ed567a5d227bcbec28dcd661e",
+  "onnx": "en_US-ryan-medium.onnx",
+  "onnx_sha256": "8a4063318faeda9bf67f89d25b29cc4bd5fde8832422aa451a5d5d2647553081",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_US-joe-medium",
+  "lang": "en",
+  "gender": "male",
+  "rev": "cda0697165d154bb152754dcdf4ea4ad13650e37",
+  "onnx": "en_US-joe-medium.onnx",
+  "onnx_sha256": "c9dc0dd883bd662937e8986af97efb25636c557469bde904dc4fcc9344cd2918",
+  "size_mb": 63,
+  "tokens_sha256": "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
+ },
+ {
+  "voice": "en_US-hfc_male-medium",
+  "lang": "en",
+  "gender": "male",
+  "rev": "fa0e01a13f2076da2ddaa7fbce30d64f319b4d25",
+  "onnx": "en_US-hfc_male-medium.onnx",
+  "onnx_sha256": "2dba095f50970dddc4f6da704b25a9767f334011b369df2ef496690ab71ea23c",
+  "size_mb": 63,
+  "tokens_sha256": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ {
+  "voice": "en_GB-alba-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "7e469a54c7a4f5bd191cae788e197266e2c9c5ac",
+  "onnx": "en_GB-alba-medium.onnx",
+  "onnx_sha256": "c904d007a8047ab13628b021351b983d0a2627c0d7a81c64a6fe9ad661adb1cf",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_GB-jenny_dioco-medium",
+  "lang": "en",
+  "gender": "female",
+  "rev": "00bac9d2e32e93b1e60237d26b85971bba95092d",
+  "onnx": "en_GB-jenny_dioco-medium.onnx",
+  "onnx_sha256": "bd5207a2752d8766a8b771437776fd7575031a9f9876eaf13b8db778b150993a",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "en_GB-alan-medium",
+  "lang": "en",
+  "gender": "male",
+  "rev": "a449faf03a5e8e2eed012793ce95441d0738b605",
+  "onnx": "en_GB-alan-medium.onnx",
+  "onnx_sha256": "d907c48857000940104a9ad3248a94617df917d1a525c9495490fdbf87fd54b2",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "es_ES-davefx-medium",
+  "lang": "es",
+  "gender": "male",
+  "rev": "d5cddb304d484989611c1684db8878d4ef2fc506",
+  "onnx": "es_ES-davefx-medium.onnx",
+  "onnx_sha256": "329fc723ef304f8688df9ef819eea169a4181f60a77f53e087b19dbca07b09f8",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "es_ES-sharvard-medium",
+  "lang": "es",
+  "gender": "male",
+  "rev": "2306b73bae558eddfdaee0a7ef3048a966a291d4",
+  "onnx": "es_ES-sharvard-medium.onnx",
+  "onnx_sha256": "f26006cd03e2d558966fa3c49cfa9361dfa22d72197d74b6b50437cb02b8faaf",
+  "size_mb": 77,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "es_MX-ald-medium",
+  "lang": "es",
+  "gender": "male",
+  "rev": "7e97a71dada30e05c6bdb069f64c9e021401bfef",
+  "onnx": "es_MX-ald-medium.onnx",
+  "onnx_sha256": "b5e77074846d97651421244167a11d53c762fa41f953de98ab21957a6036eab4",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "es_MX-claude-high",
+  "lang": "es",
+  "gender": "female",
+  "rev": "802b53b82c60d3de4f8b965314ac99bbec2499b0",
+  "onnx": "es_MX-claude-high.onnx",
+  "onnx_sha256": "f5eceb904655a60141037d957f21e6257efa93b8c8b7b818c0c57396217bcb1c",
+  "size_mb": 63,
+  "tokens_sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ {
+  "voice": "de_DE-thorsten-medium",
+  "lang": "de",
+  "gender": "male",
+  "rev": "da8bed7888b27d17e1aa8fbd53e6703ab939583a",
+  "onnx": "de_DE-thorsten-medium.onnx",
+  "onnx_sha256": "1c305abe13dda2f50a9783da3e7645396833cdf2d09f24fa9a823c91293d65a6",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "de_DE-thorsten_emotional-medium",
+  "lang": "de",
+  "gender": "male",
+  "rev": "38681150803d0ade0cdcd0d7e36876f047772fa8",
+  "onnx": "de_DE-thorsten_emotional-medium.onnx",
+  "onnx_sha256": "f8b4cdda9488c19f17700e61dce9ff01f765693ae63accb1b2ca7fb602d201fe",
+  "size_mb": 77,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "de_DE-kerstin-low",
+  "lang": "de",
+  "gender": "female",
+  "rev": "7bc6590b34162daac7af36a49817c5ac9799eced",
+  "onnx": "de_DE-kerstin-low.onnx",
+  "onnx_sha256": "c68bd25ba1cf1a0e92844a72615a5739b94eb176220dd4b229e05a2187c65789",
+  "size_mb": 63,
+  "tokens_sha256": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ {
+  "voice": "de_DE-ramona-low",
+  "lang": "de",
+  "gender": "female",
+  "rev": "b08510c20c7a09936ff72399031034dce8c65e46",
+  "onnx": "de_DE-ramona-low.onnx",
+  "onnx_sha256": "80c84ca1829bea263930133f7b495c6de2b79fd689df82532cb1fc1974860b54",
+  "size_mb": 63,
+  "tokens_sha256": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ {
+  "voice": "fr_FR-siwis-medium",
+  "lang": "fr",
+  "gender": "female",
+  "rev": "6b956227093bc8f9c05e5549508c4a510e97ef26",
+  "onnx": "fr_FR-siwis-medium.onnx",
+  "onnx_sha256": "830f55d861ce7c8a442fd5593890ff5ee50c9d5efd4c4f42d24d537fe46d2d52",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "fr_FR-tom-medium",
+  "lang": "fr",
+  "gender": "male",
+  "rev": "b06801cef7edce85e3a23acb9cc3526560e7075d",
+  "onnx": "fr_FR-tom-medium.onnx",
+  "onnx_sha256": "68a48123f8b532974b75cd2bebaaaed190916ee00d00e809ea74b45ea3efabc7",
+  "size_mb": 64,
+  "tokens_sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ {
+  "voice": "fr_FR-upmc-medium",
+  "lang": "fr",
+  "gender": "female",
+  "rev": "282bacef30b429ca30676bdd0eec155ea8d1b402",
+  "onnx": "fr_FR-upmc-medium.onnx",
+  "onnx_sha256": "a2c792f2be60d403f5d2e379b97eff26a32299435e75f9d65c8f59421957fff0",
+  "size_mb": 77,
+  "tokens_sha256": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ {
+  "voice": "uk_UA-ukrainian_tts-medium",
+  "lang": "uk",
+  "gender": "female",
+  "rev": "4fd40e3e9fc24f8d95cc4dec05fa2ad6bd749c62",
+  "onnx": "uk_UA-ukrainian_tts-medium.onnx",
+  "onnx_sha256": "18d3c09ab8be906b240249e52178c089c4be9d1907b873d9066bfadcfef8d6ba",
+  "size_mb": 77,
+  "tokens_sha256": "67a6c6b42c95340c3bd64dabcd74259bb12839ffcd5fe347700dcb2656e90d52"
+ },
+ {
+  "voice": "uk_UA-lada-x_low",
+  "lang": "uk",
+  "gender": "female",
+  "rev": "3974c8da833c1c9ca9a6e955fe238e350d4870eb",
+  "onnx": "uk_UA-lada-x_low.onnx",
+  "onnx_sha256": "23412cc9d3d025a06080b25c1cc3362bf7c216d3466e40c6fbf6547cde3a9943",
+  "size_mb": 21,
+  "tokens_sha256": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ {
+  "voice": "it_IT-paola-medium",
+  "lang": "it",
+  "gender": "female",
+  "rev": "b2d11ae8ce81120ba05f39fb43ecbff2d6d634ea",
+  "onnx": "it_IT-paola-medium.onnx",
+  "onnx_sha256": "cbe315465f8a0be7db8b40f922fe906cf202996b0e15d388c540e9ac3d4b7fd7",
+  "size_mb": 64,
+  "tokens_sha256": "95064d2a5d6b029c6710f9c83062a4401cbcee9678e419f381ca3b18a690983d"
+ },
+ {
+  "voice": "it_IT-riccardo-x_low",
+  "lang": "it",
+  "gender": "male",
+  "rev": "e951548ed9492b44509cdc22e31db407b3ee76b4",
+  "onnx": "it_IT-riccardo-x_low.onnx",
+  "onnx_sha256": "9257d8a673115e996f29b6183a8f672008f2b8c537894a675addf347aa7e45b6",
+  "size_mb": 28,
+  "tokens_sha256": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ {
+  "voice": "pt_BR-faber-medium",
+  "lang": "pt",
+  "gender": "male",
+  "rev": "4f385076a8f9d5bc7b4cd9fea4dc77e6e8ca8167",
+  "onnx": "pt_BR-faber-medium.onnx",
+  "onnx_sha256": "39fb6b580d6d40a3230b7a9d0851d282074537b9694892b5b3cd90ff87c6cbb3",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "pt_BR-cadu-medium",
+  "lang": "pt",
+  "gender": "male",
+  "rev": "eb2a3d3b4184b5aa21dd5bfd9216225e6946284f",
+  "onnx": "pt_BR-cadu-medium.onnx",
+  "onnx_sha256": "b6318f52e2c7ed8a9ac90caec529180aad581958b31e90f99cf3690a830a8ed7",
+  "size_mb": 63,
+  "tokens_sha256": "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd"
+ },
+ {
+  "voice": "pt_BR-jeff-medium",
+  "lang": "pt",
+  "gender": "male",
+  "rev": "2c440443ed6fa45432e598f74ff64ea5d61b6e6b",
+  "onnx": "pt_BR-jeff-medium.onnx",
+  "onnx_sha256": "e5a8c799ee3782114eb788999a97f58fac5994f5444777d807d8930cb4c1cad7",
+  "size_mb": 63,
+  "tokens_sha256": "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd"
+ },
+ {
+  "voice": "pl_PL-gosia-medium",
+  "lang": "pl",
+  "gender": "female",
+  "rev": "bdee685fb766e9f9c97caa75094f9a3d13441521",
+  "onnx": "pl_PL-gosia-medium.onnx",
+  "onnx_sha256": "6e02e04a26ff2a96fe5780dad58df0d5249177ba96a6bbe1fe2ba5a6714d17e4",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "pl_PL-darkman-medium",
+  "lang": "pl",
+  "gender": "male",
+  "rev": "2a1dfbd2449c2a19bf794f3977bb5088a83c3cce",
+  "onnx": "pl_PL-darkman-medium.onnx",
+  "onnx_sha256": "fe8df9888ce02d985472355b3cad5fa2267c8bffa7c09438029bb16d07060adc",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "tr_TR-dfki-medium",
+  "lang": "tr",
+  "gender": "male",
+  "rev": "a802000f81ce62c67b49ea3dbfcc185e8c352b7f",
+  "onnx": "tr_TR-dfki-medium.onnx",
+  "onnx_sha256": "35c924643ba76043184b4b685b468ef8e06492d1c6eb029fbe12cac63b56ff82",
+  "size_mb": 63,
+  "tokens_sha256": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ {
+  "voice": "tr_TR-fahrettin-medium",
+  "lang": "tr",
+  "gender": "male",
+  "rev": "ec73b891c2f4f9b14b1f14dab62b90ea0eb983ad",
+  "onnx": "tr_TR-fahrettin-medium.onnx",
+  "onnx_sha256": "5809ca3765979ec7bb419ef67a86e0348bcf605cc70a9818417c62d473059c0c",
+  "size_mb": 63,
+  "tokens_sha256": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ {
+  "voice": "zh_CN-huayan-medium",
+  "lang": "zh",
+  "gender": "female",
+  "rev": "8baec97632a57257b09073b7986f4d319efdc29a",
+  "onnx": "zh_CN-huayan-medium.onnx",
+  "onnx_sha256": "04234ec24907e9efa7e153669e07d4e0cf6d260adc005323aa929386dae53f86",
+  "size_mb": 63,
+  "tokens_sha256": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ {
+  "voice": "kk_KZ-issai-high",
+  "lang": "kk",
+  "gender": "female",
+  "rev": "22e6357072c742143b1fa7704391386a3756e8a4",
+  "onnx": "kk_KZ-issai-high.onnx",
+  "onnx_sha256": "2a2e21c96f21dae5e160c55f0ab969e9fb71f355b33d81ffd2d6c3927b1c9aef",
+  "size_mb": 128,
+  "tokens_sha256": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ {
+  "voice": "cs_CZ-jirka-medium",
+  "lang": "cs",
+  "gender": "male",
+  "rev": "14061e2f0c1b212be50bc32445e77b490c041ef4",
+  "onnx": "cs_CZ-jirka-medium.onnx",
+  "onnx_sha256": "d41a2b0a0d488c5796b8eed3403155ee0556b7642268111f655334df97e918b8",
+  "size_mb": 63,
+  "tokens_sha256": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ }
+]

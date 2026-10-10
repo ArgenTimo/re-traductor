@@ -122,6 +122,17 @@ async def test_virtual_microphone(tmp_path: Path) -> None:
     assert not pulse.modules
 
 
+async def test_virtual_microphone_can_carry_the_computer_sound(tmp_path: Path) -> None:
+    pulse = FakePulse()
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    await r.intercept_incoming(original_volume=15)
+    await r.virtual_mic(original_volume=20, original_source=f"{routing.IN_SINK}.monitor")
+    loops = [m for m in pulse.modules.values() if m[0] == "module-loopback"]
+    assert any(f"source={routing.IN_SINK}.monitor" in m and f"sink={routing.OUT_SINK}" in m for m in loops)
+    await r.restore()
+    assert not pulse.modules
+
+
 async def test_stale_routing_of_a_crashed_session_is_restored(tmp_path: Path) -> None:
     pulse = FakePulse()
     path = tmp_path / "routing.json"
@@ -278,7 +289,7 @@ def test_plugin_engine_and_factory() -> None:
     cfg = Config(dub={"incoming": {"engine": "auto"}})  # type: ignore[arg-type]
     eng = create(cfg, "incoming", "ru")
     assert eng.name == "piper" and eng.voice.startswith("piper-ru_RU")
-    assert piper_voices("es") == ["piper-es_ES-davefx-medium"]
+    assert piper_voices("es")[0] == "piper-es_ES-davefx-medium" and len(piper_voices("es")) == 4  # installed first
 
 
 def test_wav_decoding_and_resampling() -> None:
@@ -326,3 +337,28 @@ async def test_dub_is_refitted_to_the_original_duration() -> None:
     await asyncio.sleep(0.1)
     assert d.refits == 1 and eng.speeds == [1.0, 1.6]
     task.cancel()
+
+
+async def test_early_sentences_are_spoken_once() -> None:
+    import asyncio
+
+    eng, player = FakeEngine(), FakePlayer()
+    d = Dubber("incoming", eng, player, DubLane(enabled=True, speed=1.0), max_lag_sec=60.0)
+    await d.start()
+    d.say_early(1, "First sentence. Second is still")  # only the complete one
+    d.say_early(1, "First sentence. Second is complete now. Third")
+    assert [p.text for p in d.queue] == ["First sentence.", "Second is complete now."]
+    d.say(1, "First sentence. Second is complete now. Third one ends.")  # the final: only the rest
+    assert [p.text for p in d.queue][-1] == "Third one ends." and len(d.queue) == 3
+    d.say(2, "A new utterance.")
+    assert d.queue[-1].text == "A new utterance."
+    task = asyncio.create_task(d.run())
+    task.cancel()
+
+
+def test_silence_around_a_phrase_is_trimmed() -> None:
+    from callsubs.tts.base import trim_silence
+
+    pcm = np.concatenate([np.zeros(5000), np.full(1000, 0.5), np.zeros(5000)]).astype(np.float32)
+    out = trim_silence(pcm, 10000, keep_sec=0.01)
+    assert len(out) == 1000 + 2 * 100 and trim_silence(np.zeros(10, np.float32), 1000).size == 0

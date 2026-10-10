@@ -537,6 +537,8 @@ class Panel(QMainWindow):
         self._syncers.append(lambda: self.mode.set_value("none" if self.cfg.mt.backend == "none" else "translate"))
         f.addRow(t("Mode"), self.mode)
         v.addWidget(lang)
+        # --- profiles
+        v.addWidget(self._profiles_card())
         # --- display
         disp = Card(t("Show on screen"))
         self.scope_seg = Segmented([(s, t(SCOPE_TEXT[s][0]), t(SCOPE_TEXT[s][1])) for s in SCOPES])
@@ -581,6 +583,105 @@ class Panel(QMainWindow):
         txt.add(self.transcript, stretch=1)
         v.addWidget(txt, 1)
         return w
+
+    def _profiles_card(self) -> Card:
+        t = self.tr_
+        c = Card(t("Profiles"))
+        row = QHBoxLayout()
+        self.profile_combo = QComboBox()
+        row.addWidget(self.profile_combo, 1)
+        apply_btn = QPushButton(t("Apply"))
+        apply_btn.clicked.connect(self._apply_profile)
+        row.addWidget(apply_btn)
+        save_btn = QPushButton(t("Save current as…"))
+        save_btn.clicked.connect(self._save_profile)
+        row.addWidget(save_btn)
+        del_btn = QPushButton(t("Delete"))
+        del_btn.clicked.connect(self._delete_profile)
+        row.addWidget(del_btn)
+        c.add(row)
+        demo = QHBoxLayout()
+        demo.addWidget(QLabel(t("Feature demo while sharing the screen — dub:")))
+        self.demo_dub = QComboBox()
+        for value, text in (("incoming", "the computer's sound (lane 1)"), ("outgoing", "my speech (lane 2)"),
+                            ("none", "nothing")):
+            self.demo_dub.addItem(t(text), value)
+        demo.addWidget(self.demo_dub, 1)
+        demo_btn = QPushButton(t("Apply the demo"))
+        demo_btn.clicked.connect(self._apply_demo)
+        demo.addWidget(demo_btn)
+        c.add(demo)
+        c.add(self._hint(t("A profile is a full set of settings. Applying one keeps the settings in use as "
+                           "«previous-settings», so you can always go back. The demo shows everything on the shared "
+                           "screen (both lanes, the original, refined text, suggestions) and dubs one lane; "
+                           "adjust it and save it as your own.")))
+        self._fill_profiles()
+        return c
+
+    def _fill_profiles(self, select: str | None = None) -> None:
+        from callsubs.gui.profiles import list_profiles
+
+        self.profile_combo.clear()
+        for name in list_profiles():
+            self.profile_combo.addItem(name, name)
+        if select is not None and self.profile_combo.findData(select) >= 0:
+            self.profile_combo.setCurrentIndex(self.profile_combo.findData(select))
+
+    def _switch_settings(self, new: Config) -> None:
+        """Take over a whole new set of settings (a profile): save, refresh the window, restart if on."""
+        from callsubs.gui.profiles import apply_profile
+
+        if self.save_timer.isActive():
+            self.save_timer.stop()
+            save_config(self.cfg, self.config_path)
+        applied = apply_profile(new, self.config_path)
+        for name in type(applied).model_fields:  # keep the object the widgets are bound to
+            setattr(self.cfg, name, getattr(applied, name))
+        self._rebuild_engines()
+        self._sync_all()
+        self._fill_profiles()
+        if self.core.running:
+            self._restart()
+        self.statusBar().showMessage(self.tr_("Profile applied"), 4000)
+
+    def _apply_profile(self) -> None:
+        from callsubs.gui.profiles import load_profile
+
+        name = self.profile_combo.currentData()
+        if not name:
+            return
+        try:
+            self._switch_settings(load_profile(str(name)))
+        except Exception as e:
+            self.statusBar().showMessage(f"{self.tr_('Invalid value')}: {e}"[:200], 8000)
+
+    def _save_profile(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        from callsubs.gui.profiles import clean_name, save_profile
+
+        name, ok = QInputDialog.getText(self, self.tr_("Save current as…"), self.tr_("Name"))
+        if not ok or not name.strip():
+            return
+        try:
+            save_profile(clean_name(name), self.cfg)
+        except ValueError:
+            return
+        self._fill_profiles(clean_name(name))
+        self.statusBar().showMessage(self.tr_("Saved"), 3000)
+
+    def _delete_profile(self) -> None:
+        from callsubs.gui.profiles import delete_profile
+
+        name = self.profile_combo.currentData()
+        if name:
+            delete_profile(str(name))
+            self._fill_profiles()
+
+    def _apply_demo(self) -> None:
+        from callsubs.gui.profiles import demo_config
+
+        self._switch_settings(demo_config(self.cfg, self.demo_dub.currentData()))
 
     def _legend(self) -> str:
         t = self.tr_
@@ -920,14 +1021,15 @@ class Panel(QMainWindow):
         f.addRow(t("Engine"), eng)
         f.addRow(t("Plugin (module:Class)"), plugin)
         lang = self.cfg.lane_langs(lane)[1]  # type: ignore[arg-type]
-        voices: list[tuple[Any, str]] = [("", t("Automatic for the language"))]
-        piper = sorted(n for n, sp in models.REGISTRY.items() if sp.kind == "tts" and n.startswith("piper-"))
-        voices += [(n, n + ("" if models.is_installed(n) else f" ({t('not downloaded')})")) for n in piper]
         vrow = QHBoxLayout()
-        vrow.addWidget(self.combo(f"{p}.voice", voices), 1)
+        vrow.addWidget(self.combo(f"{p}.voice", self._voice_items(lang)), 1)
         dl = QPushButton(t("Download"))
         dl.clicked.connect(lambda _c=False, pp=p, lg=lang: self._download_voice(pp, lg))
         vrow.addWidget(dl)
+        hear = QPushButton(t("Hear the voice"))
+        hear.setToolTip(t("Plays an example right here, the subtitles do not need to be on"))
+        hear.clicked.connect(lambda _c=False, pp=p, lg=lang: self._hear_voice(pp, lg))
+        vrow.addWidget(hear)
         f.addRow(t("Voice"), vrow)
         f.addRow("", self._hint(t("For a service or a plugin: the voice id it understands. Local voices for {lang}: "
                                   "{voices}", lang=lang, voices=", ".join(piper_voices(lang)) or "—")))
@@ -949,6 +1051,64 @@ class Panel(QMainWindow):
         test.clicked.connect(lambda _c=False, ln=lane: self._dub_test(ln))
         f.addRow("", test)
         return c
+
+    def _voice_items(self, lang: str) -> list[tuple[Any, str]]:
+        """Piper voices: the lane's language first, with name, language, gender and state."""
+        t = self.tr_
+        items: list[tuple[Any, str]] = [("", t("Automatic for the language"))]
+        cat = sorted(models.PIPER_VOICES, key=lambda v: (v["lang"] != lang.split("-")[0], v["lang"], v["voice"]))
+        for v in cat:
+            name = f"piper-{v['voice']}"
+            loc, speaker, quality = [*v["voice"].split("-"), "", ""][:3]
+            state = t("downloaded") if models.is_installed(name) else f"{v['size_mb']} MB"
+            items.append((name, f"{speaker} — {loc}, {t(v['gender'])}, {quality} ({state})"))
+        return items
+
+    def _hear_voice(self, prefix: str, lang: str) -> None:
+        """An example of the chosen voice through the default output, without the core."""
+        import asyncio
+        import threading
+
+        from callsubs.tts.engines import PiperEngine, piper_voices
+
+        name = str(get_path(self.cfg, f"{prefix}.voice")) or next(iter(piper_voices(lang)), "")
+        if not name.startswith("piper-"):
+            self.statusBar().showMessage(self.tr_("Only local voices can be heard here; use «Listen» "
+                                                  "with the subtitles on"), 5000)
+            return
+        info = models.voice_info(name) or {}
+        sample = {"ru": "Привет! Так звучит этот голос.", "uk": "Привіт! Так звучить цей голос.",
+                  "de": "Hallo! So klingt diese Stimme.", "es": "¡Hola! Así suena esta voz.",
+                  "fr": "Bonjour ! Voici cette voix.", "it": "Ciao! Questa è la voce.",
+                  "pt": "Olá! Esta é a voz.", "pl": "Cześć! Tak brzmi ten głos."}.get(
+            str(info.get("lang") or ""), "Hello! This is how this voice sounds.")
+        self.statusBar().showMessage(self.tr_("Preparing the voice {name}…", name=name), 8000)
+
+        async def play() -> None:
+            import shutil
+
+            if not models.is_installed(name):
+                await asyncio.to_thread(models.download, "espeak-ng-data")
+                await asyncio.to_thread(models.download, name)
+            eng = PiperEngine(name)
+            await eng.start()
+            sp = await eng.synthesize(sample)
+            await eng.close()
+            exe = shutil.which("pacat")
+            if exe is None:
+                return
+            proc = await asyncio.create_subprocess_exec(
+                exe, "--playback", "--format=float32le", f"--rate={sp.sample_rate}", "--channels=1", "--raw",
+                "--client-name=callsubs-voice-preview", stdin=asyncio.subprocess.PIPE)
+            await proc.communicate(sp.pcm.astype("<f4").tobytes())
+
+        def work() -> None:
+            try:
+                asyncio.run(play())
+            except Exception as e:
+                print(f"callsubs: voice preview failed: {e}", file=sys.stderr)
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _dub_test(self, lane: str) -> None:
         r = self.core.send({"cmd": "dub_test", "lane": lane})

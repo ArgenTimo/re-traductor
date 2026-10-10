@@ -196,6 +196,11 @@ class LaneStyle(_Section):
     show_source: bool = True
     source_font_px: int = Field(18, ge=6, le=200)
     source_color: str = "#C8C8C8"
+    # the original in its own plate of fixed width and height at the screen edge, left-aligned: the
+    # translation grows above it and no longer drags it around (DL-58); false = one line inside the plate
+    source_separate: bool = True
+    source_max_lines: int = Field(2, ge=1, le=6)
+    source_background: str = "rgba(0,0,0,0.45)"
     previous_opacity: float = Field(0.7, ge=0.1, le=1.0)
     outline_px: int = Field(2, ge=0, le=8)
     outline_color: str = "#000000"
@@ -448,6 +453,9 @@ class DubConfig(_Section):
     incoming: DubLane = DubLane()
     outgoing: DubLane = Field(default_factory=lambda: DubLane(original_volume=0))
     max_lag_sec: float = Field(6.0, gt=0)  # speech this far behind → faster, then older phrases are skipped
+    # speak each complete, stable sentence of a translation still in progress instead of waiting for the
+    # end of the utterance (long utterances otherwise add their whole length to the delay, DL-57)
+    early: bool = True
     # save my microphone phrases (WAV + text, LJSpeech layout) to train my own voice later; private, opt-in
     collect_my_voice: bool = False
 

@@ -41,7 +41,19 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QWidget
 
-from callsubs.overlay.layout import MOVE_HINT, PAD_Y, LaneState, Layout, compose, free_pct, parse_rgba, place
+from callsubs.overlay.layout import (
+    MOVE_HINT,
+    PAD_X,
+    PAD_Y,
+    SOURCE_GAP,
+    LaneState,
+    Layout,
+    compose,
+    compose_source,
+    free_pct,
+    parse_rgba,
+    place,
+)
 from callsubs.overlay.protocol import Message, OverlayClient
 
 LANES = ("incoming", "outgoing", "assist", "notice")
@@ -88,7 +100,7 @@ def paint_layout(p: QPainter, lay: Layout, style: dict[str, Any], font: Callable
     for block in lay.blocks:
         line_h = block.px * 1.22
         for line in block.lines:
-            x = ox + o + (lay.width - line.width) / 2
+            x = ox + o + (PAD_X if block.align == "left" else (lay.width - line.width) / 2)
             baseline = y + block.px * 0.95
             p.setOpacity(block.opacity)
             runs: list[tuple[QFont, float, str, str]] = []
@@ -126,6 +138,52 @@ def _ring(o: int) -> tuple[tuple[float, float], ...]:
     return tuple(pts)
 
 
+class SourceWindow(QWidget):
+    """The original of a lane in its own fixed plate (DL-58): click-through, never focused."""
+
+    def __init__(self, lane: str) -> None:
+        flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
+                 | Qt.WindowType.WindowTransparentForInput | Qt.WindowType.WindowDoesNotAcceptFocus)
+        super().__init__(None, flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setWindowTitle(f"callsubs-{lane}-source")
+        self._img: QImage | None = None
+        self._ready = False
+        self._key: Any = None
+
+    def show_layout(self, lay: Layout, style: dict[str, Any], font: Callable[[int, bool, bool], QFont],
+                    rect: QRect, is_xcb: bool) -> None:
+        key = (tuple("".join(sg.text for sg in ln.segments) for b in lay.blocks for ln in b.lines),
+               repr(sorted(style.items())), rect.width(), rect.height())
+        if key != self._key:
+            self._key = key
+            img = QImage(rect.width(), rect.height(), QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(Qt.GlobalColor.transparent)
+            p = QPainter(img)
+            paint_layout(p, lay, {**style, "background": style.get("source_background", "rgba(0,0,0,0.45)")},
+                         font, 0, 0)
+            p.end()
+            self._img = img
+            self.update()
+        if self.geometry() != rect:
+            self.setGeometry(rect)
+        if not self.isVisible():
+            if not self._ready and is_xcb:
+                self.winId()
+                x11_prepare(int(self.winId()))
+            self.show()
+            if not self._ready and is_xcb:
+                QTimer.singleShot(50, lambda: x11_after_map(int(self.winId())))
+                self._ready = True
+
+    def paintEvent(self, _e: object) -> None:
+        if self._img is not None:
+            p = QPainter(self)
+            p.drawImage(0, 0, self._img)
+            p.end()
+
+
 class LaneWindow(QWidget):
     def __init__(self, lane: str, owner: QtOverlay) -> None:
         flags = (Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool
@@ -157,6 +215,8 @@ class LaneWindow(QWidget):
         self._screen_name: str | None = None
         self.movable = False
         self._img: QImage | None = None  # the rendered plate + text of the current layout
+        self.src_win: SourceWindow | None = None
+        self._src_h = 0  # height of the separate original's plate below/above the translation
         self._drag: tuple[int, int] | None = None  # cursor offset inside the window while dragging
 
     # -------------------------------------------------------------- measuring / layout
@@ -198,16 +258,42 @@ class LaneWindow(QWidget):
         if self.movable and self.lane_visible and not state.text and not state.src and self.lane in MOVE_HINT:
             ru, en = MOVE_HINT[self.lane]
             state = LaneState(text=ru if self.owner.ru else en)
-        self.layout_ = compose(state, self.style_, g.width(), self.measure, time.monotonic())
+        style = self.style_
+        separate = bool(style.get("source_separate", True) and style.get("show_source") and state.src
+                        and not state.untranslated)
+        src_lay = compose_source(state.src, style, g.width(), self.measure) if separate else Layout()
+        main_style = {**style, "show_source": False} if separate else style
+        self.layout_ = compose(state, main_style, g.width(), self.measure, time.monotonic())
         self._img = None
-        if self.layout_.empty or not self.lane_visible:
+        if (self.layout_.empty and src_lay.empty) or not self.lane_visible:
+            self._hide_source()
             if self.isVisible() and self._fade.state() != QPropertyAnimation.State.Running:
                 self.hide()
             return
         o = self.outline()
+        screen = (g.x(), g.y(), g.width(), g.height())
+        if not src_lay.empty:
+            sw, sh = int(src_lay.width) + 2 * o, int(src_lay.height) + 2 * o
+            sx, sy = place(self.placement, screen, sw, sh)  # the original holds the lane's place
+            if self.src_win is None:
+                self.src_win = SourceWindow(self.lane)
+            self.src_win.show_layout(src_lay, style, self.lane_font, QRect(sx, sy, sw, sh), self.owner.is_xcb)
+            self._src_h = sh
+        else:
+            self._hide_source()
+        if self.layout_.empty:
+            if self.isVisible():
+                self.hide()
+            return
         w = int(self.layout_.width) + 2 * o
         h = int(self.layout_.height) + 2 * o
-        x, y = place(self.placement, (g.x(), g.y(), g.width(), g.height()), w, h)
+        if not src_lay.empty:
+            # the translation rests on the original's plate and grows away from the screen edge
+            x = sx + (sw - w) // 2
+            top = self.placement.get("anchor", "bottom") == "top" and self.placement.get("position") != "free"
+            y = sy + sh + SOURCE_GAP if top else sy - SOURCE_GAP - h
+        else:
+            x, y = place(self.placement, screen, w, h)
         target = QRect(x, y, w, h)
         if self._fade.state() == QPropertyAnimation.State.Running:
             self._fade.stop()
@@ -231,8 +317,14 @@ class LaneWindow(QWidget):
             QTimer.singleShot(50, lambda: x11_after_map(int(self.winId()), clickable=self.movable))
             self._x11_ready = True
 
+    def _hide_source(self) -> None:
+        self._src_h = 0
+        if self.src_win is not None and self.src_win.isVisible():
+            self.src_win.hide()
+
     def fade_out(self) -> None:
         self.state = LaneState(label=self.state.label)
+        self._hide_source()
         if not self.isVisible():
             return
         self._anim.stop()
@@ -298,7 +390,10 @@ class LaneWindow(QWidget):
         center = self.geometry().center()
         scr = QGuiApplication.screenAt(center) or self.screen_for()
         g = scr.geometry()
-        xp, yp = free_pct((g.x(), g.y(), g.width(), g.height()), self.x(), self.y(), self.width(), self.height())
+        box_y, box_h = self.y(), self.height()
+        if self._src_h:  # the lane's place is the original's plate under the translation
+            box_y, box_h = self.y() + self.height() + SOURCE_GAP, self._src_h
+        xp, yp = free_pct((g.x(), g.y(), g.width(), g.height()), self.x(), box_y, self.width(), box_h)
         self.placement = {**self.placement, "position": "free", "x_pct": xp, "y_pct": yp, "monitor": scr.name()}
         self._screen_name = None
         self.owner.client.send({"t": "moved", "lane": self.lane, "monitor": scr.name(), "x_pct": xp, "y_pct": yp})

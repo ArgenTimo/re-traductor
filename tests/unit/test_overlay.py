@@ -310,3 +310,15 @@ def test_screen_copy_skips_hidden_windows_and_other_monitors() -> None:
     other = WinInfo(4, "code", "Editor", 1920, 1080, 2560, 0)  # on the second monitor
     layers = visible_layers([bottom, film, small, other], (0, 0, 2560, 1440))
     assert [w.wid for w in layers] == [2, 3]  # bottom → top; Files is fully covered
+
+
+def test_separate_original_has_a_fixed_height_and_left_alignment() -> None:
+    from callsubs.overlay.layout import compose_source
+
+    style = {**STYLE, "source_max_lines": 2}
+    short = compose_source("a few words", style, 1000, mono)
+    long = compose_source("word " * 200, style, 1000, mono)
+    assert short.height == long.height and short.width == long.width  # it never resizes
+    assert short.blocks[0].align == "left" and len(long.blocks[0].lines) == 2
+    assert long.blocks[0].lines[-1].segments[-1].text.endswith("word")  # the newest words stay
+    assert compose_source("  ", style, 1000, mono).empty

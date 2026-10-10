@@ -24,15 +24,20 @@ import numpy as np
 
 from callsubs import logs
 from callsubs.config import DubLane, Lane
-from callsubs.tts.base import PCM, TTSEngine, TTSError, resample
+from callsubs.tts.base import PCM, TTSEngine, TTSError, resample, trim_silence
 
 log = logs.get("dub")
 
 PLAY_RATE = 24000
 MAX_SPEEDUP = 1.6
 AHEAD_SEC = 0.4  # synthesise the next phrase only when the current one has this much left to play
+BOOST_ABOVE_SEC = 2.0  # sentences starting later than this after their text appeared → speed up overall
 FIT_SLACK = 1.1  # synthesised speech may be this much longer than the original before it is re-made faster
 _SENTENCES = re.compile(r"(?<=[.!?…。？！])\s+")
+
+
+def _ends(sentence: str) -> bool:
+    return bool(re.search(r"[.!?…。？！][\"'»”)\]]*$", sentence.strip()))
 
 
 def split_sentences(text: str, max_chars: int = 220) -> list[str]:
@@ -115,7 +120,11 @@ class Dubber:
         self.skipped = 0
         self.failed = 0
         self.refits = 0
+        self._early: dict[int, int] = {}  # utterance → sentences already spoken from partials
+        self._rate: float | None = None  # characters per second of original speech (moving average)
+        self.boost = 1.0
         self.synth_ms: deque[float] = deque(maxlen=100)
+        self.start_delay: deque[float] = deque(maxlen=100)
 
     async def start(self) -> None:
         await self.engine.start()
@@ -123,13 +132,43 @@ class Dubber:
         log.info("dubbing on", lane=self.lane, engine=self.engine.name)
 
     def say(self, utt: int, text: str, src_sec: float | None = None) -> None:
+        """A finished utterance: the sentences not spoken early (``say_early``) yet."""
         parts = split_sentences(text)
+        if src_sec and text.strip():
+            # how fast the speaker goes, in characters of this lane's text per second of original speech:
+            # sentences spoken early (no timing of their own) are fitted with it
+            rate = len(text.strip()) / src_sec
+            self._rate = rate if self._rate is None else 0.7 * self._rate + 0.3 * rate
+        done = self._early.pop(utt, 0)
+        if done:
+            parts = parts[done:]
+            src_sec = None
+        self._enqueue(utt, parts, src_sec)
+
+    def say_early(self, utt: int, stable_text: str) -> None:
+        """The stable part of a translation still in progress: complete sentences are spoken at once
+        instead of waiting for the end of a long utterance (DL-57). The last piece may still grow."""
+        parts = split_sentences(stable_text)
+        complete = parts[:-1] if parts and not _ends(parts[-1]) else parts
+        done = self._early.get(utt, 0)
+        new = complete[done:]
+        if new:
+            self._early[utt] = done + len(new)
+            if len(self._early) > 100:
+                for k in sorted(self._early)[:50]:
+                    del self._early[k]
+            self._enqueue(utt, new, None)
+
+    def _enqueue(self, utt: int, parts: list[str], src_sec: float | None) -> None:
         if not parts:
             return
         total = sum(len(p) for p in parts)
         now = self.clock()
         for p in parts:
-            share = src_sec * len(p) / total if src_sec else None
+            if src_sec:
+                share: float | None = src_sec * len(p) / total
+            else:
+                share = len(p) / self._rate if self._rate else None
             self.queue.append(Phrase(utt, p, now, share))
         self._wake.set()
 
@@ -145,7 +184,7 @@ class Dubber:
     def _speed(self, ph: Phrase) -> float:
         """Faster when behind: by how late this phrase is and how many are still waiting after it."""
         behind = self.behind_sec(ph) + 1.5 * len(self.queue)
-        speed = self.cfg.speed
+        speed = self.cfg.speed * self.boost
         if behind > self.max_lag / 3:
             speed *= min(MAX_SPEEDUP, 1.0 + (behind - self.max_lag / 3) / self.max_lag)
         return min(2.0, speed)
@@ -173,9 +212,10 @@ class Dubber:
             speed = self._speed(ph)
             try:
                 speech = await self.engine.synthesize(ph.text, speed)
-                if ph.src_sec and speech.seconds > ph.src_sec * FIT_SLACK and speed < MAX_SPEEDUP:
+                spoken_sec = len(trim_silence(speech.pcm, speech.sample_rate)) / max(1, speech.sample_rate)
+                if ph.src_sec and spoken_sec > ph.src_sec * FIT_SLACK and speed < MAX_SPEEDUP:
                     # longer than the original: say it again faster so the dub keeps pace with the speaker
-                    faster = min(MAX_SPEEDUP, speed * speech.seconds / ph.src_sec)
+                    faster = min(MAX_SPEEDUP, speed * spoken_sec / ph.src_sec)
                     speech = await self.engine.synthesize(ph.text, faster)
                     self.refits += 1
             except TTSError as e:
@@ -187,7 +227,9 @@ class Dubber:
                 log.warning("synthesis failed", lane=self.lane, error=repr(e)[:200])
                 continue
             self.synth_ms.append((time.monotonic() - t0) * 1000)
-            pcm = resample(speech.pcm, speech.sample_rate, PLAY_RATE)
+            pcm = resample(trim_silence(speech.pcm, speech.sample_rate), speech.sample_rate, PLAY_RATE)
+            if len(pcm) == 0:
+                continue
             if self.cfg.volume != 100:
                 pcm = np.clip(pcm * (self.cfg.volume / 100), -1.0, 1.0).astype(np.float32)
             try:
@@ -197,15 +239,26 @@ class Dubber:
                 log.warning("playback failed", lane=self.lane, error=str(e))
                 continue
             now = self.clock()
-            self._play_end = max(self._play_end, now) + len(pcm) / PLAY_RATE
+            starts = max(self._play_end, now)
+            delay = starts - ph.at  # text appeared → its sound starts
+            self.start_delay.append(delay)
+            # steady pace control: the synthetic speech runs longer than the speaker → speak faster overall,
+            # back to normal once it keeps up (catches what per-phrase fitting misses)
+            if delay > BOOST_ABOVE_SEC:
+                self.boost = min(MAX_SPEEDUP / self.cfg.speed, self.boost * 1.06)
+            elif delay < BOOST_ABOVE_SEC / 2:
+                self.boost = max(1.0, self.boost * 0.97)
+            self._play_end = starts + len(pcm) / PLAY_RATE
             self.spoken += 1
 
     def stats(self) -> dict[str, object]:
         lat = sorted(self.synth_ms)
+        dl = sorted(self.start_delay)
         return {"engine": self.engine.name, "spoken": self.spoken, "skipped": self.skipped, "failed": self.failed,
-                "refits": self.refits,
+                "refits": self.refits, "boost": round(self.boost, 2),
                 "queue": len(self.queue), "lag_sec": round(self.lag_sec, 2),
-                "synth_p50_ms": round(lat[len(lat) // 2]) if lat else None}
+                "synth_p50_ms": round(lat[len(lat) // 2]) if lat else None,
+                "start_delay_p50_sec": round(dl[len(dl) // 2], 2) if dl else None}
 
     async def close(self) -> None:
         await self.player.close()

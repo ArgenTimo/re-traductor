@@ -143,6 +143,9 @@ background = "rgba(0,0,0,0.55)"
 show_source = true
 source_font_px = 18
 source_color = "#C8C8C8"
+source_separate = true       # оригинал в своей плашке фиксированного размера у края, перевод — над ней (DL-58)
+source_max_lines = 2
+source_background = "rgba(0,0,0,0.45)"
 previous_opacity = 0.7
 outline_px = 2               # обводка букв, 0 — без обводки
 outline_color = "#000000"
@@ -271,6 +274,7 @@ show_previous = false
 
 [dub]                        # озвучка (DL-55, docs/DUB.md)
 max_lag_sec = 6.0            # предложения, которые начались бы позже, пропускаются
+early = true                 # озвучивать устоявшиеся предложения, не дожидаясь конца высказывания (DL-57)
 collect_my_voice = false     # сохранять мои фразы (WAV + текст, LJSpeech) для обучения своего голоса
 
 [dub.incoming]               # их речь → синтез в мои наушники (звук компьютера перехватывается)

@@ -41,21 +41,161 @@
   "joiner.int8.onnx": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
   "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
  },
+ "piper-cs_CZ-jirka-medium": {
+  "cs_CZ-jirka-medium.onnx": "d41a2b0a0d488c5796b8eed3403155ee0556b7642268111f655334df97e918b8",
+  "tokens.txt": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ "piper-de_DE-kerstin-low": {
+  "de_DE-kerstin-low.onnx": "c68bd25ba1cf1a0e92844a72615a5739b94eb176220dd4b229e05a2187c65789",
+  "tokens.txt": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ "piper-de_DE-ramona-low": {
+  "de_DE-ramona-low.onnx": "80c84ca1829bea263930133f7b495c6de2b79fd689df82532cb1fc1974860b54",
+  "tokens.txt": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ "piper-de_DE-thorsten-medium": {
+  "de_DE-thorsten-medium.onnx": "1c305abe13dda2f50a9783da3e7645396833cdf2d09f24fa9a823c91293d65a6",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-de_DE-thorsten_emotional-medium": {
+  "de_DE-thorsten_emotional-medium.onnx": "f8b4cdda9488c19f17700e61dce9ff01f765693ae63accb1b2ca7fb602d201fe",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_GB-alan-medium": {
+  "en_GB-alan-medium.onnx": "d907c48857000940104a9ad3248a94617df917d1a525c9495490fdbf87fd54b2",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_GB-alba-medium": {
+  "en_GB-alba-medium.onnx": "c904d007a8047ab13628b021351b983d0a2627c0d7a81c64a6fe9ad661adb1cf",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_GB-jenny_dioco-medium": {
+  "en_GB-jenny_dioco-medium.onnx": "bd5207a2752d8766a8b771437776fd7575031a9f9876eaf13b8db778b150993a",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_US-amy-medium": {
+  "en_US-amy-medium.onnx": "fbaa8e36d8f26fe6f3ebb65cab461e629d8b37a5b7c5fb78fb64317db73e1c25",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_US-hfc_female-medium": {
+  "en_US-hfc_female-medium.onnx": "6d8b3711715f17f29b9f0ded97571924ead9a06e300bfdf3680b014a51ddc9e5",
+  "tokens.txt": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ "piper-en_US-hfc_male-medium": {
+  "en_US-hfc_male-medium.onnx": "2dba095f50970dddc4f6da704b25a9767f334011b369df2ef496690ab71ea23c",
+  "tokens.txt": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"
+ },
+ "piper-en_US-joe-medium": {
+  "en_US-joe-medium.onnx": "c9dc0dd883bd662937e8986af97efb25636c557469bde904dc4fcc9344cd2918",
+  "tokens.txt": "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
+ },
+ "piper-en_US-kristin-medium": {
+  "en_US-kristin-medium.onnx": "f9a5c375c70ddc33ccdb3969c76a4d7cc5255ac08119a312b0034a1d07041be6",
+  "tokens.txt": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
  "piper-en_US-lessac-medium": {
   "en_US-lessac-medium.onnx": "ea793a648ce0370665f99fbf891eae3b3a973565c72b08534bb5b2c04e8f2332",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-en_US-ryan-medium": {
+  "en_US-ryan-medium.onnx": "8a4063318faeda9bf67f89d25b29cc4bd5fde8832422aa451a5d5d2647553081",
   "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
  },
  "piper-es_ES-davefx-medium": {
   "es_ES-davefx-medium.onnx": "329fc723ef304f8688df9ef819eea169a4181f60a77f53e087b19dbca07b09f8",
   "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
  },
+ "piper-es_ES-sharvard-medium": {
+  "es_ES-sharvard-medium.onnx": "f26006cd03e2d558966fa3c49cfa9361dfa22d72197d74b6b50437cb02b8faaf",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-es_MX-ald-medium": {
+  "es_MX-ald-medium.onnx": "b5e77074846d97651421244167a11d53c762fa41f953de98ab21957a6036eab4",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-es_MX-claude-high": {
+  "es_MX-claude-high.onnx": "f5eceb904655a60141037d957f21e6257efa93b8c8b7b818c0c57396217bcb1c",
+  "tokens.txt": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ "piper-fr_FR-siwis-medium": {
+  "fr_FR-siwis-medium.onnx": "830f55d861ce7c8a442fd5593890ff5ee50c9d5efd4c4f42d24d537fe46d2d52",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-fr_FR-tom-medium": {
+  "fr_FR-tom-medium.onnx": "68a48123f8b532974b75cd2bebaaaed190916ee00d00e809ea74b45ea3efabc7",
+  "tokens.txt": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ "piper-fr_FR-upmc-medium": {
+  "fr_FR-upmc-medium.onnx": "a2c792f2be60d403f5d2e379b97eff26a32299435e75f9d65c8f59421957fff0",
+  "tokens.txt": "ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d"
+ },
+ "piper-it_IT-paola-medium": {
+  "it_IT-paola-medium.onnx": "cbe315465f8a0be7db8b40f922fe906cf202996b0e15d388c540e9ac3d4b7fd7",
+  "tokens.txt": "95064d2a5d6b029c6710f9c83062a4401cbcee9678e419f381ca3b18a690983d"
+ },
+ "piper-it_IT-riccardo-x_low": {
+  "it_IT-riccardo-x_low.onnx": "9257d8a673115e996f29b6183a8f672008f2b8c537894a675addf347aa7e45b6",
+  "tokens.txt": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ "piper-kk_KZ-issai-high": {
+  "kk_KZ-issai-high.onnx": "2a2e21c96f21dae5e160c55f0ab969e9fb71f355b33d81ffd2d6c3927b1c9aef",
+  "tokens.txt": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"
+ },
+ "piper-pl_PL-darkman-medium": {
+  "pl_PL-darkman-medium.onnx": "fe8df9888ce02d985472355b3cad5fa2267c8bffa7c09438029bb16d07060adc",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-pl_PL-gosia-medium": {
+  "pl_PL-gosia-medium.onnx": "6e02e04a26ff2a96fe5780dad58df0d5249177ba96a6bbe1fe2ba5a6714d17e4",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-pt_BR-cadu-medium": {
+  "pt_BR-cadu-medium.onnx": "b6318f52e2c7ed8a9ac90caec529180aad581958b31e90f99cf3690a830a8ed7",
+  "tokens.txt": "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd"
+ },
+ "piper-pt_BR-faber-medium": {
+  "pt_BR-faber-medium.onnx": "39fb6b580d6d40a3230b7a9d0851d282074537b9694892b5b3cd90ff87c6cbb3",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-pt_BR-jeff-medium": {
+  "pt_BR-jeff-medium.onnx": "e5a8c799ee3782114eb788999a97f58fac5994f5444777d807d8930cb4c1cad7",
+  "tokens.txt": "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd"
+ },
  "piper-ru_RU-denis-medium": {
   "ru_RU-denis-medium.onnx": "f0129d8cbd0fef7df16a101d0cd302b25a8fd8bbda7b11af885b1e9f3e974dcf",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-ru_RU-dmitri-medium": {
+  "ru_RU-dmitri-medium.onnx": "9d6319458fe67d443586aa2c2fe99b6f0d8b92ac9496168204442ef93d6b64e6",
   "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
  },
  "piper-ru_RU-irina-medium": {
   "ru_RU-irina-medium.onnx": "c88536aaa9d823b20d1225e19759553bff546bc09cbf186d9d40919665be03bc",
   "tokens.txt": "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
+ },
+ "piper-ru_RU-ruslan-medium": {
+  "ru_RU-ruslan-medium.onnx": "43d3e034b04abe67c9ceab09a062617260e71804f55779cc68979a7b3e434064",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-tr_TR-dfki-medium": {
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9",
+  "tr_TR-dfki-medium.onnx": "35c924643ba76043184b4b685b468ef8e06492d1c6eb029fbe12cac63b56ff82"
+ },
+ "piper-tr_TR-fahrettin-medium": {
+  "tokens.txt": "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a",
+  "tr_TR-fahrettin-medium.onnx": "5809ca3765979ec7bb419ef67a86e0348bcf605cc70a9818417c62d473059c0c"
+ },
+ "piper-uk_UA-lada-x_low": {
+  "tokens.txt": "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd",
+  "uk_UA-lada-x_low.onnx": "23412cc9d3d025a06080b25c1cc3362bf7c216d3466e40c6fbf6547cde3a9943"
+ },
+ "piper-uk_UA-ukrainian_tts-medium": {
+  "tokens.txt": "67a6c6b42c95340c3bd64dabcd74259bb12839ffcd5fe347700dcb2656e90d52",
+  "uk_UA-ukrainian_tts-medium.onnx": "18d3c09ab8be906b240249e52178c089c4be9d1907b873d9066bfadcfef8d6ba"
+ },
+ "piper-zh_CN-huayan-medium": {
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36",
+  "zh_CN-huayan-medium.onnx": "04234ec24907e9efa7e153669e07d4e0cf6d260adc005323aa929386dae53f86"
  },
  "qwen3-4b-instruct-q4": {
   "Qwen3-4B-Instruct-2507-Q4_K_M.gguf": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"

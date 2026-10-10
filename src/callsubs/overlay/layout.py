@@ -44,6 +44,7 @@ class Block:
     bold: bool
     color: str
     opacity: float = 1.0
+    align: str = "center"  # "left": the separate original plate
 
     @property
     def height(self) -> float:
@@ -224,3 +225,20 @@ def free_pct(screen: Rect, x: float, y: float, box_w: float, box_h: float) -> tu
 MOVE_HINT = {"incoming": ("Субтитры собеседника — перетащите", "Their subtitles — drag me"),
              "outgoing": ("Мои субтитры — перетащите", "My subtitles — drag me"),
              "assist": ("Подсказки — перетащите", "Suggestions — drag me")}
+
+
+SOURCE_GAP = 6  # px between the original's plate and the translation above it
+
+
+def compose_source(text: str, style: dict[str, Any], screen_w: float, measure: Measure) -> Layout:
+    """The original in its own plate (DL-58): full lane width and a FIXED height of
+    ``source_max_lines`` lines whatever the text, left-aligned, the newest lines kept — so neither it nor
+    the translation resting on it jump while the text changes."""
+    if not text.strip():
+        return Layout()
+    max_text_w = max(50.0, screen_w * float(style.get("max_width_pct", 70)) / 100 - 2 * PAD_X)
+    px = int(style.get("source_font_px", 18))
+    n = int(style.get("source_max_lines", 2))
+    lines = wrap(text, max_text_w, px, False, measure)[-n:]
+    block = Block("src", lines, px, False, str(style.get("source_color") or "#C8C8C8"), 0.9, align="left")
+    return Layout([block], max_text_w + 2 * PAD_X, n * px * LINE_GAP + 2 * PAD_Y)

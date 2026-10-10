@@ -181,7 +181,7 @@ class App:
             st.begin("translator", ", ".join(modes))
         await self.factory.start_all()
         self._background(self._warm_up_translation())
-        await self._setup_routing(own)
+        await self._setup_routing(enabled)
         st.begin("asr", (choices[own[0]].model or "") if own else "")
         for ln in enabled:
             if ln not in choices:
@@ -242,10 +242,13 @@ class App:
                 "asr": {ln: choices[ln].model for ln in choices}, "lanes": enabled,
                 "scope": self.cfg.overlay.incoming.scope, "refine": self.cfg.mt.refine.model_dump()})
 
-    async def _setup_routing(self, own: list[Lane]) -> None:
-        """Dubbing (DL-55): intercept the sound before the captures start; a guard undoes it if we die."""
+    async def _setup_routing(self, enabled: list[Lane]) -> None:
+        """Dubbing (DL-55): intercept the sound before the captures start; a guard undoes it if we die.
+        A mirrored lane 2 (the same sound in a second language) is dubbed into the virtual microphone:
+        I hear my language, the other side of the call hears theirs (DL-57)."""
         d = self.cfg.dub
-        want = [ln for ln in own if d.lane(ln).enabled]
+        want = [ln for ln in enabled if d.lane(ln).enabled]
+        own = [ln for ln in enabled if not self.cfg.mirrored(ln)]
         try:
             if await restore_stale():
                 log.warning("audio routing of a previous session that ended abnormally was restored")
@@ -260,7 +263,10 @@ class App:
             if "incoming" in want:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(d.incoming.original_volume)
             if "outgoing" in want:
-                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume)
+                original = None  # my real microphone
+                if self.cfg.mirrored("outgoing"):  # the film's own sound, quieter, under the dub
+                    original = f"{IN_SINK}.monitor" if "incoming" in self.dub_sinks else "@DEFAULT_MONITOR@"
+                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume, original)
         except Exception as e:
             log.warning("audio interception failed: dubbing off", error=str(e))
             self.startup.fail("dub", str(e))
@@ -422,7 +428,7 @@ class App:
 
     def _utt_seconds(self, ln: Lane, utt: int) -> float | None:
         """How long the original utterance lasted (first words → final), for fitting the dub."""
-        lane = self.lanes.get(ln)
+        lane = self.lanes.get(ln) or (self.lanes.get("incoming") if self.cfg.mirrored(ln) else None)
         if lane is None:
             return None
         start = lane.utt_start_wall.get(utt)
@@ -473,8 +479,11 @@ class App:
     def _on_mt(self, r: MtResult) -> None:
         self.store.on_mt(r)
         dub = self.dubbers.get(r.lane)
-        if dub is not None and dub.ready and r.final and not self.store.paused:
-            dub.say(r.utt_id, r.text or r.src_text, self._utt_seconds(r.lane, r.utt_id))
+        if dub is not None and dub.ready and not self.store.paused:
+            if r.final:
+                dub.say(r.utt_id, r.text or r.src_text, self._utt_seconds(r.lane, r.utt_id))
+            elif self.cfg.dub.early and r.text and r.unstable_from:
+                dub.say_early(r.utt_id, r.text[:r.unstable_from])
         if r.text:
             self.health.text_shown(r.lane, r.utt_id, r.final)
             if self.startup.first_text is None and r.lane == "incoming":

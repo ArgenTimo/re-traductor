@@ -52,3 +52,13 @@ def resample(pcm: PCM, src: int, dst: int) -> PCM:
     n = max(1, round(len(pcm) * dst / src))
     x = np.linspace(0, len(pcm) - 1, n, dtype=np.float64)
     return np.interp(x, np.arange(len(pcm)), pcm).astype(np.float32)
+
+
+def trim_silence(pcm: PCM, sample_rate: int, threshold: float = 0.01, keep_sec: float = 0.06) -> PCM:
+    """Cut the silence engines put before and after a phrase (Piper: ~0.2–0.3 s each side) — over many
+    short sentences it is a large part of the dubbing delay."""
+    loud = np.flatnonzero(np.abs(pcm) > threshold)
+    if len(loud) == 0:
+        return pcm[:0]
+    keep = int(keep_sec * sample_rate)
+    return pcm[max(0, loud[0] - keep):min(len(pcm), loud[-1] + 1 + keep)]
