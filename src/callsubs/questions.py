@@ -7,7 +7,8 @@ Scores, summed per source sentence (question if ≥ 2):
   "…не скрывает, зачем…?");
 - an interrogative word opening the sentence — 2 for unambiguous ones ("почему", "why", "сколько"),
   1 for words that also start statements ("как", "когда", "how", "when");
-- the particle "ли" in the main clause (its first three words), tag questions ("…, да?", "…, right?", "isn't it"), English inversion
+- the particle "ли" in the main clause (its first three words), tag questions ("…, да?", "…, right?",
+  "isn't it"), English inversion
   ("do you…", "is it…", "can we…") — 2;
 - intonation: pitch at the end of the phrase vs. the phrase (semitones): a rise ≥ 4 decides on its own
   only for a short (≤ 8 words) finished sentence — a long phrase rising at its end is usually an
