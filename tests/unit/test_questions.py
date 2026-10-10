@@ -121,3 +121,29 @@ def test_question_colour_in_the_layout() -> None:
                   1000, mono)
     segs = [(s.text, s.color) for s in lay.blocks[0].lines[0].segments]
     assert segs == [("Is it?", "#00F"), (" Yes.", "#0F0")]
+
+
+def test_instant_translation_gets_questions_before_the_careful_pass() -> None:
+    out: list[dict[str, Any]] = []
+    st = SubtitleStore(Config(session={"their": "ru", "mine": "en"},  # type: ignore[arg-type]
+                              overlay={"incoming": {"scope": "all"}}), out.append, Clock())  # type: ignore[arg-type]
+    st.refine_enabled = True
+    _final(st, 1, "Почему он ушёл.", "Why did he leave.", 1)  # the words decide at once
+    m = [x for x in out if x["t"] == "sub"][-1]
+    assert m["text"] == "Why did he leave?" and m["questions"] == [[0, 17]]
+    _final(st, 2, "Ты придёшь завтра.", "You will come tomorrow.", 2)
+    assert [x for x in out if x["t"] == "sub"][-1]["questions"] == [[0, 17]]
+    st.set_rise("incoming", 2, 4.5)  # the voice, measured a moment later
+    m = [x for x in out if x["t"] == "sub"][-1]
+    assert m["text"] == "Why did he leave? You will come tomorrow?"
+    assert m["questions"] == [[0, 17], [18, 41]]
+    assert st.hist["incoming"][1].src == "Ты придёшь завтра?"
+
+
+def test_instant_questions_can_be_off() -> None:
+    out: list[dict[str, Any]] = []
+    st = SubtitleStore(Config(session={"their": "ru", "mine": "en"},  # type: ignore[arg-type]
+                              mt={"refine": {"questions_fast": False}}), out.append, Clock())  # type: ignore[arg-type]
+    _final(st, 1, "Почему он ушёл.", "Why did he leave.", 1)
+    m = [x for x in out if x["t"] == "sub"][-1]
+    assert m["text"].endswith("Why did he leave.") and m["questions"] == []

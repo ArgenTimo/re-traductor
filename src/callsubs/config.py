@@ -165,6 +165,8 @@ class MtRefineConfig(_Section):
     context_blocks: int = Field(2, ge=0, le=10)  # earlier refined blocks given as context
     # find questions in the original (words, "?", intonation), give them "?" and question_color (DL-68)
     questions: bool = True
+    # the same on the instant translation as soon as a phrase is finished (DL-70); the careful pass redoes it
+    questions_fast: bool = True
 
 
 class MtConfig(_Section):

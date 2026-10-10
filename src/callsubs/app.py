@@ -319,6 +319,11 @@ class App:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
             self._background(self._start_assistant())
         self._setup_refiner()
+        rq = self.cfg.mt.refine
+        if rq.questions and (rq.questions_fast or self.store.refine_enabled):
+            from callsubs.questions import PhraseAudio
+
+            self.phrase_audio = {ln: PhraseAudio() for ln in self.lanes}
         self._setup_speakers()
         if self.want_tray:
             self._spawn_child("tray", [sys.executable, "-m", "callsubs.tray"], restart=False)
@@ -455,7 +460,8 @@ class App:
         elif isinstance(ev, AsrFinal) and ev.revision == 0:
             clip = pa.end(ev.utt_id, lag)
             if clip is not None:
-                if self.cfg.mt.refine.questions and self.store.refine_enabled:
+                rq = self.cfg.mt.refine
+                if rq.questions and (rq.questions_fast or self.store.refine_enabled):
                     self._background(self._measure_rise(lane.name, ev.utt_id, clip))
                 if lane.name in self.speakers:
                     self._background(self._measure_speaker(lane.name, ev.utt_id, clip))
@@ -898,10 +904,6 @@ class App:
                                self._on_refined)
         self.store.refine_enabled = True
         self.store.refine_lanes = set(translators)
-        if self.cfg.mt.refine.questions:
-            from callsubs.questions import PhraseAudio
-
-            self.phrase_audio = {ln: PhraseAudio() for ln in self.lanes}
         self.store.on_finished = lambda ln: self.refiner.kick() if self.refiner else None
         log.info("careful pass on", engines=engines)
 

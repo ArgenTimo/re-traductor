@@ -1239,6 +1239,7 @@ class Panel(QMainWindow):
         f.addRow(t("Context: earlier refined blocks"), self.spin("mt.refine.context_blocks", 0, 10))
         f.addRow(self.check("mt.refine.questions",
                             "Find questions (words, «?», intonation): fix the sign and colour them"))
+        f.addRow(self.check("mt.refine.questions_fast", "Also on the instant translation, right away"))
         r.add(self._hint(t("Works in the Phrase, Turn and Everything modes.")))
         legend = QLabel()
         legend.setTextFormat(Qt.TextFormat.RichText)

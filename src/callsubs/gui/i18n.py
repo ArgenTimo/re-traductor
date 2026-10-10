@@ -123,6 +123,7 @@ RU: dict[str, str] = {
     "Session text": "Текст сессии",
     "question": "вопрос",
     "Questions": "Вопросы",
+    "Also on the instant translation, right away": "И сразу на мгновенном переводе",
     "Who is speaking": "Кто говорит",
     "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
     "In what I hear": "В том, что я слышу",

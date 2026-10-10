@@ -108,7 +108,7 @@ class Piece:
     ver: int = 0  # store version of the last change (control panel history sync)
     rise: float | None = None
     speaker: int | None = None
-    questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``refined``
+    questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``shown``
 
     @property
     def shown(self) -> str:
@@ -203,6 +203,7 @@ class SubtitleStore:
         p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock(), rise=cur.rise,
                   speaker=cur.speaker)
         p.refine_done = cur.untranslated or not self.refine_enabled or ln not in self.refine_lanes
+        self._fast_questions(ln, p)
         self._bump(p)
         h = self.hist[ln]
         h.append(p)
@@ -304,6 +305,7 @@ class SubtitleStore:
             p = self._find(ln, r.utt_id)
             if r.final and p is not None and r.text and p.refined is None:
                 p.dst, p.untranslated = r.text, r.untranslated
+                self._fast_questions(ln, p)
                 self._bump(p)
                 self._emit(ln)
             return
@@ -443,6 +445,23 @@ class SubtitleStore:
         p = self._find(ln, utt)
         if p is not None:
             p.rise = rise
+            if self._fast_questions(ln, p):
+                self._bump(p)
+                self._emit(ln)
+
+    def _fast_questions(self, ln: Lane, p: Piece) -> bool:
+        """Questions on the instant translation of a finished phrase (DL-70): the right sign and the colour
+        right away, from the words and — once measured — the voice; the careful pass redoes it on its text."""
+        if not (self.cfg.mt.refine.questions and self.cfg.mt.refine.questions_fast) or p.refined is not None \
+                or not p.dst:
+            return False
+        text, ranges = self._mark_questions(ln, [p], p.dst)
+        if text == p.dst and ranges == p.questions:
+            return False
+        if p.untranslated or p.dst == p.src:
+            p.src = text
+        p.dst, p.questions = text, ranges
+        return True
 
     def set_speaker(self, ln: Lane, utt: int, speaker: int | None) -> None:
         """Which voice said a finished phrase (measured in the background)."""
@@ -576,7 +595,7 @@ class SubtitleStore:
         for p in pieces:
             t = p.shown
             if t:
-                if p.refined and p.questions:
+                if p.questions:
                     qparts[len(parts) + (1 if show_speakers and sp.style == "tag" and p.speaker is not None
                                          and p.speaker != last_speaker else 0)] = p.questions
                 add(t, "refined" if p.refined else "fast", p.speaker)
