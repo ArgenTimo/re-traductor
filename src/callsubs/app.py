@@ -557,29 +557,62 @@ class App:
             self.phrase_audio.setdefault(ln, PhraseAudio())
         log.info("speakers on", lanes=lanes)
 
+    def _voice_segments(self, clip: Any) -> list[tuple[int, int, Any]]:
+        """(start, end sample, embedding) of each person in the phrase: one segment, or — for a long
+        phrase — the parts between speaker changes found in 1.5 s windows (DL-74)."""
+        import numpy as np
+
+        from callsubs.speakers import HOP_SEC, SR, change_points, windows
+
+        sp = self.cfg.speakers
+        if not sp.split or len(clip) < sp.split_min_sec * SR:
+            return [(0, len(clip), self._embedder(clip))]
+        embs = [self._embedder(w) for w in windows(clip)]
+        starts = change_points(embs)
+        if len(starts) == 1:
+            m = np.sum(embs, axis=0)
+            return [(0, len(clip), m / max(1e-9, float(np.linalg.norm(m))))]
+        out = []
+        for k, a in enumerate(starts):
+            b = starts[k + 1] if k + 1 < len(starts) else len(embs)
+            m = np.sum(embs[a:b], axis=0)
+            out.append((int(a * HOP_SEC * SR), int(b * HOP_SEC * SR) if b < len(embs) else len(clip),
+                        m / max(1e-9, float(np.linalg.norm(m)))))
+        return out
+
     async def _measure_speaker(self, ln: Lane, utt: int, clip: Any) -> None:
         loop = asyncio.get_running_loop()
         try:
-            emb = await loop.run_in_executor(self._pitch_ex, self._embedder, clip)
+            segs = await loop.run_in_executor(self._pitch_ex, self._voice_segments, clip)
         except Exception as e:
             log.debug("speakers: embedding failed", error=str(e))
             return
-        n = self.speakers[ln].assign(emb, len(clip) / 16000)
-        if n is None:
+        who: list[tuple[float, int, Any]] = []  # (share of the phrase's time, voice, its sound)
+        for a, b, emb in segs:
+            n = self.speakers[ln].assign(emb, (b - a) / 16000)
+            if n is not None and (not who or who[-1][1] != n):
+                who.append((a / max(1, len(clip)), n, clip[a:b]))
+        if not who:
             return
-        for dln, dub in self.dubbers.items():  # a voice of the same sex for a new speaker (DL-72)
-            if dub.voices is not None and n not in dub.voices.assigned \
-                    and (dln == ln or (ln == "incoming" and self.cfg.mirrored(dln))):
-                from callsubs.speakers import median_pitch
+        for _, n, part in who:
+            for dln, dub in self.dubbers.items():  # a voice of the same sex for a new speaker (DL-72)
+                if dub.voices is not None and n not in dub.voices.assigned \
+                        and (dln == ln or (ln == "incoming" and self.cfg.mirrored(dln))):
+                    from callsubs.speakers import median_pitch
 
-                with contextlib.suppress(Exception):
-                    dub.voices.add_pitch(n, await loop.run_in_executor(self._pitch_ex, median_pitch, clip))
-        self.store.set_speaker(ln, utt, n)
+                    with contextlib.suppress(Exception):
+                        dub.voices.add_pitch(n, await loop.run_in_executor(self._pitch_ex, median_pitch, part))
+        n0 = who[0][1]
+        turns = [(round(f, 3), n) for f, n, _ in who[1:]]
+        self.store.set_speaker(ln, utt, n0, turns)
         if ln == "incoming":
             for mln in self.mirrors:  # the same voice in a second language
-                self.store.set_speaker(mln, utt, n)
+                self.store.set_speaker(mln, utt, n0, turns)
         if self.slog is not None:
-            self.slog.write({"type": "speaker", "lane": ln, "utt": utt, "speaker": n})
+            rec: dict[str, Any] = {"type": "speaker", "lane": ln, "utt": utt, "speaker": n0}
+            if turns:
+                rec["turns"] = turns
+            self.slog.write(rec)
 
     def _voice_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
         assert self.voice is not None

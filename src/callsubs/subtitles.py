@@ -48,6 +48,7 @@ class Shown:
     final_at: float = 0.0
     rise: float | None = None  # pitch at the end of the phrase, semitones (questions, DL-68)
     speaker: int | None = None  # voice number in this lane (DL-69)
+    turns: list[tuple[float, int]] = field(default_factory=list)  # another speaker from this share of time on
 
 
 @dataclass(slots=True)
@@ -108,6 +109,7 @@ class Piece:
     ver: int = 0  # store version of the last change (control panel history sync)
     rise: float | None = None
     speaker: int | None = None
+    turns: list[tuple[float, int]] = field(default_factory=list)  # (share of time, speaker), DL-74
     questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``shown``
 
     @property
@@ -122,6 +124,21 @@ class RefineJob:
     src: str
     fast: str
     context: list[tuple[str, str]]
+
+
+def _merged_turns(pieces: list[Piece]) -> list[tuple[float, int]]:
+    """Speaker changes of pieces joined into one careful block, as shares of the block's original text."""
+    total = sum(len(p.src) + 1 for p in pieces) or 1
+    out: list[tuple[float, int]] = []
+    pos, prev = 0, pieces[0].speaker
+    for p in pieces:
+        share = (len(p.src) + 1) / total
+        if pos and p.speaker is not None and p.speaker != prev:
+            out.append((pos / total, p.speaker))
+        out += [(pos / total + f * share, s) for f, s in p.turns]
+        prev = p.turns[-1][1] if p.turns else (p.speaker if p.speaker is not None else prev)
+        pos += len(p.src) + 1
+    return out
 
 
 HIST_MAX = 2000
@@ -203,7 +220,7 @@ class SubtitleStore:
         if not (cur.dst or cur.src):
             return
         p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock(), rise=cur.rise,
-                  speaker=cur.speaker)
+                  speaker=cur.speaker, turns=list(cur.turns))
         p.refine_done = cur.untranslated or not self.refine_enabled or ln not in self.refine_lanes
         self._fast_questions(ln, p)
         self._bump(p)
@@ -473,18 +490,22 @@ class SubtitleStore:
             return p.speaker
         return self.last_speaker.get(ln)
 
-    def set_speaker(self, ln: Lane, utt: int, speaker: int | None) -> None:
-        """Which voice said a finished phrase (measured in the background)."""
-        if speaker is not None:
-            self.last_speaker[ln] = speaker
+    def set_speaker(self, ln: Lane, utt: int, speaker: int | None,
+                    turns: list[tuple[float, int]] | None = None) -> None:
+        """Which voice said a finished phrase (measured in the background); ``turns`` — where another
+        person took over inside it (share of the phrase's time, voice), DL-74."""
+        turns = list(turns or [])
+        last = turns[-1][1] if turns else speaker
+        if last is not None:
+            self.last_speaker[ln] = last
         cur = self.cur[ln]
         if cur is not None and cur.id == utt:
-            cur.speaker = speaker
+            cur.speaker, cur.turns = speaker, turns
         else:
             p = self._find(ln, utt)
-            if p is None or p.speaker == speaker:
+            if p is None or (p.speaker == speaker and p.turns == turns):
                 return
-            p.speaker = speaker
+            p.speaker, p.turns = speaker, turns
             self._bump(p)
         self._emit(ln)
 
@@ -562,6 +583,7 @@ class SubtitleStore:
             pieces[0].refined = refined
             pieces[0].questions = qranges
             if len(pieces) > 1:
+                pieces[0].turns = _merged_turns(pieces)
                 pieces[0].src = " ".join(p.src for p in pieces if p.src)
             for p in pieces[1:]:
                 p.refined = ""
@@ -607,7 +629,19 @@ class SubtitleStore:
         show_speakers = sp.enabled and getattr(sp, ln)
         last_speaker: int | None = None
 
-        def add(t: str, kind: str, speaker: int | None) -> None:
+        def add(t: str, kind: str, speaker: int | None, asks: list[tuple[int, int]] | None = None,
+                turns: list[tuple[float, int]] | None = None) -> None:
+            if show_speakers and turns:
+                from callsubs.speakers import split_by_turns
+
+                for o, chunk, spk in split_by_turns(t, turns, speaker):
+                    sub = [(max(a, o) - o, min(b, o + len(chunk)) - o) for a, b in asks or [] if a < o + len(chunk)
+                           and b > o]
+                    add(chunk, kind, spk, sub)
+                return
+            put(t, kind, speaker, asks)
+
+        def put(t: str, kind: str, speaker: int | None, asks: list[tuple[int, int]] | None) -> None:
             nonlocal last_speaker
             if show_speakers and speaker is not None:
                 if sp.style == "tag" and speaker != last_speaker:
@@ -617,18 +651,17 @@ class SubtitleStore:
                 if sp.style == "text":
                     who[len(parts)] = speaker
                 last_speaker = speaker
+            if asks:
+                qparts[len(parts)] = asks
             parts.append((t, kind))
 
         for p in pieces:
             t = p.shown
             if t:
-                if p.questions:
-                    qparts[len(parts) + (1 if show_speakers and sp.style == "tag" and p.speaker is not None
-                                         and p.speaker != last_speaker else 0)] = p.questions
-                add(t, "refined" if p.refined else "fast", p.speaker)
+                add(t, "refined" if p.refined else "fast", p.speaker, p.questions, p.turns)
         cur_text = cur.dst if cur is not None else ""
         if cur_text and cur is not None:
-            add(cur_text, "cur", cur.speaker)
+            add(cur_text, "cur", cur.speaker, None, cur.turns)
         text, unstable = "", None
         refined: list[list[int]] = []
         questions: list[list[int]] = []
@@ -727,7 +760,8 @@ class SubtitleStore:
         off = self.dropped[ln]
         items = [{"n": off + k, "id": p.id, "src": p.src, "fast": p.dst, "refined": p.refined,
                   "done": p.refine_done, "untranslated": p.untranslated, "questions": p.questions,
-                  "rise": None if p.rise is None else round(p.rise, 1), "speaker": p.speaker}
+                  "rise": None if p.rise is None else round(p.rise, 1), "speaker": p.speaker,
+                  "turns": [[round(f, 3), s] for f, s in p.turns]}
                  for k, p in enumerate(self.hist[ln]) if p.ver > since]
         cur = self.cur[ln]
         return {"ver": self.ver, "items": items, "names": {str(k): v for k, v in self.speaker_names[ln].items()},

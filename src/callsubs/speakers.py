@@ -41,6 +41,63 @@ class Embedder:
         return e / n if n > 0 else e
 
 
+WIN_SEC = 1.5
+HOP_SEC = 1.0
+
+
+def windows(pcm: np.ndarray, win: float = WIN_SEC, hop: float = HOP_SEC) -> list[np.ndarray]:
+    n, h = int(win * SR), int(hop * SR)
+    return [pcm[i:i + n] for i in range(0, max(1, len(pcm) - n + 1), h)]
+
+
+def change_points(embs: list[np.ndarray], cut: float = 0.78, pair: float = 0.75) -> list[int]:
+    """Where another person takes over inside one phrase (DL-74): window indices that start a segment.
+    A window unlike the current segment (cosine to its mean < ``cut``) is only suspicious; the change is
+    accepted when the next window is unlike the segment too and like the suspicious one (≥ ``pair``) —
+    one odd window (a laugh, a cough) does not split. Measured on two hosts: same person 0.80–0.95 to
+    the segment mean, the other 0.67–0.76."""
+    if not embs:
+        return []
+    starts = [0]
+    mean = embs[0].copy()
+    sus: int | None = None
+    for i in range(1, len(embs)):
+        x = embs[i]
+        s = float(x @ (mean / max(1e-9, float(np.linalg.norm(mean)))))
+        if s >= cut:
+            mean = mean + x
+            sus = None
+        elif sus is not None and float(embs[sus] @ x) >= pair:
+            starts.append(sus)
+            mean, sus = embs[sus] + x, None
+        else:
+            sus = i
+    return starts
+
+
+def split_by_turns(text: str, turns: list[tuple[float, int]], first: int | None) -> list[tuple[int, str, int | None]]:
+    """``text`` cut where the speakers change (``turns``: share of the phrase's time → speaker), at the
+    nearest word boundary: [(offset, piece, speaker)]. Time maps to characters proportionally."""
+    out: list[tuple[int, str, int | None]] = []
+    pos, who = 0, first
+    spaces = [i for i, c in enumerate(text) if c.isspace()]
+    ends = [i for i in spaces if i and text[i - 1] in ".!?…;:,"]
+    for frac, spk in sorted(turns):
+        at = round(frac * len(text))
+        if 0 < at < len(text):
+            # the person likely took over at a sentence (or clause) end close by; else the nearest space
+            near = [i for i in ends if abs(i - at) <= max(12, len(text) // 6)]
+            pool = near or spaces
+            at = min(pool, key=lambda i: abs(i - at)) if pool else len(text)
+        if at <= pos or at >= len(text):
+            who = spk if at <= pos else who
+            continue
+        out.append((pos, text[pos:at].strip(), who))
+        pos, who = at + 1, spk
+    out.append((pos, text[pos:].strip(), who))
+    return [(o, t, w) for o, t, w in out if t]
+
+
 def median_pitch(pcm: np.ndarray) -> float | None:
     """Median F0 of a phrase, Hz (None: too little voiced speech). One phrase is noisy (±30 Hz)."""
     from callsubs.questions import pitch_track

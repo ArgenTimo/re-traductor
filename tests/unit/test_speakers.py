@@ -205,3 +205,46 @@ def test_a_named_speaker_is_shown_by_name() -> None:
     assert h["names"] == {"2": "Анна"} and [i["id"] for i in h["items"]] == [1]  # re-read by the panel
     st.name_speaker("incoming", 2, "")
     assert [x for x in out if x["t"] == "sub"][-1]["text"] == "● Hi."
+
+
+def test_change_point_inside_a_phrase() -> None:
+    from callsubs.speakers import change_points
+
+    a, b = _voice(1), _voice(2)
+    one = [_near(a, i, 0.5) for i in range(8)]
+    assert change_points(one) == [0]
+    two = one[:5] + [_near(b, 10 + i, 0.5) for i in range(4)]
+    assert change_points(two) == [0, 5]
+    cough = [*one[:4], b, *one[4:]]  # one odd window does not split
+    assert change_points(cough) == [0]
+
+
+def test_text_is_cut_at_a_word_boundary() -> None:
+    from callsubs.speakers import split_by_turns
+
+    t = "I think so too. No, wait, that is wrong."
+    assert split_by_turns(t, [(0.4, 2)], 1) == [(0, "I think so too.", 1), (16, "No, wait, that is wrong.", 2)]
+    assert split_by_turns(t, [], 1) == [(0, t, 1)]
+    assert split_by_turns(t, [(0.0, 2)], 1) == [(0, t, 2)]  # changed right at the start
+
+
+def test_a_turn_inside_a_phrase_gets_its_own_tag_and_keeps_questions() -> None:
+    st, out = _store("tag")
+    _final(st, 1, "Да. Ты придёшь?", "Yes I agree. Will you come?", 1)
+    st.hist["incoming"][0].questions = [(13, 27)]
+    st.set_speaker("incoming", 1, 1, [(0.4, 2)])
+    m = [x for x in out if x["t"] == "sub"][-1]
+    pal = Config().speakers.palette
+    assert m["text"] == "● Yes I agree. ● Will you come?"
+    assert m["spans"] == [[0, 1, pal[0]], [15, 16, pal[1]]] and m["questions"] == [[17, 31]]
+    assert st.history("incoming")["items"][0]["turns"] == [[0.4, 2]]
+    assert st.speaker_of("incoming", 2) == 2  # the one who spoke last
+
+
+def test_merged_careful_block_keeps_the_speaker_change() -> None:
+    from callsubs.subtitles import Piece, _merged_turns
+
+    p1, p2 = Piece(1, "aaaa", "x", False, speaker=1), Piece(2, "bbbb", "y", False, speaker=2)
+    assert _merged_turns([p1, p2]) == [(0.5, 2)]
+    p2.speaker = 1
+    assert _merged_turns([p1, p2]) == []

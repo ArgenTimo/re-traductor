@@ -86,7 +86,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"sub","lane":"incoming","id":42,"rev":9,"text":"Привет, как прошли выходные?","src":"Hi, how was your weekend?","final":true,
  "prev":"предыдущая финальная фраза или null","untranslated":false,"label":null,   // prev/untranslated/label — расширение v1
  "max_lines":5,"refined":[[0,12]]}   // refined — диапазоны символов, уже переписанные вдумчивым переводом (DL-42)
- // "questions":[[a,b]] — вопросы (DL-68); "spans":[[a,b,"#RRGGBB"]] — цвет говорящего (DL-69), важнее questions и refined
+ // "questions":[[a,b]] — вопросы (DL-68); "spans":[[a,b,"#RRGGBB"]] — цвет говорящего (DL-69), важнее questions и refined; смена внутри фразы — ещё одна метка (DL-74)
 {"t":"sub","lane":"notice",...}       // дорожка notice: ход подготовки при старте (DL-44), размещается как incoming
 {"t":"placement","lane":"incoming","monitor":"eDP","anchor":"bottom","margin_pct":8,
  "position":"free","x_pct":37.1,"y_pct":29.4}   // free — куда перетащили (DL-47)

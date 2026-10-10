@@ -1635,6 +1635,8 @@ class Panel(QMainWindow):
             self._poll_history()
 
     def _render_history(self) -> None:
+        from callsubs.speakers import split_by_turns
+
         s = self.cfg.overlay.incoming
         pal = self.cfg.speakers.palette or ["#FFFFFF"]
         rows = []
@@ -1644,21 +1646,36 @@ class Panel(QMainWindow):
             if it.get("refined") == "":
                 continue  # merged into the previous refined block
             spk = it.get("speaker")
-            if self.cfg.speakers.enabled and isinstance(spk, int) and spk != last_speaker:
-                label = self._speaker_names.get(str(spk)) or f"{self.tr_('Voice')} {spk}"
-                c = pal[(spk - 1) % len(pal)]
-                rows.append(f"<div style='font-size:11px; margin-top:6px'><a href='speaker:{spk}' "
-                            f"style='color:{c}; text-decoration:none'>● {html.escape(label)}</a></div>")
-                last_speaker = spk
             refined = it.get("refined")
             raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")
             color = s.refined_color if refined is not None else s.color
-            body, pos = "", 0
-            for a, b in sorted((int(x[0]), int(x[1])) for x in (it.get("questions") or [])):
-                q = html.escape(raw[a:b])
-                body += html.escape(raw[pos:a]) + f"<span style='color:{s.question_color}'>{q}</span>"
-                pos = b
-            body += html.escape(raw[pos:])
+            asks = sorted((int(x[0]), int(x[1])) for x in (it.get("questions") or []))
+            turns = [(float(x[0]), int(x[1])) for x in (it.get("turns") or [])]
+            chunks = split_by_turns(raw, turns, spk) if turns and self.cfg.speakers.enabled \
+                else [(0, raw, spk)]
+            body = ""
+            for k, (off, chunk, who) in enumerate(chunks):
+                if self.cfg.speakers.enabled and isinstance(who, int) and who != last_speaker:
+                    label = self._speaker_names.get(str(who)) or f"{self.tr_('Voice')} {who}"
+                    c = pal[(who - 1) % len(pal)]
+                    head = (f"<div style='font-size:11px; margin-top:6px'><a href='speaker:{who}' "
+                            f"style='color:{c}; text-decoration:none'>● {html.escape(label)}</a></div>")
+                    if k == 0:
+                        rows.append(head)
+                    else:
+                        body += f"</span>{head}<span style='color:{color}'>"
+                    last_speaker = who
+                elif k:
+                    body += " "
+                pos = 0
+                for a, b in asks:
+                    a, b = max(a - off, 0), min(b - off, len(chunk))
+                    if b <= a or a < pos:
+                        continue
+                    body += html.escape(chunk[pos:a]) + \
+                        f"<span style='color:{s.question_color}'>{html.escape(chunk[a:b])}</span>"
+                    pos = b
+                body += html.escape(chunk[pos:])
             src = html.escape(it.get("src") or "")
             src_html = f"<div style='color:#9AA0A6; font-size:11px'>{src}</div>" \
                 if src and src != html.escape(raw) and self.cfg.mt.backend != "none" else ""
