@@ -34,9 +34,12 @@ SYSTEM = (
 
 
 def build_messages(history: list[tuple[str, str]], lang: str) -> list[dict[str, str]]:
-    """history: [("THEM"|"ME", text)], the last item is THEM's latest remark."""
-    lines = [f"{who}: {text}" for who, text in history]
-    user = "Conversation:\n" + "\n".join(lines) + "\n\nWhat could ME reply now?"
+    """history: [("THEM"|"THEM?"|"ME", text)], the last item is THEM's latest remark; "THEM?" — a question
+    (found by its words, "?" and intonation, DL-80): the options must answer it."""
+    lines = [f"THEM (asks): {text}" if who == "THEM?" else f"{who}: {text}" for who, text in history]
+    asked = bool(history) and history[-1][0] == "THEM?"
+    user = "Conversation:\n" + "\n".join(lines) + ("\n\nTHEM just asked ME a question. What could ME answer?"
+                                                   if asked else "\n\nWhat could ME reply now?")
     return [{"role": "system", "content": SYSTEM.format(lang=languages.name(lang))},
             {"role": "user", "content": user}]
 
@@ -48,6 +51,13 @@ def clean(text: str) -> str:
         if line:
             out.append(f"• {line}")
     return "\n".join(out[:2])
+
+
+def _same(a: str, b: str) -> bool:
+    """The same remark, whatever sign the question marking put at its end."""
+    def norm(s: str) -> str:
+        return s.strip().rstrip(".?!…»\"')").lower()
+    return norm(a) == norm(b)
 
 
 def available(cfg: Config) -> bool:
@@ -73,6 +83,7 @@ class Assistant:
         self._warm: asyncio.Task[None] | None = None
         self._client: httpx.AsyncClient | None = None
         self.latency_ms: deque[float] = deque(maxlen=200)
+        self._for: str | None = None  # the remark the current suggestion answers
 
     async def start(self) -> None:
         self._client = httpx.AsyncClient(timeout=httpx.Timeout(self.a.timeout_sec, connect=2.0))
@@ -105,13 +116,37 @@ class Assistant:
 
     # events from the app (finals only: the text of a finished utterance)
     def heard(self, text: str) -> None:
-        """THEM finished an utterance → remember it and draft replies."""
+        """THEM finished an utterance → remember it and draft replies (with ``only_questions``: only for
+        a question; one that only the intonation reveals comes a moment later through ``asked``)."""
         if not text.strip():
             return
-        self.history.append(("THEM", text.strip()))
+        from callsubs.questions import is_question
+
+        ask = is_question(text.strip(), self.cfg.lane_langs("incoming")[0])
+        self.history.append(("THEM?" if ask else "THEM", text.strip()))
         self.cancel()
-        if self.suggest and len(text.split()) >= self.a.min_words:
-            self._job = asyncio.create_task(self._suggest(list(self.history)), name="assist")
+        self._for = None
+        if self.suggest and (ask or not self.a.only_questions) and \
+                (ask or len(text.split()) >= self.a.min_words):
+            self._start(text.strip())
+
+    def asked(self, text: str) -> None:
+        """The latest remark turned out to be a question (intonation, the careful pass): mark it and, if no
+        suggestion answered it yet, draft one."""
+        text = text.strip()
+        if not self.history or not text:
+            return
+        who, last = self.history[-1]
+        if who == "ME" or not _same(last, text):
+            return
+        self.history[-1] = ("THEM?", last)
+        if self.suggest and self._for != last:
+            self.cancel()
+            self._start(last)
+
+    def _start(self, remark: str) -> None:
+        self._for = remark
+        self._job = asyncio.create_task(self._suggest(list(self.history)), name="assist")
 
     def said(self, text: str) -> None:
         if text.strip():

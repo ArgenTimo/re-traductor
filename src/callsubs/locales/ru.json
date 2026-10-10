@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — трансляция",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Окно-источник закрыто. Выберите окно заново в панели (раздел «Трансляция»)",
  "Source window not found: choose it in the control panel (Broadcast)": "Окно-источник не найдено: выберите его в панели (раздел «Трансляция»)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Новый язык применится после повторного открытия панели. Открыть её заново сейчас? (субтитры продолжат работать)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Новый язык применится после повторного открытия панели. Открыть её заново сейчас? (субтитры продолжат работать)",
+ "Click a question to find it in the text.": "Нажмите на вопрос, чтобы найти его в тексте.",
+ "Only when they ask me a question (and then answer it)": "Только когда мне задают вопрос (и тогда — ответ на него)"
 }

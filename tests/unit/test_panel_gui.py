@@ -155,3 +155,13 @@ def test_interface_languages_with_flags(panel: Any) -> None:
     assert top.red() > 240 and top.green() > 240 and mid.red() > 180 and mid.green() < 80  # white-red-white
     img = icon["ru"].pixmap(24, 16).toImage()
     assert img.pixelColor(12, 2).green() > 240 and img.pixelColor(12, 8).blue() > 150 > img.pixelColor(12, 8).red()
+
+
+@pytest.mark.gui
+def test_questions_list_jumps_to_the_question(panel: Any) -> None:
+    panel._hist = {0: {"n": 0, "id": 1, "src": "Почему?", "fast": "Why? Fine.", "refined": None,
+                       "questions": [[0, 4]], "speaker": None},
+                   1: {"n": 1, "id": 2, "src": "Да.", "fast": "Yes.", "refined": None, "questions": []}}
+    panel._render_history()
+    assert panel.questions.count() == 1 and panel.questions.item(0).text() == "Why?"
+    assert panel.questions.item(0).data(256) == "h0" and "name=\"h0\"" in panel.transcript.toHtml()

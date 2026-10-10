@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — 广播",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "源窗口已关闭。请在控制面板中重新选择（广播）",
  "Source window not found: choose it in the control panel (Broadcast)": "未找到源窗口：请在控制面板中选择（广播）",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "新语言将在重新打开面板后生效。现在重新打开吗？（字幕会继续运行）"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "新语言将在重新打开面板后生效。现在重新打开吗？（字幕会继续运行）",
+ "Click a question to find it in the text.": "点击问题即可在文本中找到它。",
+ "Only when they ask me a question (and then answer it)": "仅在对方向我提问时（并给出回答）"
 }

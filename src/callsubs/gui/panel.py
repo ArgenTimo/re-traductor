@@ -643,6 +643,14 @@ class Panel(QMainWindow):
                                       " padding: 6px; font-size: 15px; }")
         txt.add(self.transcript, stretch=1)
         v.addWidget(txt, 1)
+        qc = Card(t("Questions"))  # the session's questions, newest first (DL-80)
+        self.questions = QListWidget()
+        self.questions.setMaximumHeight(150)
+        self.questions.itemClicked.connect(
+            lambda it: self.transcript.scrollToAnchor(str(it.data(Qt.ItemDataRole.UserRole))))
+        qc.add(self.questions)
+        qc.add(self._hint(t("Click a question to find it in the text.")))
+        v.addWidget(qc)
         return w
 
     def _profiles_card(self) -> Card:
@@ -1378,6 +1386,7 @@ class Panel(QMainWindow):
         f.addRow(self.check("assist.enabled", "Suggest short replies (local model, visible only to me)"))
         f.addRow(t("Suggestion language"), self.combo("assist.language", [("mine", "Mine"), ("their", "Theirs")]))
         f.addRow(t("Show for, s"), self.spin("assist.show_sec", 3, 600, 1, 1))
+        f.addRow(self.check("assist.only_questions", "Only when they ask me a question (and then answer it)"))
         v.addWidget(c)
         v.addStretch(1)
         return w
@@ -1706,6 +1715,7 @@ class Panel(QMainWindow):
         s = self.cfg.overlay.incoming
         pal = self.cfg.speakers.palette or ["#FFFFFF"]
         rows = []
+        asked: list[tuple[int, str]] = []
         last_speaker = None
         for n in sorted(self._hist)[-400:]:
             it = self._hist[n]
@@ -1716,6 +1726,7 @@ class Panel(QMainWindow):
             raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")
             color = s.refined_color if refined is not None else s.color
             asks = sorted((int(x[0]), int(x[1])) for x in (it.get("questions") or []))
+            asked += [(n, raw[a:b].strip()) for a, b in asks if raw[a:b].strip()]
             turns = [(float(x[0]), int(x[1])) for x in (it.get("turns") or [])]
             chunks = split_by_turns(raw, turns, spk) if turns and self.cfg.speakers.enabled \
                 else [(0, raw, spk)]
@@ -1745,7 +1756,9 @@ class Panel(QMainWindow):
             src = html.escape(it.get("src") or "")
             src_html = f"<div style='color:#9AA0A6; font-size:11px'>{src}</div>" \
                 if src and src != html.escape(raw) and self.cfg.mt.backend != "none" else ""
-            rows.append(f"<div style='margin:2px 0 8px 0'><span style='color:{color}'>{body}</span>{src_html}</div>")
+            anchor = f"<a name='h{n}'></a>" if asks else ""
+            rows.append(f"<div style='margin:2px 0 8px 0'>{anchor}<span style='color:{color}'>{body}</span>"
+                        f"{src_html}</div>")
         op = self._hist_open
         if op and (op.get("text") or op.get("src")):
             rows.append(f"<div><i style='color:{s.color}'>{html.escape(op.get('text') or op.get('src') or '')}"
@@ -1755,6 +1768,15 @@ class Panel(QMainWindow):
         self.transcript.setHtml("".join(rows) or f"<span style='color:{MUTED}'>…</span>")
         if at_end:
             bar.setValue(bar.maximum())
+        shown = [(self.questions.item(i).data(Qt.ItemDataRole.UserRole), self.questions.item(i).text())
+                 for i in range(self.questions.count())]
+        want = [(f"h{n}", q) for n, q in reversed(asked[-50:])]
+        if shown != want:
+            self.questions.clear()
+            for anchor_name, q in want:
+                item = QListWidgetItem(q)
+                item.setData(Qt.ItemDataRole.UserRole, anchor_name)
+                self.questions.addItem(item)
 
     # ================================================================== tray / window
 

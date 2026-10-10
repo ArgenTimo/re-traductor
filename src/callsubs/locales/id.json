@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — siaran",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Jendela sumber ditutup. Pilih lagi di panel kontrol (Siaran)",
  "Source window not found: choose it in the control panel (Broadcast)": "Jendela sumber tidak ditemukan: pilih di panel kontrol (Siaran)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Bahasa baru digunakan setelah panel dibuka ulang. Buka ulang sekarang? (subtitel tetap berjalan)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Bahasa baru digunakan setelah panel dibuka ulang. Buka ulang sekarang? (subtitel tetap berjalan)",
+ "Click a question to find it in the text.": "Klik pertanyaan untuk menemukannya di teks.",
+ "Only when they ask me a question (and then answer it)": "Hanya saat saya ditanya (lalu jawabannya)"
 }

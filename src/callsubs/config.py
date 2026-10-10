@@ -303,6 +303,9 @@ class AssistConfig(_Section):
     gpu_layers: Literal["auto"] | int = "auto"
     device: str = "auto"
     min_words: int = Field(3, ge=1)
+    # suggest only when the other side asked a question (words, "?", intonation — DL-68/80); questions
+    # are suggested for in any case, and answered directly
+    only_questions: bool = False
     context_turns: int = Field(6, ge=0, le=30)
     show_sec: float = Field(30.0, gt=0)
     timeout_sec: float = Field(8.0, gt=0)

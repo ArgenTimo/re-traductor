@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — সম্প্রচার",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "উৎস উইন্ডো বন্ধ হয়েছে। কন্ট্রোল প্যানেলে (সম্প্রচার) আবার বাছাই করুন",
  "Source window not found: choose it in the control panel (Broadcast)": "উৎস উইন্ডো পাওয়া যায়নি: কন্ট্রোল প্যানেলে (সম্প্রচার) বাছাই করুন",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "প্যানেল আবার খোলার পর নতুন ভাষা ব্যবহৃত হবে। এখনই আবার খুলবেন? (সাবটাইটেল চলতে থাকবে)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "প্যানেল আবার খোলার পর নতুন ভাষা ব্যবহৃত হবে। এখনই আবার খুলবেন? (সাবটাইটেল চলতে থাকবে)",
+ "Click a question to find it in the text.": "লেখায় খুঁজে পেতে একটি প্রশ্নে ক্লিক করুন।",
+ "Only when they ask me a question (and then answer it)": "শুধু যখন আমাকে প্রশ্ন করা হয় (তখন তার উত্তর)"
 }

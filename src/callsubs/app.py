@@ -399,6 +399,7 @@ class App:
     async def start(self) -> None:
         if assist_available(self.cfg) and "incoming" in self.lanes:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
+            self.store.on_question = self._on_question
             self._background(self._start_assistant())
         self._setup_refiner()
         rq = self.cfg.mt.refine
@@ -571,6 +572,11 @@ class App:
         if ln == "incoming":
             for mln in self.mirrors:  # the same phrase in a second language
                 self.store.set_rise(mln, utt, rise)
+
+    def _on_question(self, ln: Lane, utt: int, src: str) -> None:
+        """A phrase of the other side turned out to be a question (DL-80): a suggestion that answers it."""
+        if ln == "incoming" and self.assistant is not None:
+            self.assistant.asked(src)
 
     def _setup_speakers(self) -> None:
         """Who is speaking (DL-69): a voice embedding of every finished phrase, clustered per lane."""

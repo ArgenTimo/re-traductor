@@ -147,3 +147,57 @@ def test_instant_questions_can_be_off() -> None:
     _final(st, 1, "Почему он ушёл.", "Why did he leave.", 1)
     m = [x for x in out if x["t"] == "sub"][-1]
     assert m["text"].endswith("Why did he leave.") and m["questions"] == []
+
+
+async def test_suggestions_answer_questions() -> None:
+    import asyncio
+    import json
+
+    import httpx
+
+    from callsubs.assist import Assistant
+
+    shown: list[str] = []
+    calls: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, text='data: {"choices": [{"delta": {"content": "• Да"}}]}\n\ndata: [DONE]\n\n')
+
+    cfg = Config(session={"their": "ru", "mine": "en"}, assist={"only_questions": True})  # type: ignore[arg-type]
+    a = Assistant(cfg, shown.append, lambda c, ok, m: None)
+    a._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    a.server.ready.set()
+    a.heard("Я вчера был на даче и всё там починил.")  # a statement: no suggestion with only_questions
+    await asyncio.sleep(0.05)
+    assert not calls
+    a.heard("Почему ты не пришёл")  # a question by its words: suggested at once, and to be answered
+    await asyncio.sleep(0.05)
+    assert len(calls) == 1
+    user = calls[0]["messages"][1]["content"]
+    assert "THEM (asks): Почему ты не пришёл" in user and "asked ME a question" in user
+    a.asked("Почему ты не пришёл?")  # the careful pass confirms it: no second suggestion
+    await asyncio.sleep(0.05)
+    assert len(calls) == 1
+    a.heard("Ты придёшь завтра")  # only the voice tells it is a question …
+    await asyncio.sleep(0.05)
+    assert len(calls) == 1
+    a.asked("Ты придёшь завтра?")  # … measured a moment later
+    await asyncio.sleep(0.05)
+    assert len(calls) == 2 and "THEM (asks): Ты придёшь завтра" in calls[1]["messages"][1]["content"]
+    a.asked("Something else?")  # not the latest remark: ignored
+    await asyncio.sleep(0.05)
+    assert len(calls) == 2
+    await a._client.aclose()
+
+
+def test_store_announces_a_question_once() -> None:
+    out: list[dict[str, Any]] = []
+    st = SubtitleStore(Config(session={"their": "ru", "mine": "en"}), out.append, Clock())  # type: ignore[arg-type]
+    heard: list[tuple[str, int, str]] = []
+    st.on_question = lambda ln, utt, src: heard.append((ln, utt, src))
+    _final(st, 1, "Ты придёшь завтра.", "You will come tomorrow.", 1)
+    assert heard == []
+    st.set_rise("incoming", 1, 4.5)
+    st.set_rise("incoming", 1, 4.6)
+    assert heard == [("incoming", 1, "Ты придёшь завтра?")]

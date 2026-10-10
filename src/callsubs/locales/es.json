@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — transmisión",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Se cerró la ventana de origen. Elígela de nuevo en el panel de control (Transmisión)",
  "Source window not found: choose it in the control panel (Broadcast)": "No se encuentra la ventana de origen: elígela en el panel de control (Transmisión)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "El nuevo idioma se usará al volver a abrir el panel. ¿Volver a abrirlo ahora? (los subtítulos siguen funcionando)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "El nuevo idioma se usará al volver a abrir el panel. ¿Volver a abrirlo ahora? (los subtítulos siguen funcionando)",
+ "Click a question to find it in the text.": "Haga clic en una pregunta para encontrarla en el texto.",
+ "Only when they ask me a question (and then answer it)": "Solo cuando me hacen una pregunta (y entonces responderla)"
 }

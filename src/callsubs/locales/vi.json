@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — phát sóng",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Cửa sổ nguồn đã bị đóng. Hãy chọn lại trong bảng điều khiển (Phát sóng)",
  "Source window not found: choose it in the control panel (Broadcast)": "Không tìm thấy cửa sổ nguồn: hãy chọn trong bảng điều khiển (Phát sóng)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Ngôn ngữ mới sẽ được dùng sau khi mở lại bảng điều khiển. Mở lại ngay bây giờ? (phụ đề vẫn tiếp tục chạy)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Ngôn ngữ mới sẽ được dùng sau khi mở lại bảng điều khiển. Mở lại ngay bây giờ? (phụ đề vẫn tiếp tục chạy)",
+ "Click a question to find it in the text.": "Nhấp vào một câu hỏi để tìm nó trong văn bản.",
+ "Only when they ask me a question (and then answer it)": "Chỉ khi tôi được hỏi (và khi đó trả lời câu hỏi)"
 }

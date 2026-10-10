@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — yayın",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Kaynak pencere kapatıldı. Kontrol panelinde yeniden seçin (Yayın)",
  "Source window not found: choose it in the control panel (Broadcast)": "Kaynak pencere bulunamadı: kontrol panelinde seçin (Yayın)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Yeni dil, panel yeniden açıldıktan sonra kullanılır. Şimdi yeniden açılsın mı? (altyazılar çalışmaya devam eder)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Yeni dil, panel yeniden açıldıktan sonra kullanılır. Şimdi yeniden açılsın mı? (altyazılar çalışmaya devam eder)",
+ "Click a question to find it in the text.": "Metinde bulmak için bir soruya tıklayın.",
+ "Only when they ask me a question (and then answer it)": "Yalnızca bana soru sorulduğunda (ve o zaman yanıtı)"
 }

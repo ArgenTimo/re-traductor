@@ -112,6 +112,7 @@ class Piece:
     speaker: int | None = None
     turns: list[tuple[float, int]] = field(default_factory=list)  # (share of time, speaker), DL-74
     questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``shown``
+    asked: bool = False  # on_question already announced it (DL-80)
 
     @property
     def shown(self) -> str:
@@ -178,6 +179,7 @@ class SubtitleStore:
         self.assist_text: str | None = None
         self.assist_at = 0.0
         self.on_finished: Callable[[Lane], None] | None = None  # a piece entered the history
+        self.on_question: Callable[[Lane, int, str], None] | None = None  # a phrase turned out a question
         self.refine_enabled = False  # set by the app when a careful translator is available
         self.refine_lanes: set[Lane] = set(LANES)
         self.notice_text: str | None = None  # start-up progress, drawn where the subtitles appear
@@ -482,7 +484,14 @@ class SubtitleStore:
         if p.untranslated or p.dst == p.src:
             p.src = text
         p.dst, p.questions = text, ranges
+        self._announce_question(ln, p)
         return True
+
+    def _announce_question(self, ln: Lane, p: Piece) -> None:
+        if p.questions and not p.asked:
+            p.asked = True
+            if self.on_question is not None:
+                self.on_question(ln, p.id, p.src)
 
     def speaker_of(self, ln: Lane, utt: int, pos: float = 0.0) -> int | None:
         """Who said ``utt`` (at ``pos``, a share of its text: another person may take over, DL-74);
@@ -595,6 +604,7 @@ class SubtitleStore:
                 refined, qranges = self._mark_questions(ln, pieces, refined)
             pieces[0].refined = refined
             pieces[0].questions = qranges
+            self._announce_question(ln, pieces[0])
             if len(pieces) > 1:
                 pieces[0].turns = _merged_turns(pieces)
                 pieces[0].src = " ".join(p.src for p in pieces if p.src)

@@ -109,7 +109,7 @@
  "Context: earlier refined blocks": "Контекст: скільки попередніх блоків враховувати",
  "Session text": "Текст сесії",
  "question": "питання",
- "Questions": "Питання",
+ "Questions": "Запитання",
  "Also on the instant translation, right away": "Одразу й на миттєвому перекладі",
  "Pause where the speaker pauses (and only there)": "Паузи там, де їх робить мовець (і лише там)",
  "Speaker's pause in the dub, share": "Пауза мовця в озвучці, частка",
@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — трансляція",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "Вікно-джерело закрито. Оберіть його знову на панелі керування (розділ «Трансляція»)",
  "Source window not found: choose it in the control panel (Broadcast)": "Вікно-джерело не знайдено: оберіть його на панелі керування (розділ «Трансляція»)",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Нова мова застосується після повторного відкриття панелі. Відкрити її знову зараз? (субтитри працюватимуть далі)"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Нова мова застосується після повторного відкриття панелі. Відкрити її знову зараз? (субтитри працюватимуть далі)",
+ "Click a question to find it in the text.": "Натисніть на запитання, щоб знайти його в тексті.",
+ "Only when they ask me a question (and then answer it)": "Лише коли мені ставлять запитання (і тоді — відповідь на нього)"
 }

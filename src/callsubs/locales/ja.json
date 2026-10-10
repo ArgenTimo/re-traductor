@@ -431,5 +431,7 @@
  "CallSubs — broadcast": "CallSubs — 配信",
  "The source window was closed. Choose it again in the control panel (Broadcast)": "ソースウィンドウが閉じられました。コントロールパネルの「配信」で選び直してください",
  "Source window not found: choose it in the control panel (Broadcast)": "ソースウィンドウが見つかりません：コントロールパネルの「配信」で選択してください",
- "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "新しい言語はパネルを開き直した後に使われます。今すぐ開き直しますか？（字幕は動作し続けます）"
+ "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "新しい言語はパネルを開き直した後に使われます。今すぐ開き直しますか？（字幕は動作し続けます）",
+ "Click a question to find it in the text.": "質問をクリックすると本文中の位置に移動します。",
+ "Only when they ask me a question (and then answer it)": "相手に質問されたときだけ（その答えを提案）"
 }
