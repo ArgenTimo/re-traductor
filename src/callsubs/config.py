@@ -456,6 +456,8 @@ class DubLane(_Section):
     # uvr-mdxnet-9482): the background at background_volume %, the voice at original_volume %; the
     # original is delayed by ≈ 2 s. Without a GPU / if it fails: the plain original (or the filter above)
     separate_voice: bool = False
+    # uvr-mdxnet-9482 (30 MB, 0.18 s of GPU per 1.5 s) | uvr-mdx-net-voc-ft (67 MB, +1 dB, 0.34 s) — DL-81
+    separation_model: Literal["uvr-mdxnet-9482", "uvr-mdx-net-voc-ft"] = "uvr-mdxnet-9482"
     background_volume: int = Field(100, ge=0, le=150)
     command: list[str] = Field(default_factory=list)  # engine "command": argv; text on stdin, WAV on stdout
     options: dict[str, str] = Field(default_factory=dict)  # free settings for plugins (paths, speaker id …)

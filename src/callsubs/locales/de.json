@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "Quellfenster nicht gefunden: im Bedienfeld wählen (Abschnitt „Übertragung“)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Die neue Sprache wird nach dem erneuten Öffnen des Bedienfelds verwendet. Jetzt neu öffnen? (Die Untertitel laufen weiter)",
  "Click a question to find it in the text.": "Klicken Sie auf eine Frage, um sie im Text zu finden.",
- "Only when they ask me a question (and then answer it)": "Nur wenn man mir eine Frage stellt (und dann eine Antwort darauf)"
+ "Only when they ask me a question (and then answer it)": "Nur wenn man mir eine Frage stellt (und dann eine Antwort darauf)",
+ "Separation model": "Trennungsmodell",
+ "Fast (30 MB)": "Schnell (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "Bessere Qualität (67 MB, 2× GPU-Zeit)"
 }

@@ -95,11 +95,13 @@ TIERS: dict[Tier, dict[str, Any]] = {
         "asr.device": "auto", "asr.gpu_chunk_ms": 160, "mt.local.model": "hy-mt2-1.8b-q4",
         "mt.translate_outgoing_partials": True, "mt.refine.enabled": True, "mt.refine.backend": "local",
         "assist.enabled": True, "broadcast.fps": 20, "broadcast.max_width": 1920,
+        "dub.incoming.separation_model": "uvr-mdxnet-9482",
     },
     "ultra": {
         "asr.device": "auto", "asr.gpu_chunk_ms": 160, "mt.local.model": "hy-mt2-7b-q4",
         "mt.translate_outgoing_partials": True, "mt.refine.enabled": True, "mt.refine.backend": "assist",
         "assist.enabled": True, "broadcast.fps": 30, "broadcast.max_width": 2560,
+        "dub.incoming.separation_model": "uvr-mdx-net-voc-ft",  # used only when separation is switched on
     },
 }
 

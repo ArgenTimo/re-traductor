@@ -1132,6 +1132,8 @@ class Panel(QMainWindow):
         if lane == "incoming":
             f.addRow(self.check(f"{p}.separate_voice",
                                 "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)"))
+            f.addRow(t("Separation model"), self.combo(f"{p}.separation_model", [
+                ("uvr-mdxnet-9482", "Fast (30 MB)"), ("uvr-mdx-net-voc-ft", "Better quality (67 MB, 2× GPU time)")]))
         f.addRow(t("Background (music, effects), %"), self.spin(f"{p}.background_volume", 0, 150, 5))
         if lane == "outgoing":
             f.addRow("", self._hint(t("When this lane sends the computer's sound and its voice is separated "

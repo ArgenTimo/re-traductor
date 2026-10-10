@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "ソースウィンドウが見つかりません：コントロールパネルの「配信」で選択してください",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "新しい言語はパネルを開き直した後に使われます。今すぐ開き直しますか？（字幕は動作し続けます）",
  "Click a question to find it in the text.": "質問をクリックすると本文中の位置に移動します。",
- "Only when they ask me a question (and then answer it)": "相手に質問されたときだけ（その答えを提案）"
+ "Only when they ask me a question (and then answer it)": "相手に質問されたときだけ（その答えを提案）",
+ "Separation model": "分離モデル",
+ "Fast (30 MB)": "高速（30 MB）",
+ "Better quality (67 MB, 2× GPU time)": "高品質（67 MB、GPU 時間 2 倍）"
 }

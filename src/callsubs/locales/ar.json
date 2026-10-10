@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "لم يُعثر على نافذة المصدر: اخترها في لوحة التحكم (البث)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "ستُستخدم اللغة الجديدة بعد إعادة فتح اللوحة. هل تريد إعادة فتحها الآن؟ (تستمر الترجمة النصية في العمل)",
  "Click a question to find it in the text.": "انقر على سؤال للعثور عليه في النص.",
- "Only when they ask me a question (and then answer it)": "فقط عندما يُطرح عليّ سؤال (وعندها الإجابة عنه)"
+ "Only when they ask me a question (and then answer it)": "فقط عندما يُطرح عليّ سؤال (وعندها الإجابة عنه)",
+ "Separation model": "نموذج الفصل",
+ "Fast (30 MB)": "سريع (30 ميغابايت)",
+ "Better quality (67 MB, 2× GPU time)": "جودة أفضل (67 ميغابايت، ضعف وقت GPU)"
 }

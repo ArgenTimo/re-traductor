@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "स्रोत विंडो सापडली नाही: नियंत्रण पॅनेलमध्ये (प्रसारण) ती निवडा",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "नवीन भाषा पॅनेल पुन्हा उघडल्यानंतर वापरली जाईल. आता पुन्हा उघडायचे? (उपशीर्षके सुरू राहतील)",
  "Click a question to find it in the text.": "प्रश्न मजकुरात शोधण्यासाठी त्यावर क्लिक करा.",
- "Only when they ask me a question (and then answer it)": "फक्त मला प्रश्न विचारला जातो तेव्हा (आणि मग त्याचे उत्तर)"
+ "Only when they ask me a question (and then answer it)": "फक्त मला प्रश्न विचारला जातो तेव्हा (आणि मग त्याचे उत्तर)",
+ "Separation model": "विभाजन मॉडेल",
+ "Fast (30 MB)": "जलद (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "चांगली गुणवत्ता (67 MB, 2× GPU वेळ)"
 }

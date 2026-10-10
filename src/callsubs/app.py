@@ -315,7 +315,7 @@ class App:
         if not await loop.run_in_executor(None, models.nvidia_ok):
             log.warning("voice separation needs an NVIDIA GPU: the original plays as it is")
             return None
-        name = "uvr-mdxnet-9482"
+        name = dl.separation_model
         if not models.is_installed(name):
             try:
                 await loop.run_in_executor(None, models.download, name)  # 30 MB, once

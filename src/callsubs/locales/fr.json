@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "Fenêtre source introuvable : choisissez-la dans le panneau de contrôle (Diffusion)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "La nouvelle langue sera utilisée après la réouverture du panneau. Le rouvrir maintenant ? (les sous-titres continuent)",
  "Click a question to find it in the text.": "Cliquez sur une question pour la retrouver dans le texte.",
- "Only when they ask me a question (and then answer it)": "Seulement quand on me pose une question (et alors y répondre)"
+ "Only when they ask me a question (and then answer it)": "Seulement quand on me pose une question (et alors y répondre)",
+ "Separation model": "Modèle de séparation",
+ "Fast (30 MB)": "Rapide (30 Mo)",
+ "Better quality (67 MB, 2× GPU time)": "Meilleure qualité (67 Mo, 2× temps GPU)"
 }

@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "Kaynak pencere bulunamadı: kontrol panelinde seçin (Yayın)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Yeni dil, panel yeniden açıldıktan sonra kullanılır. Şimdi yeniden açılsın mı? (altyazılar çalışmaya devam eder)",
  "Click a question to find it in the text.": "Metinde bulmak için bir soruya tıklayın.",
- "Only when they ask me a question (and then answer it)": "Yalnızca bana soru sorulduğunda (ve o zaman yanıtı)"
+ "Only when they ask me a question (and then answer it)": "Yalnızca bana soru sorulduğunda (ve o zaman yanıtı)",
+ "Separation model": "Ayırma modeli",
+ "Fast (30 MB)": "Hızlı (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "Daha iyi kalite (67 MB, 2× GPU süresi)"
 }

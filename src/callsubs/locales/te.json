@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "మూల విండో దొరకలేదు: కంట్రోల్ ప్యానెల్‌లో (ప్రసారం) ఎంచుకోండి",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "ప్యానెల్‌ను మళ్లీ తెరిచిన తర్వాత కొత్త భాష ఉపయోగించబడుతుంది. ఇప్పుడే మళ్లీ తెరవాలా? (ఉపశీర్షికలు కొనసాగుతాయి)",
  "Click a question to find it in the text.": "పాఠ్యంలో కనుగొనడానికి ప్రశ్నపై క్లిక్ చేయండి.",
- "Only when they ask me a question (and then answer it)": "నన్ను ప్రశ్న అడిగినప్పుడు మాత్రమే (అప్పుడు దానికి సమాధానం)"
+ "Only when they ask me a question (and then answer it)": "నన్ను ప్రశ్న అడిగినప్పుడు మాత్రమే (అప్పుడు దానికి సమాధానం)",
+ "Separation model": "విభజన మోడల్",
+ "Fast (30 MB)": "వేగవంతం (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "మెరుగైన నాణ్యత (67 MB, 2× GPU సమయం)"
 }

@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "Jendela sumber tidak ditemukan: pilih di panel kontrol (Siaran)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Bahasa baru digunakan setelah panel dibuka ulang. Buka ulang sekarang? (subtitel tetap berjalan)",
  "Click a question to find it in the text.": "Klik pertanyaan untuk menemukannya di teks.",
- "Only when they ask me a question (and then answer it)": "Hanya saat saya ditanya (lalu jawabannya)"
+ "Only when they ask me a question (and then answer it)": "Hanya saat saya ditanya (lalu jawabannya)",
+ "Separation model": "Model pemisahan",
+ "Fast (30 MB)": "Cepat (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "Kualitas lebih baik (67 MB, 2× waktu GPU)"
 }

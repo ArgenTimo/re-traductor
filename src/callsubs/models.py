@@ -204,6 +204,16 @@ REGISTRY: dict[str, ModelSpec] = {
             description="Voice / background separation in real time (UVR MDX-Net, GPU) for dubbing (DL-76)",
         ),
         ModelSpec(
+            name="uvr-mdx-net-voc-ft",
+            kind="separation",
+            url="https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/"
+                "UVR-MDX-NET-Voc_FT.onnx",
+            files=("UVR-MDX-NET-Voc_FT.onnx",),
+            size_mb=67,
+            license="MIT (Ultimate Vocal Remover models, github.com/Anjok07/ultimatevocalremovergui)",
+            description="Voice / background separation, better quality, 2× the GPU time (DL-81)",
+        ),
+        ModelSpec(
             name="espeak-ng-data",
             kind="tts",
             url="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2",

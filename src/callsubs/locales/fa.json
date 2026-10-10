@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "پنجره منبع پیدا نشد: در پنل کنترل (پخش) انتخابش کنید",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "زبان جدید پس از باز کردن دوبارهٔ پنل به کار می‌رود. اکنون دوباره باز شود؟ (زیرنویس‌ها به کار خود ادامه می‌دهند)",
  "Click a question to find it in the text.": "برای یافتن پرسش در متن، روی آن کلیک کنید.",
- "Only when they ask me a question (and then answer it)": "فقط وقتی از من پرسشی می‌شود (و آن‌گاه پاسخ به آن)"
+ "Only when they ask me a question (and then answer it)": "فقط وقتی از من پرسشی می‌شود (و آن‌گاه پاسخ به آن)",
+ "Separation model": "مدل جداسازی",
+ "Fast (30 MB)": "سریع (۳۰ مگابایت)",
+ "Better quality (67 MB, 2× GPU time)": "کیفیت بهتر (۶۷ مگابایت، ۲ برابر زمان GPU)"
 }

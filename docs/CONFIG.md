@@ -308,6 +308,7 @@ voice = ""                   # piper: piper-ru_RU-irina-medium …; сервис
 speed = 1.1
 volume = 100                 # % синтезированной речи
 original_volume = 15         # % амплитуды оригинала, который ещё слышен
+separation_model = "uvr-mdxnet-9482"  # | "uvr-mdx-net-voc-ft" — +1 дБ, вдвое больше работы видеокарты (DL-81)
 separate_voice = false       # только incoming: отделять голос оригинала от фона нейросетью (DL-76, NVIDIA; ≈2 с задержки оригинала)
 background_volume = 100      # фон (музыка, эффекты) при отделении, %; голос оригинала — original_volume
                              # (в [dub.outgoing] — то же для звука фильма, который слышит собеседник)

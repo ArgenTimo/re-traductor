@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "மூலச் சாளரம் கிடைக்கவில்லை: கட்டுப்பாட்டுப் பலகையில் (ஒளிபரப்பு) தேர்ந்தெடுக்கவும்",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "பலகத்தை மீண்டும் திறந்த பிறகு புதிய மொழி பயன்படுத்தப்படும். இப்போதே மீண்டும் திறக்கவா? (வசனங்கள் தொடர்ந்து இயங்கும்)",
  "Click a question to find it in the text.": "உரையில் கண்டறிய ஒரு கேள்வியைக் கிளிக் செய்யவும்.",
- "Only when they ask me a question (and then answer it)": "என்னிடம் கேள்வி கேட்கும்போது மட்டும் (அப்போது அதற்குப் பதில்)"
+ "Only when they ask me a question (and then answer it)": "என்னிடம் கேள்வி கேட்கும்போது மட்டும் (அப்போது அதற்குப் பதில்)",
+ "Separation model": "பிரிப்பு மாதிரி",
+ "Fast (30 MB)": "வேகமானது (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "சிறந்த தரம் (67 MB, 2× GPU நேரம்)"
 }

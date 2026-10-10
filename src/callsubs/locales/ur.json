@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "ماخذ ونڈو نہیں ملی: کنٹرول پینل (نشریہ) میں اسے منتخب کریں",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "نئی زبان پینل دوبارہ کھولنے کے بعد استعمال ہوگی۔ کیا اسے ابھی دوبارہ کھولیں؟ (سب ٹائٹلز چلتے رہیں گے)",
  "Click a question to find it in the text.": "متن میں تلاش کرنے کے لیے کسی سوال پر کلک کریں۔",
- "Only when they ask me a question (and then answer it)": "صرف جب مجھ سے سوال پوچھا جائے (اور پھر اس کا جواب)"
+ "Only when they ask me a question (and then answer it)": "صرف جب مجھ سے سوال پوچھا جائے (اور پھر اس کا جواب)",
+ "Separation model": "علیحدگی کا ماڈل",
+ "Fast (30 MB)": "تیز (30 MB)",
+ "Better quality (67 MB, 2× GPU time)": "بہتر معیار (67 MB، 2× GPU وقت)"
 }

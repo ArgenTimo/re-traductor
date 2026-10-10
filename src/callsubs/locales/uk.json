@@ -433,5 +433,8 @@
  "Source window not found: choose it in the control panel (Broadcast)": "Вікно-джерело не знайдено: оберіть його на панелі керування (розділ «Трансляція»)",
  "The new language is used after the panel is reopened. Reopen it now? (the subtitles keep running)": "Нова мова застосується після повторного відкриття панелі. Відкрити її знову зараз? (субтитри працюватимуть далі)",
  "Click a question to find it in the text.": "Натисніть на запитання, щоб знайти його в тексті.",
- "Only when they ask me a question (and then answer it)": "Лише коли мені ставлять запитання (і тоді — відповідь на нього)"
+ "Only when they ask me a question (and then answer it)": "Лише коли мені ставлять запитання (і тоді — відповідь на нього)",
+ "Separation model": "Модель розділення",
+ "Fast (30 MB)": "Швидка (30 МБ)",
+ "Better quality (67 MB, 2× GPU time)": "Краща якість (67 МБ, удвічі більше роботи відеокарти)"
 }
