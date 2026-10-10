@@ -766,11 +766,20 @@ class App:
 
     async def _follow_streams(self) -> None:
         """Apps that pin their output device bypass the new default: move them into the interception."""
+        warned: set[str] = set()
         while True:
             await asyncio.sleep(2.0)
             if self.router is not None:
                 with contextlib.suppress(Exception):
                     await self.router.follow_new_streams()
+                with contextlib.suppress(Exception):
+                    for app_name, sink in await self.router.stolen():
+                        if sink not in warned:  # once per foreign output: the user decides what to do
+                            warned.add(sink)
+                            log.warning("another program moved CallSubs sound to its own output", stream=app_name,
+                                        output=sink)
+                            self.health.backend("routing", False, f"another program moved the dub to '{sink}': "
+                                                "close it or set it to pass sound through")
 
     def _translators(self) -> dict[Lane, LaneTranslator]:
         return {**{ln: lane.translator for ln, lane in self.lanes.items()}, **self.mirrors}

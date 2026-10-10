@@ -349,6 +349,19 @@ class AudioRouter:
             self._save()
         return n
 
+    async def stolen(self) -> list[tuple[str, str]]:
+        """CallSubs' own streams (the dub, the separated original) that someone else moved to another output
+        (e.g. a voice app that intercepts all sound, DL-85): [(stream, where it is now)]."""
+        s = self.state
+        if not s.real_sink:
+            return []
+        ours = {s.real_sink, IN_SINK, OUT_SINK, *(f"callsubs_vf_{x}" for x in ("incoming", "outgoing"))}
+        out = []
+        for si in await self.sink_inputs():
+            if OWN_CLIENTS.match(si.app) and si.owner_module not in s.modules and si.sink and si.sink not in ours:
+                out.append((si.app, si.sink))
+        return out
+
     # ---------------------------------------------------------------- undo
 
     async def restore(self) -> None:

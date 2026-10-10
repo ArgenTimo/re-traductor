@@ -596,3 +596,14 @@ def test_sentence_edges_fade_so_they_do_not_click() -> None:
     assert out[0] == 0 and out[-1] == 0 and out[n] == 1 and out[len(out) // 2] == 1
     assert pcm[0] == 1  # the input is not changed
     assert len(fade_edges(np.ones(3, np.float32))) == 3
+
+
+async def test_another_program_moving_our_sound_is_noticed(tmp_path: Path) -> None:
+    pulse = FakePulse()
+    r = routing.AudioRouter(pulse, tmp_path / "routing.json")
+    await r.intercept_incoming(original_volume=20)
+    assert await r.stolen() == []  # our dub stream (11) plays into my headphones
+    pulse.sinks["9"] = "holovoice_in"
+    pulse.inputs[11]["sink"] = "9"  # a voice app grabbed it
+    assert await r.stolen() == [("callsubs-dub-incoming", "holovoice_in")]
+    await r.restore()
