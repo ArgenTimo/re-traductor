@@ -10,7 +10,8 @@ from callsubs import models
 
 
 def test_registry_default_set_and_lock_pins_everything() -> None:
-    assert set(models.default_models()) == {"silero-vad", "nemotron-3.5-320ms-int8", "hy-mt2-1.8b-q4"}
+    assert set(models.default_models()) == {"silero-vad", "nemotron-3.5-320ms-int8", "hy-mt2-1.8b-q4",
+                                            "wespeaker-resnet34"}
     lock = json.loads(models.PINNED_LOCK.read_text())
     for name, spec in models.REGISTRY.items():
         if spec.kind == "bin":

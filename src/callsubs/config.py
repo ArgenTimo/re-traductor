@@ -472,6 +472,20 @@ class DubConfig(_Section):
         return self.incoming if lane == "incoming" else self.outgoing
 
 
+class SpeakersConfig(_Section):
+    """Who is speaking (DL-69): each voice gets its own colour — several people at the other end or at
+    my microphone. Needs the 27 MB model ``wespeaker-resnet34``."""
+
+    enabled: bool = True
+    incoming: bool = True
+    outgoing: bool = True
+    style: Literal["tag", "text"] = "tag"  # tag: a coloured ● where the speaker changes; text: colour the text
+    threshold: float = Field(0.8, ge=0.3, le=0.95)  # cosine similarity to count as the same voice
+    min_new_sec: float = Field(1.5, ge=0.5, le=10.0)  # shorter phrases never start a new voice
+    palette: list[str] = Field(default_factory=lambda: ["#FFD166", "#06D6A0", "#EF476F", "#4CC9F0", "#F78C6B",
+                                                         "#B388EB", "#9BE564", "#FF9EC4"])
+
+
 class UiConfig(_Section):
     language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
@@ -509,6 +523,7 @@ class Config(BaseSettings):
     lanes: LanesConfig = LanesConfig()
     broadcast: BroadcastConfig = BroadcastConfig()
     dub: DubConfig = DubConfig()
+    speakers: SpeakersConfig = SpeakersConfig()
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = UiConfig()
     logging: LoggingConfig = LoggingConfig()

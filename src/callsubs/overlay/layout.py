@@ -75,6 +75,7 @@ class LaneState:
     max_lines: int | None = None  # per-message override (scope "turn" shows more lines)
     refined: list[tuple[int, int]] = field(default_factory=list)  # char ranges of careful text
     questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges of questions (DL-68)
+    spans: list[tuple[int, int, str]] = field(default_factory=list)  # (start, end, colour): speakers (DL-69)
     scope: str = ""  # display mode of the lane (the broadcast picks its own number of lines by it)
 
 
@@ -85,7 +86,7 @@ def _words_with_offsets(text: str) -> list[tuple[str, int]]:
 def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
          unstable_from: int | None = None, refined: list[tuple[int, int]] | None = None,
          refined_color: str | None = None, questions: list[tuple[int, int]] | None = None,
-         question_color: str | None = None) -> list[Line]:
+         question_color: str | None = None, spans: list[tuple[int, int, str]] | None = None) -> list[Line]:
     """Greedy word wrap; words starting at/after ``unstable_from`` are italic, words inside a
     ``refined`` range get ``refined_color``."""
     lines: list[Line] = []
@@ -98,6 +99,10 @@ def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
         color = refined_color if any(a <= off < b for a, b in ranges) else None
         if questions and any(a <= off < b for a, b in questions):
             color = question_color or color
+        for a, b, c in spans or ():
+            if a <= off < b:
+                color = c
+                break
         w = measure(word, px, bold, italic)
         add = w if not cur else space + w
         if cur and cur_w + add > max_w:
@@ -170,8 +175,10 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
                     and now - state.final_since < BOLD_FINAL_SEC)
         refined = state.refined if main_text is state.text else []
         asks = state.questions if main_text is state.text else []
+        spans = state.spans if main_text is state.text else []
         lines = wrap(main_text, max_text_w, px, bold, measure, main_unstable, refined,
-                     str(style.get("refined_color") or color), asks, str(style.get("question_color") or "#8FD3FF"))
+                     str(style.get("refined_color") or color), asks, str(style.get("question_color") or "#8FD3FF"),
+                     spans)
         blocks.append(Block("main", lines[-max_lines:], px, bold, main_color))
     if src_text:
         t = elide_left(src_text, max_text_w, src_px, measure)

@@ -26,7 +26,7 @@ from callsubs import logs, paths
 
 log = logs.get("models")
 
-Kind = Literal["vad", "asr", "mt", "llm", "bin", "tts"]
+Kind = Literal["vad", "asr", "mt", "llm", "bin", "tts", "speaker"]
 PINNED_LOCK = Path(__file__).with_name("models.lock.json")
 LLAMA_TAG = "b11524"
 
@@ -181,6 +181,17 @@ REGISTRY: dict[str, ModelSpec] = {
             size_mb=1550,
             license="MIT",
             description="faster-whisper large-v3-turbo (CTranslate2) for whisper-chunked fallback",
+        ),
+        ModelSpec(
+            name="wespeaker-resnet34",
+            kind="speaker",
+            url="https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/"
+                "wespeaker_en_voxceleb_resnet34_LM.onnx",
+            files=("wespeaker_en_voxceleb_resnet34_LM.onnx",),
+            size_mb=27,
+            default=True,
+            license="Apache-2.0 (WeSpeaker)",
+            description="Speaker embeddings (WeSpeaker ResNet34, VoxCeleb) — who is speaking (DL-69)",
         ),
         ModelSpec(
             name="espeak-ng-data",
@@ -411,8 +422,11 @@ def _download_archive(name: str, d: Path, progress: ProgressCb | None, force: bo
         if exp is None:
             _record_user_sha(name, key, digest, None)
         d.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(archive) as tar:
-            tar.extractall(d, filter="data")
+        if not key.endswith((".tar.bz2", ".tar.gz", ".tgz", ".tar.xz", ".tar")):
+            shutil.copyfile(archive, d / spec.files[0])  # a single model file
+        else:
+            with tarfile.open(archive) as tar:
+                tar.extractall(d, filter="data")
     log.info("downloaded", model=name, archive=key)
     return d
 

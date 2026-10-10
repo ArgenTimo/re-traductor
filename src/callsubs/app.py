@@ -144,6 +144,8 @@ class App:
         self._pitch_ex = ThreadPoolExecutor(1, thread_name_prefix="pitch", initializer=_nice_thread,
                                             initargs=(10,))
         self.slog: SessionLog | None = None
+        self.speakers: dict[Lane, Any] = {}  # SpeakerTracker per lane (DL-69)
+        self._embedder: Any = None
         self.plan: hybrid.MtPlan | None = None  # of the first enabled lane (status line)
         self.plans: dict[Lane, hybrid.MtPlan] = {}
         self.started = time.monotonic()
@@ -317,6 +319,7 @@ class App:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
             self._background(self._start_assistant())
         self._setup_refiner()
+        self._setup_speakers()
         if self.want_tray:
             self._spawn_child("tray", [sys.executable, "-m", "callsubs.tray"], restart=False)
         for ln, lane in self.lanes.items():
@@ -452,7 +455,10 @@ class App:
         elif isinstance(ev, AsrFinal) and ev.revision == 0:
             clip = pa.end(ev.utt_id, lag)
             if clip is not None:
-                self._background(self._measure_rise(lane.name, ev.utt_id, clip))
+                if self.cfg.mt.refine.questions and self.store.refine_enabled:
+                    self._background(self._measure_rise(lane.name, ev.utt_id, clip))
+                if lane.name in self.speakers:
+                    self._background(self._measure_speaker(lane.name, ev.utt_id, clip))
 
     async def _measure_rise(self, ln: Lane, utt: int, clip: Any) -> None:
         from callsubs.questions import final_rise
@@ -466,6 +472,47 @@ class App:
         if ln == "incoming":
             for mln in self.mirrors:  # the same phrase in a second language
                 self.store.set_rise(mln, utt, rise)
+
+    def _setup_speakers(self) -> None:
+        """Who is speaking (DL-69): a voice embedding of every finished phrase, clustered per lane."""
+        from callsubs import models
+        from callsubs.questions import PhraseAudio
+        from callsubs.speakers import Embedder, SpeakerTracker
+
+        sp = self.cfg.speakers
+        lanes = [ln for ln in self.lanes if sp.enabled and getattr(sp, ln, False)]
+        if not lanes:
+            return
+        if not models.is_installed("wespeaker-resnet34"):
+            log.warning("speakers: model wespeaker-resnet34 not installed (callsubs models download "
+                        "wespeaker-resnet34)")
+            return
+        try:
+            self._embedder = Embedder(str(models.model_path("wespeaker-resnet34")))
+        except Exception as e:
+            log.warning("speakers: embedder failed", error=str(e))
+            return
+        for ln in lanes:
+            self.speakers[ln] = SpeakerTracker(sp.threshold, sp.min_new_sec, len(sp.palette) or 8)
+            self.phrase_audio.setdefault(ln, PhraseAudio())
+        log.info("speakers on", lanes=lanes)
+
+    async def _measure_speaker(self, ln: Lane, utt: int, clip: Any) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            emb = await loop.run_in_executor(self._pitch_ex, self._embedder, clip)
+        except Exception as e:
+            log.debug("speakers: embedding failed", error=str(e))
+            return
+        n = self.speakers[ln].assign(emb, len(clip) / 16000)
+        if n is None:
+            return
+        self.store.set_speaker(ln, utt, n)
+        if ln == "incoming":
+            for mln in self.mirrors:  # the same voice in a second language
+                self.store.set_speaker(mln, utt, n)
+        if self.slog is not None:
+            self.slog.write({"type": "speaker", "lane": ln, "utt": utt, "speaker": n})
 
     def _voice_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
         assert self.voice is not None

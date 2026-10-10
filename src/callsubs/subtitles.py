@@ -47,6 +47,7 @@ class Shown:
     untranslated: bool = False
     final_at: float = 0.0
     rise: float | None = None  # pitch at the end of the phrase, semitones (questions, DL-68)
+    speaker: int | None = None  # voice number in this lane (DL-69)
 
 
 @dataclass(slots=True)
@@ -106,6 +107,7 @@ class Piece:
     at: float = 0.0  # when it became final (store clock)
     ver: int = 0  # store version of the last change (control panel history sync)
     rise: float | None = None
+    speaker: int | None = None
     questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``refined``
 
     @property
@@ -198,7 +200,8 @@ class SubtitleStore:
         self.cur[ln] = None
         if not (cur.dst or cur.src):
             return
-        p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock(), rise=cur.rise)
+        p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock(), rise=cur.rise,
+                  speaker=cur.speaker)
         p.refine_done = cur.untranslated or not self.refine_enabled or ln not in self.refine_lanes
         self._bump(p)
         h = self.hist[ln]
@@ -441,6 +444,23 @@ class SubtitleStore:
         if p is not None:
             p.rise = rise
 
+    def set_speaker(self, ln: Lane, utt: int, speaker: int | None) -> None:
+        """Which voice said a finished phrase (measured in the background)."""
+        cur = self.cur[ln]
+        if cur is not None and cur.id == utt:
+            cur.speaker = speaker
+        else:
+            p = self._find(ln, utt)
+            if p is None or p.speaker == speaker:
+                return
+            p.speaker = speaker
+            self._bump(p)
+        self._emit(ln)
+
+    def _speaker_colour(self, speaker: int) -> str:
+        pal = self.cfg.speakers.palette or ["#FFFFFF"]
+        return pal[(speaker - 1) % len(pal)]
+
     def _mark_questions(self, ln: Lane, pieces: list[Piece], text: str) -> tuple[str, list[tuple[int, int]]]:
         """Per source sentence: question or not (words, "?", the voice); the refined text gets the right
         sign and the ranges of its questions (DL-68)."""
@@ -537,24 +557,44 @@ class SubtitleStore:
             return None
         parts: list[tuple[str, str]] = []  # (text, kind)
         qparts: dict[int, list[tuple[int, int]]] = {}  # part index → question ranges inside it
+        who: dict[int, int] = {}  # part index → speaker
+        sp = self.cfg.speakers
+        show_speakers = sp.enabled and getattr(sp, ln)
+        last_speaker: int | None = None
+
+        def add(t: str, kind: str, speaker: int | None) -> None:
+            nonlocal last_speaker
+            if show_speakers and speaker is not None:
+                if sp.style == "tag" and speaker != last_speaker:
+                    who[len(parts)] = speaker
+                    parts.append(("●", "tag"))
+                if sp.style == "text":
+                    who[len(parts)] = speaker
+                last_speaker = speaker
+            parts.append((t, kind))
+
         for p in pieces:
             t = p.shown
             if t:
                 if p.refined and p.questions:
-                    qparts[len(parts)] = p.questions
-                parts.append((t, "refined" if p.refined else "fast"))
+                    qparts[len(parts) + (1 if show_speakers and sp.style == "tag" and p.speaker is not None
+                                         and p.speaker != last_speaker else 0)] = p.questions
+                add(t, "refined" if p.refined else "fast", p.speaker)
         cur_text = cur.dst if cur is not None else ""
-        if cur_text:
-            parts.append((cur_text, "cur"))
+        if cur_text and cur is not None:
+            add(cur_text, "cur", cur.speaker)
         text, unstable = "", None
         refined: list[list[int]] = []
         questions: list[list[int]] = []
+        spans: list[list[Any]] = []  # [start, end, colour]: speakers (DL-69)
         for idx, (t, kind) in enumerate(parts):
             if text:
                 text += " "
             a = len(text)
             text += t
             questions += [[a + qa, a + qb] for qa, qb in qparts.get(idx, [])]
+            if idx in who:
+                spans.append([a, len(text), self._speaker_colour(who[idx])])
             if kind == "refined":
                 if refined and refined[-1][1] == a - 1:
                     refined[-1][1] = len(text)  # contiguous with the previous range
@@ -569,6 +609,7 @@ class SubtitleStore:
             text, start = last_sentence(text)
             refined = [[max(0, a - start), b - start] for a, b in refined if b > start]
             questions = [[max(0, a - start), b - start] for a, b in questions if b > start]
+            spans = [[max(0, a - start), b - start, c] for a, b, c in spans if b > start]
             if unstable is not None:
                 unstable = max(0, unstable - start)
         src = self._source_window(ln, srcs, src, cur)
@@ -583,7 +624,7 @@ class SubtitleStore:
             "t": "sub", "lane": ln, "id": last_id, "rev": cur.rev if cur is not None else 0, "text": text,
             "src": src, "final": cur is None, "unstable_from": unstable, "untranslated": untranslated,
             "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
-            "refined": refined, "scope": scope, "questions": questions,
+            "refined": refined, "scope": scope, "questions": questions, "spans": spans,
         }
 
     def _source_window(self, ln: Lane, srcs: list[str], joined: str, cur: Shown | None) -> str:
@@ -640,7 +681,7 @@ class SubtitleStore:
         off = self.dropped[ln]
         items = [{"n": off + k, "id": p.id, "src": p.src, "fast": p.dst, "refined": p.refined,
                   "done": p.refine_done, "untranslated": p.untranslated, "questions": p.questions,
-                  "rise": None if p.rise is None else round(p.rise, 1)}
+                  "rise": None if p.rise is None else round(p.rise, 1), "speaker": p.speaker}
                  for k, p in enumerate(self.hist[ln]) if p.ver > since]
         cur = self.cur[ln]
         return {"ver": self.ver, "items": items,

@@ -306,6 +306,7 @@ class LaneWindow:
             refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
             scope=str(m.get("scope") or ""),
             questions=[(int(r[0]), int(r[1])) for r in (m.get("questions") or [])],
+            spans=[(int(r[0]), int(r[1]), str(r[2])) for r in (m.get("spans") or []) if len(r) >= 3],
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

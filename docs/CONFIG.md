@@ -229,6 +229,15 @@ show_tray = true             # значок в трее
 show_in_taskbar = true       # окно панели в панели задач / доке
 hide_all_hides_app = false   # «Скрыть всё» прячет и окно панели, и значок
 
+[speakers]                   # кто говорит (DL-69): у каждого голоса свой цвет; модель wespeaker-resnet34 (27 МБ)
+enabled = true
+incoming = true              # различать голоса в том, что я слышу
+outgoing = true              # и у моего микрофона (несколько человек у одного микрофона)
+style = "tag"                # tag — цветная «●» там, где сменился говорящий | text — окрашивать весь текст
+threshold = 0.8              # косинусное сходство «тот же голос» (0.3…0.95): меньше — реже новые голоса
+min_new_sec = 1.5            # фраза короче не заводит новый голос
+palette = ["#FFD166", "#06D6A0", "#EF476F", "#4CC9F0", "#F78C6B", "#B388EB", "#9BE564", "#FF9EC4"]
+
 [lanes.incoming]             # ввод → вывод каждой дорожки отдельно (DL-49); пусто/default = общие настройки
 source = "own"               # только "own" для первой дорожки
 src = ""                     # язык речи ("" = session.their; можно "auto")
@@ -315,6 +324,6 @@ log_text = false             # писать ли распознанный тек
 
 Свои модели — `~/.config/callsubs/models.toml` (DL-66): `[models.<имя>]` с `kind` (`mt`/`llm` — GGUF для llama-server, `tts` — голос Piper: onnx + tokens), `repo`, `revision` (закрепите коммит), `files`, `size_mb`, `license`, `languages`. Встроенные имена заменить нельзя; файлы хешируются при первой загрузке. Затем имя выбирается в `[mt.local] model` / `[assist] model` / голосе озвучки.
 
-Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
+Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ), WeSpeaker ResNet34 (~27 МБ, различение голосов). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
 
 `llama-server`: если нет в PATH — `doctor` предлагает варианты (пакет дистрибутива, сборка из исходников с Vulkan/CUDA или `callsubs models download llama-server` — релизный бинарник llama.cpp для Linux x64, Vulkan-сборка при наличии Vulkan-устройства, в `~/.local/share/callsubs/bin/llama.cpp/`).

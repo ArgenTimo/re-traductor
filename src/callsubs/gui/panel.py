@@ -1245,6 +1245,18 @@ class Panel(QMainWindow):
         self._syncers.append(lambda: legend.setText(self._legend()))
         r.add(legend)
         v.addWidget(r)
+        r = Card(t("Who is speaking"))
+        f = self._form(r)
+        f.addRow(self.check("speakers.enabled", "Tell voices apart and give each its own colour"))
+        f.addRow(self.check("speakers.incoming", "In what I hear"))
+        f.addRow(self.check("speakers.outgoing", "At my microphone"))
+        f.addRow(t("Show"), self.combo("speakers.style", [("tag", "A coloured ● where the speaker changes"),
+                                                          ("text", "Colour the whole text")]))
+        f.addRow(t("Same voice if similarity ≥"), self.spin("speakers.threshold", 0.3, 0.95, 0.01, 2))
+        f.addRow(t("A new voice needs at least, s"), self.spin("speakers.min_new_sec", 0.5, 10, 0.5, 1))
+        r.add(self._hint(t("Lower the similarity if one person gets several colours; raise it if different "
+                           "people share one.")))
+        v.addWidget(r)
         v.addStretch(1)
         return w
 
@@ -1594,11 +1606,18 @@ class Panel(QMainWindow):
 
     def _render_history(self) -> None:
         s = self.cfg.overlay.incoming
+        pal = self.cfg.speakers.palette or ["#FFFFFF"]
         rows = []
+        last_speaker = None
         for n in sorted(self._hist)[-400:]:
             it = self._hist[n]
             if it.get("refined") == "":
                 continue  # merged into the previous refined block
+            spk = it.get("speaker")
+            if self.cfg.speakers.enabled and isinstance(spk, int) and spk != last_speaker:
+                rows.append(f"<div style='color:{pal[(spk - 1) % len(pal)]}; font-size:11px; margin-top:6px'>"
+                            f"● {html.escape(self.tr_('Voice'))} {spk}</div>")
+                last_speaker = spk
             refined = it.get("refined")
             raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")
             color = s.refined_color if refined is not None else s.color
