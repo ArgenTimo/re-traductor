@@ -42,6 +42,14 @@ def _prepare(path: Path) -> None:
             s.close()
 
 
+def _unlink_own(path: Path, inode: int) -> None:
+    """Remove the socket file only if it is still the one this process created: a second
+    instance that failed to start must never delete the running session's sockets."""
+    with contextlib.suppress(OSError):
+        if path.stat().st_ino == inode:
+            path.unlink()
+
+
 class OverlayServer:
     def __init__(self, path: Path | None = None,
                  snapshot: Callable[[], list[Message]] | None = None,
@@ -51,6 +59,7 @@ class OverlayServer:
         self.on_message = on_message or (lambda m: None)
         self._clients: set[asyncio.StreamWriter] = set()
         self._server: asyncio.AbstractServer | None = None
+        self._inode = 0
 
     @property
     def connected(self) -> int:
@@ -60,6 +69,7 @@ class OverlayServer:
         _prepare(self.path)
         self._server = await asyncio.start_unix_server(self._handle, path=str(self.path))
         self.path.chmod(0o600)
+        self._inode = self.path.stat().st_ino
 
     async def close(self) -> None:
         for w in list(self._clients):
@@ -71,7 +81,7 @@ class OverlayServer:
             self._server.close()
             with contextlib.suppress(Exception):
                 await self._server.wait_closed()
-        self.path.unlink(missing_ok=True)
+            _unlink_own(self.path, self._inode)
 
     def broadcast(self, msg: Message) -> None:
         data = encode(msg)
@@ -107,18 +117,20 @@ class ControlServer:
         self.path = path or paths.control_socket()
         self.handler = handler
         self._server: asyncio.AbstractServer | None = None
+        self._inode = 0
 
     async def start(self) -> None:
         _prepare(self.path)
         self._server = await asyncio.start_unix_server(self._handle, path=str(self.path))
         self.path.chmod(0o600)
+        self._inode = self.path.stat().st_ino
 
     async def close(self) -> None:
         if self._server is not None:
             self._server.close()
             with contextlib.suppress(Exception):
                 await self._server.wait_closed()
-        self.path.unlink(missing_ok=True)
+            _unlink_own(self.path, self._inode)
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:

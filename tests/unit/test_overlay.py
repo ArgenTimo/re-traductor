@@ -130,8 +130,12 @@ async def test_control_server_and_single_instance() -> None:
     assert (await loop.run_in_executor(None, control_request, {"cmd": "status"}))["echo"] == "status"
     reply = await loop.run_in_executor(None, control_request, {"cmd": "boom"})
     assert reply == {"ok": False, "error": "bad"}
+    second = ControlServer(handler)
     with pytest.raises(ControlError, match="already running"):
-        await ControlServer(handler).start()
+        await second.start()
+    await second.close()  # the failed second instance must not delete the running session's socket
+    assert srv.path.exists()
+    assert (await loop.run_in_executor(None, control_request, {"cmd": "status"}))["ok"]
     await srv.close()
     with pytest.raises(ControlError, match="no running"):
         control_request({"cmd": "status"})
