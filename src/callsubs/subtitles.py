@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from callsubs.bus import AsrFinal, AsrPartial, MtResult
@@ -46,6 +46,7 @@ class Shown:
     unstable_from: int | None = None
     untranslated: bool = False
     final_at: float = 0.0
+    rise: float | None = None  # pitch at the end of the phrase, semitones (questions, DL-68)
 
 
 @dataclass(slots=True)
@@ -104,6 +105,8 @@ class Piece:
     refine_done: bool = False  # the careful pass has handled it (refined, merged, failed or skipped)
     at: float = 0.0  # when it became final (store clock)
     ver: int = 0  # store version of the last change (control panel history sync)
+    rise: float | None = None
+    questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges in ``refined``
 
     @property
     def shown(self) -> str:
@@ -195,7 +198,7 @@ class SubtitleStore:
         self.cur[ln] = None
         if not (cur.dst or cur.src):
             return
-        p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock())
+        p = Piece(cur.id, cur.src, cur.dst or cur.src, cur.untranslated, at=self.clock(), rise=cur.rise)
         p.refine_done = cur.untranslated or not self.refine_enabled or ln not in self.refine_lanes
         self._bump(p)
         h = self.hist[ln]
@@ -428,6 +431,56 @@ class SubtitleStore:
         return RefineJob(ln, [p.id for p in block], " ".join(p.src for p in block if p.src),
                          " ".join(p.dst for p in block if p.dst), ctx)
 
+    def set_rise(self, ln: Lane, utt: int, rise: float | None) -> None:
+        """The intonation of a finished phrase (measured in the background)."""
+        cur = self.cur[ln]
+        if cur is not None and cur.id == utt:
+            cur.rise = rise
+            return
+        p = self._find(ln, utt)
+        if p is not None:
+            p.rise = rise
+
+    def _mark_questions(self, ln: Lane, pieces: list[Piece], text: str) -> tuple[str, list[tuple[int, int]]]:
+        """Per source sentence: question or not (words, "?", the voice); the refined text gets the right
+        sign and the ranges of its questions (DL-68)."""
+        from callsubs import questions as q
+
+        lang = self.cfg.lane_langs(ln)[0]
+        flags: list[bool] = []
+        strip: list[bool] = []  # the recogniser's "?" on what is clearly a statement
+        for p in pieces:
+            sents = q.split_sentences(p.src)
+            fixed = []
+            for i, sent in enumerate(sents):
+                rise = p.rise if i == len(sents) - 1 else None
+                ask = q.is_question(sent, lang, rise)
+                flags.append(ask)
+                plain = q.text_score(q.as_statement(sent), lang) == 0 and rise is not None and rise <= -2
+                strip.append(plain and not ask)
+                fixed.append(q.as_question(sent) if ask else (q.as_statement(sent) if plain else sent))
+            if fixed:
+                p.src = " ".join(fixed)
+        out = q.split_sentences(text)
+        if not out:
+            return text, []
+        if len(out) == len(flags):
+            pairs = list(zip(range(len(out)), flags, strip, strict=True))
+        else:  # the translator merged/split sentences: only the last one is mapped for sure
+            pairs = [(len(out) - 1, flags[-1] if flags else False, strip[-1] if strip else False)]
+        for i, ask, plain in pairs:
+            out[i] = q.as_question(out[i]) if ask else (q.as_statement(out[i]) if plain else out[i])
+        joined = ""
+        ranges: list[tuple[int, int]] = []
+        for sent in out:
+            if joined:
+                joined += " "
+            start = len(joined)
+            joined += sent
+            if sent.rstrip("»\"')]").endswith("?"):
+                ranges.append((start, len(joined)))
+        return joined, ranges
+
     def apply_refined(self, ln: Lane, ids: list[int], text: str | None) -> bool:
         """Careful translation of the pieces ``ids`` (None/empty = failed: keep the fast text)."""
         h = self.hist[ln]
@@ -437,7 +490,12 @@ class SubtitleStore:
             return False  # trimmed meanwhile
         # the merged block was joined from several pieces: src of the first piece keeps them all
         if text and text.strip():
-            pieces[0].refined = text.strip()
+            refined = text.strip()
+            qranges: list[tuple[int, int]] = []
+            if self.cfg.mt.refine.questions:
+                refined, qranges = self._mark_questions(ln, pieces, refined)
+            pieces[0].refined = refined
+            pieces[0].questions = qranges
             if len(pieces) > 1:
                 pieces[0].src = " ".join(p.src for p in pieces if p.src)
             for p in pieces[1:]:
@@ -478,20 +536,25 @@ class SubtitleStore:
         if cur is None and not pieces:
             return None
         parts: list[tuple[str, str]] = []  # (text, kind)
+        qparts: dict[int, list[tuple[int, int]]] = {}  # part index → question ranges inside it
         for p in pieces:
             t = p.shown
             if t:
+                if p.refined and p.questions:
+                    qparts[len(parts)] = p.questions
                 parts.append((t, "refined" if p.refined else "fast"))
         cur_text = cur.dst if cur is not None else ""
         if cur_text:
             parts.append((cur_text, "cur"))
         text, unstable = "", None
         refined: list[list[int]] = []
-        for t, kind in parts:
+        questions: list[list[int]] = []
+        for idx, (t, kind) in enumerate(parts):
             if text:
                 text += " "
             a = len(text)
             text += t
+            questions += [[a + qa, a + qb] for qa, qb in qparts.get(idx, [])]
             if kind == "refined":
                 if refined and refined[-1][1] == a - 1:
                     refined[-1][1] = len(text)  # contiguous with the previous range
@@ -505,6 +568,7 @@ class SubtitleStore:
         if scope == "sentence":
             text, start = last_sentence(text)
             refined = [[max(0, a - start), b - start] for a, b in refined if b > start]
+            questions = [[max(0, a - start), b - start] for a, b in questions if b > start]
             if unstable is not None:
                 unstable = max(0, unstable - start)
         src = self._source_window(ln, srcs, src, cur)
@@ -519,7 +583,7 @@ class SubtitleStore:
             "t": "sub", "lane": ln, "id": last_id, "rev": cur.rev if cur is not None else 0, "text": text,
             "src": src, "final": cur is None, "unstable_from": unstable, "untranslated": untranslated,
             "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
-            "refined": refined, "scope": scope,
+            "refined": refined, "scope": scope, "questions": questions,
         }
 
     def _source_window(self, ln: Lane, srcs: list[str], joined: str, cur: Shown | None) -> str:
@@ -575,7 +639,8 @@ class SubtitleStore:
         """Pieces changed after version ``since`` (absolute numbers ``n``) and the open utterance."""
         off = self.dropped[ln]
         items = [{"n": off + k, "id": p.id, "src": p.src, "fast": p.dst, "refined": p.refined,
-                  "done": p.refine_done, "untranslated": p.untranslated}
+                  "done": p.refine_done, "untranslated": p.untranslated, "questions": p.questions,
+                  "rise": None if p.rise is None else round(p.rise, 1)}
                  for k, p in enumerate(self.hist[ln]) if p.ver > since]
         cur = self.cur[ln]
         return {"ver": self.ver, "items": items,

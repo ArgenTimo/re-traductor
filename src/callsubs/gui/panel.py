@@ -687,7 +687,9 @@ class Panel(QMainWindow):
     def _legend(self) -> str:
         t = self.tr_
         s = self.cfg.overlay.incoming
-        return (f"<span style='background:#202020; padding:2px 6px; color:{s.refined_color}'>■ {t('refined text')}"
+        return (f"<span style='background:#202020; padding:2px 6px; color:{s.question_color}'>■ {t('question')}"
+                f"</span>&nbsp;&nbsp;"
+                f"<span style='background:#202020; padding:2px 6px; color:{s.refined_color}'>■ {t('refined text')}"
                 f"</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; color:{s.color}'>■ "
                 f"{t('fast text')}</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; "
                 f"color:{s.color}'><i>{t('still changing')}</i></span>")
@@ -768,6 +770,9 @@ class Panel(QMainWindow):
             colors.addSpacing(10)
             colors.addWidget(QLabel(t("Refined text colour")))
             colors.addWidget(self.color(f"{p}.refined_color"))
+            colors.addSpacing(10)
+            colors.addWidget(QLabel(t("Questions")))
+            colors.addWidget(self.color(f"{p}.question_color"))
         colors.addStretch(1)
         f.addRow(t("Fast text colour"), colors)
         op = QSlider(Qt.Orientation.Horizontal)
@@ -1232,6 +1237,8 @@ class Panel(QMainWindow):
         f.addRow(t("Wait before refining the newest sentence, s"), self.spin("mt.refine.settle_sec", 0, 30, 0.5, 1))
         f.addRow(t("Max block size, characters"), self.spin("mt.refine.max_chars", 50, 4000, 50))
         f.addRow(t("Context: earlier refined blocks"), self.spin("mt.refine.context_blocks", 0, 10))
+        f.addRow(self.check("mt.refine.questions",
+                            "Find questions (words, «?», intonation): fix the sign and colour them"))
         r.add(self._hint(t("Works in the Phrase, Turn and Everything modes.")))
         legend = QLabel()
         legend.setTextFormat(Qt.TextFormat.RichText)
@@ -1593,12 +1600,18 @@ class Panel(QMainWindow):
             if it.get("refined") == "":
                 continue  # merged into the previous refined block
             refined = it.get("refined")
-            text = html.escape(refined if refined is not None else (it.get("fast") or it.get("src") or ""))
+            raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")
             color = s.refined_color if refined is not None else s.color
+            body, pos = "", 0
+            for a, b in sorted((int(x[0]), int(x[1])) for x in (it.get("questions") or [])):
+                q = html.escape(raw[a:b])
+                body += html.escape(raw[pos:a]) + f"<span style='color:{s.question_color}'>{q}</span>"
+                pos = b
+            body += html.escape(raw[pos:])
             src = html.escape(it.get("src") or "")
             src_html = f"<div style='color:#9AA0A6; font-size:11px'>{src}</div>" \
-                if src and src != text and self.cfg.mt.backend != "none" else ""
-            rows.append(f"<div style='margin:2px 0 8px 0'><span style='color:{color}'>{text}</span>{src_html}</div>")
+                if src and src != html.escape(raw) and self.cfg.mt.backend != "none" else ""
+            rows.append(f"<div style='margin:2px 0 8px 0'><span style='color:{color}'>{body}</span>{src_html}</div>")
         op = self._hist_open
         if op and (op.get("text") or op.get("src")):
             rows.append(f"<div><i style='color:{s.color}'>{html.escape(op.get('text') or op.get('src') or '')}"

@@ -305,6 +305,7 @@ class LaneWindow:
             label=m.get("label"), max_lines=m.get("max_lines"),
             refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
             scope=str(m.get("scope") or ""),
+            questions=[(int(r[0]), int(r[1])) for r in (m.get("questions") or [])],
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

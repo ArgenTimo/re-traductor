@@ -163,6 +163,8 @@ class MtRefineConfig(_Section):
     settle_sec: float = Field(1.5, ge=0.0, le=30.0)  # the newest sentence waits this long before the pass
     max_chars: int = Field(500, ge=50, le=4000)  # one block of sentences per request
     context_blocks: int = Field(2, ge=0, le=10)  # earlier refined blocks given as context
+    # find questions in the original (words, "?", intonation), give them "?" and question_color (DL-68)
+    questions: bool = True
 
 
 class MtConfig(_Section):
@@ -192,6 +194,7 @@ class LaneStyle(_Section):
     bold: bool = True
     color: str = "#FFE45C"  # fast text (live, may still change)
     refined_color: str = "#B9F5B0"  # text the careful pass has re-translated (DL-42)
+    question_color: str = "#8FD3FF"  # questions found by the careful pass (DL-68)
     background: str = "rgba(0,0,0,0.55)"
     show_source: bool = True
     source_font_px: int = Field(18, ge=6, le=200)

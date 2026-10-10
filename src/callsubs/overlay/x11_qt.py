@@ -410,6 +410,7 @@ class LaneWindow(QWidget):
             label=m.get("label"), max_lines=m.get("max_lines"),
             refined=[(int(r[0]), int(r[1])) for r in (m.get("refined") or [])],
             scope=str(m.get("scope") or ""),
+            questions=[(int(r[0]), int(r[1])) for r in (m.get("questions") or [])],
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:
@@ -645,6 +646,7 @@ class BroadcastWindow(QWidget):
             return None
         state = win.state
         key = (id(state), state.text, state.src, state.unstable_from, state.prev, tuple(state.refined),
+               tuple(state.questions),
                repr(sorted(base.items())), fw, fh,
                state.final_since is not None and time.monotonic() - state.final_since < BOLD_MS / 1000)
         cached = self._layers.get(lane)

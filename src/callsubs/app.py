@@ -140,6 +140,9 @@ class App:
         self.dubbers: dict[Lane, Dubber] = {}
         self.dub_sinks: dict[Lane, str] = {}
         self.voice: VoiceCollector | None = None
+        self.phrase_audio: dict[Lane, Any] = {}  # intonation of finished phrases (questions, DL-68)
+        self._pitch_ex = ThreadPoolExecutor(1, thread_name_prefix="pitch", initializer=_nice_thread,
+                                            initargs=(10,))
         self.slog: SessionLog | None = None
         self.plan: hybrid.MtPlan | None = None  # of the first enabled lane (status line)
         self.plans: dict[Lane, hybrid.MtPlan] = {}
@@ -362,6 +365,9 @@ class App:
                 self.slog.pcm(lane.name, pcm)
             if self.voice is not None and lane.name == "outgoing":
                 self.voice.feed(pcm)
+            pa = self.phrase_audio.get(lane.name)
+            if pa is not None:
+                pa.feed(pcm)
             try:
                 events = await loop.run_in_executor(lane.executor, lane.pipeline.process, pcm, t_end)
             except Exception as e:
@@ -376,6 +382,8 @@ class App:
                     self._log_marks(lane, ev, lag)
                 if self.voice is not None and lane.name == "outgoing":
                     self._voice_marks(lane, ev, lag)
+                if lane.name in self.phrase_audio:
+                    self._phrase_marks(lane, ev, lag)
                 self._dispatch(lane, ev, wall_end - lag)
             self.health.update_load(lane.name, lane.capture.backlog_ms, lane.pipeline.rtf.value,
                                     lane.capture.dropped_frames)
@@ -436,6 +444,28 @@ class App:
         if start is None or end is None or end <= start:
             return None
         return end - start + 0.4  # the first partial appears ~0.4 s after the speech starts
+
+    def _phrase_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
+        pa = self.phrase_audio[lane.name]
+        if isinstance(ev, AsrPartial):
+            pa.begin(ev.utt_id, lag)
+        elif isinstance(ev, AsrFinal) and ev.revision == 0:
+            clip = pa.end(ev.utt_id, lag)
+            if clip is not None:
+                self._background(self._measure_rise(lane.name, ev.utt_id, clip))
+
+    async def _measure_rise(self, ln: Lane, utt: int, clip: Any) -> None:
+        from callsubs.questions import final_rise
+
+        loop = asyncio.get_running_loop()
+        try:
+            rise = await loop.run_in_executor(self._pitch_ex, final_rise, clip)
+        except Exception:
+            return
+        self.store.set_rise(ln, utt, rise)
+        if ln == "incoming":
+            for mln in self.mirrors:  # the same phrase in a second language
+                self.store.set_rise(mln, utt, rise)
 
     def _voice_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
         assert self.voice is not None
@@ -821,6 +851,10 @@ class App:
                                self._on_refined)
         self.store.refine_enabled = True
         self.store.refine_lanes = set(translators)
+        if self.cfg.mt.refine.questions:
+            from callsubs.questions import PhraseAudio
+
+            self.phrase_audio = {ln: PhraseAudio() for ln in self.lanes}
         self.store.on_finished = lambda ln: self.refiner.kick() if self.refiner else None
         log.info("careful pass on", engines=engines)
 
@@ -914,6 +948,7 @@ class App:
         await self.control.close()
         for lane in self.lanes.values():
             lane.executor.shutdown(wait=False, cancel_futures=True)
+        self._pitch_ex.shutdown(wait=False, cancel_futures=True)
         for dub in self.dubbers.values():
             with contextlib.suppress(Exception):
                 await dub.close()

@@ -122,6 +122,7 @@ backend = "auto"             # auto (= local, если локальный пер
 settle_sec = 1.5             # последнее предложение ждёт столько, вдруг его продолжат
 max_chars = 500              # блок предложений на один запрос
 context_blocks = 2           # уточнённых блоков до него — как контекст
+questions = true             # находить вопросы (слова, «?», интонация), ставить правильный знак и цвет (DL-68)
 
 [overlay]
 backend = "auto"             # auto | layershell | x11
@@ -139,6 +140,7 @@ font_family = ""             # "" = [overlay] font_family
 bold = true                  # false — обычное начертание
 color = "#FFE45C"            # быстрый текст (может ещё измениться)
 refined_color = "#B9F5B0"    # текст, уже переписанный вдумчивым переводом (DL-42)
+question_color = "#8FD3FF"   # вопросы, найденные вдумчивым переводом (DL-68)
 background = "rgba(0,0,0,0.55)"
 show_source = true
 source_font_px = 18
