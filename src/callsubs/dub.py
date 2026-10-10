@@ -109,6 +109,21 @@ class Phrase:
     pos: float = 0.0  # where it starts in its utterance's text, 0…1 (whose voice, DL-74)
 
 
+FADE_SEC = 0.008
+
+
+def fade_edges(pcm: PCM, sec: float = FADE_SEC, rate: int = PLAY_RATE) -> PCM:
+    """A few ms fade in/out: trimmed sentences played back to back would click at the cut."""
+    n = min(int(sec * rate), len(pcm) // 2)
+    if n < 2:
+        return pcm
+    out = pcm.astype(np.float32, copy=True)
+    ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    out[:n] *= ramp
+    out[-n:] *= ramp[::-1]
+    return out
+
+
 @dataclass
 class PausePolicy:
     """How the speaker's pauses become pauses in the dub (DL-71)."""
@@ -316,6 +331,7 @@ class Dubber:
         pcm = resample(trim_silence(speech.pcm, speech.sample_rate), speech.sample_rate, PLAY_RATE)
         if len(pcm) == 0:
             return None
+        pcm = fade_edges(pcm)
         if self.cfg.volume != 100:
             pcm = np.clip(pcm * (self.cfg.volume / 100), -1.0, 1.0).astype(np.float32)
         return pcm

@@ -215,7 +215,7 @@ async def test_dubber_speeds_up_and_skips_when_far_behind() -> None:
     d.say(1, "one two")  # 1 s of speech
     await asyncio.sleep(0.05)
     assert d.spoken == 1 and eng.speeds == [1.0] and abs(d.lag_sec - 1.0) < 0.01
-    assert np.allclose(player.written[0][:10], 0.25) and len(player.written[0]) == PLAY_RATE  # volume, 24 kHz
+    assert np.allclose(player.written[0][1000:1010], 0.25) and len(player.written[0]) == PLAY_RATE  # volume, 24 kHz
     for i in range(10, 16):  # phrases said 4 s ago are still waiting …
         d.queue.append(Phrase(i, "x y", clock.t - 4))
     d.say(2, "bad")
@@ -585,3 +585,14 @@ async def test_previous_virtual_default_is_put_back(tmp_path: Path) -> None:
     del pulse.sinks["2"]  # the other app went away meanwhile
     await r.restore()
     assert pulse.default_sink == "bluez_headset"
+
+
+def test_sentence_edges_fade_so_they_do_not_click() -> None:
+    from callsubs.dub import fade_edges
+
+    pcm = np.ones(PLAY_RATE, np.float32)
+    out = fade_edges(pcm)
+    n = int(0.008 * PLAY_RATE)
+    assert out[0] == 0 and out[-1] == 0 and out[n] == 1 and out[len(out) // 2] == 1
+    assert pcm[0] == 1  # the input is not changed
+    assert len(fade_edges(np.ones(3, np.float32))) == 3
