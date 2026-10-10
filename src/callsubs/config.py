@@ -367,13 +367,16 @@ def _broadcast_style(lane: str) -> LaneStyle:
 
 
 class BroadcastConfig(_Section):
-    """The broadcast window (DL-51): a live copy of one window (a browser with a film, a player …)
-    with chosen subtitles burnt in. Share THIS window in the call app: the viewers see their
-    subtitles, while my own subtitles stay on my screen only (a window share never contains
-    other windows). X11 only (Wayland gives no access to other windows)."""
+    """The broadcast window (DL-51, DL-54): a live copy of my screen (or of one window) with chosen
+    subtitles burnt in. Share THIS window in the call app: the viewers see their subtitles, while
+    my own subtitles stay on my screen only. X11 only (Wayland gives no access to other windows)."""
 
     enabled: bool = False
-    window_class: str = ""  # WM_CLASS of the source window, e.g. "google-chrome", "mpv", "vlc"
+    # screen: a copy of a whole monitor as the screen share would show it, but without CallSubs' own
+    # windows (my subtitles, the panel) — built from the visible windows (DL-54); window: one window
+    source: Literal["screen", "window"] = "screen"
+    monitor: str = "primary"  # screen: "primary" or a connector name ("eDP", "HDMI-1")
+    window_class: str = ""  # window: WM_CLASS of the source window, e.g. "google-chrome", "mpv", "vlc"
     window_title: str = ""  # part of its title (case-insensitive); "" = the largest window of that class
     # the exact window picked in the panel (X11 id, valid for that window's lifetime): while set, only that
     # window is copied; when it closes the broadcast shows a notice instead of picking another window

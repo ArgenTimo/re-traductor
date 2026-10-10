@@ -125,7 +125,8 @@ def test_closed_source_window_is_never_replaced_by_another(panel: Any, monkeypat
                 sent.append(m)
 
     b = x11_qt.BroadcastWindow(Owner())  # type: ignore[arg-type]
-    b.configure({"enabled": True, "window_class": "google-chrome", "window_id": 5, "fps": 1, "lanes": {}})
+    b.configure({"enabled": True, "source": "window", "window_class": "google-chrome", "window_id": 5, "fps": 1,
+                 "lanes": {}})
     b.tick()  # offscreen: the grab is empty, as if the window had been closed
     assert b.lost and b.wid is None and sent == [{"t": "broadcast_lost"}]
     wins.append(windows.WinInfo(6, "google-chrome", "Mail — private", 2560, 1400))  # a bigger window appears

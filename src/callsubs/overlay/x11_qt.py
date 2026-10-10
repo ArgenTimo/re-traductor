@@ -399,6 +399,8 @@ class BroadcastWindow(QWidget):
         self._layers: dict[str, tuple[Any, Any, int, int]] = {}  # lane → (cache key, QImage, x, y)
         self.wid: int | None = None
         self.lost = False  # the source window disappeared: show nothing until the user chooses again
+        self._layers_at = 0.0
+        self._screen_layers: list[Any] = []  # screen mode: windows to paint, bottom → top
         self._resolve_at = 0.0
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.tick)
@@ -407,7 +409,7 @@ class BroadcastWindow(QWidget):
     def configure(self, cfg: dict[str, Any]) -> None:
         old = self.cfg
         self.cfg = dict(cfg)
-        source = ("window_class", "window_title", "window_id")
+        source = ("source", "monitor", "window_class", "window_title", "window_id")
         switched_on = bool(cfg.get("enabled")) and not old.get("enabled")
         if [old.get(k) for k in source] != [cfg.get(k) for k in source] or switched_on:
             # a new choice (or switched on again): look for the source once more
@@ -438,8 +440,48 @@ class BroadcastWindow(QWidget):
                            str(self.cfg.get("window_class") or ""), str(self.cfg.get("window_title") or ""))
         self.wid = w.wid if w is not None else None
 
+    def _monitor(self) -> Any:
+        want = str(self.cfg.get("monitor") or "primary")
+        for scr in QGuiApplication.screens():
+            if scr.name() == want:
+                return scr
+        return QGuiApplication.primaryScreen()
+
+    def _grab_screen(self) -> QImage | None:
+        """The monitor as a screen share would show it, minus CallSubs' own windows: the visible windows
+        painted bottom → top (with compositing each window's own picture can be copied, DL-54).
+        GNOME Shell's top bar and dock are drawn by the compositor itself and are not in the copy."""
+        from callsubs.overlay.windows import stacked_windows, visible_layers
+
+        now = time.monotonic()
+        scr = self._monitor()
+        g = scr.geometry()
+        area = (g.x(), g.y(), g.width(), g.height())
+        if now >= self._layers_at:
+            self._layers_at = now + 0.5  # window positions are re-read twice a second, the pictures every frame
+            try:
+                self._screen_layers = visible_layers(stacked_windows(), area)
+            except Exception:
+                self._screen_layers = []
+        max_w = int(self.cfg.get("max_width", 1920))
+        f = min(1.0, max_w / max(1, g.width()))
+        canvas = QImage(max(1, round(g.width() * f)), max(1, round(g.height() * f)), QImage.Format.Format_RGB32)
+        canvas.fill(QColor("#000000"))
+        p = QPainter(canvas)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.scale(f, f)
+        for w in self._screen_layers:
+            pm = scr.grabWindow(w.wid)
+            if not pm.isNull() and pm.width() > 1:
+                p.drawPixmap(w.x - g.x(), w.y - g.y(), pm)
+        p.end()
+        return canvas
+
     def tick(self) -> None:
         now = time.monotonic()
+        if self.cfg.get("source", "screen") == "screen":
+            self._show(self._grab_screen())
+            return
         if self.wid is None and not self.lost and now >= self._resolve_at:
             self._resolve_at = now + 2.0
             self._resolve()
@@ -453,6 +495,9 @@ class BroadcastWindow(QWidget):
                 self.owner.client.send({"t": "broadcast_lost"})
             else:
                 img = pm.toImage()
+        self._show(img)
+
+    def _show(self, img: QImage | None) -> None:
         if img is not None:
             w, h = img.width(), img.height()
             c = self.cfg

@@ -239,7 +239,9 @@ source = "own"               # own — мой микрофон | incoming — т
 
 [broadcast]                  # окно трансляции (DL-51, только X11): демонстрируйте его вместо всего экрана
 enabled = false
-window_class = ""            # WM_CLASS окна-источника: "google-chrome", "firefox", "mpv", "vlc" …
+source = "screen"            # screen — весь монитор без окон CallSubs (DL-54) | window — одно окно
+monitor = "primary"          # screen: "primary" или имя монитора ("eDP", "HDMI-1")
+window_class = ""            # window: WM_CLASS окна-источника: "google-chrome", "firefox", "mpv", "vlc" …
 window_title = ""            # часть заголовка (без учёта регистра); "" — самое большое окно этого класса
 window_id = 0                # конкретное окно, выбранное в панели; пока задано — только оно, закрылось —
                              # заглушка, другое окно само не подставляется (DL-53)

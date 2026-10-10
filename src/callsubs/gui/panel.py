@@ -761,14 +761,22 @@ class Panel(QMainWindow):
         w, v = self._page()
         intro = Card(t("Broadcast"))
         intro.add(self._hint(t(
-            "A live copy of one window (a browser with a film, a player…) with the subtitles chosen below burnt in. "
-            "In the call app share THIS window — «CallSubs — broadcast» — instead of the whole screen: the viewers "
-            "see their subtitles, and the subtitles on my screen never get into the share. My screen shows what is "
-            "set in «Appearance»/«Visibility». X11 only.")))
+            "A live copy of my screen (or of one window) with the subtitles chosen below burnt in. CallSubs' own "
+            "windows — my subtitles, this panel — are left out. In the call app share THIS window — «CallSubs — "
+            "broadcast» — instead of the screen: the viewers see their subtitles, mine stay on my screen. "
+            "All the computer's sound is translated for both: lane 1 for me, lane 2 for them («Input & output»). "
+            "X11 only.")))
         f = self._form(intro)
         on = self.check("broadcast.enabled", "Broadcast window on")
         on.toggled.connect(lambda val: self.core.send({"cmd": "broadcast", "arg": "on" if val else "off"}))
         f.addRow(on)
+        mons: list[tuple[Any, str]] = [("primary", "Primary")] + [(scr.name(), scr.name())
+                                                                   for scr in QGuiApplication.screens()]
+        f.addRow(t("Show"), self.combo("broadcast.source", [
+            ("screen", "My whole screen (without CallSubs' own windows)"), ("window", "One window")],
+            lambda _v: self._broadcast_rows()))
+        self.bc_monitor = self.combo("broadcast.monitor", mons)
+        f.addRow(t("Monitor"), self.bc_monitor)
         row = QHBoxLayout()
         self.win_combo = QComboBox()
         self.win_combo.currentIndexChanged.connect(self._pick_window)
@@ -776,8 +784,12 @@ class Panel(QMainWindow):
         refresh = QPushButton(t("Refresh"))
         refresh.clicked.connect(self._fill_windows)
         row.addWidget(refresh)
-        f.addRow(t("Source window"), row)
-        f.addRow(t("Title must contain"), self.line("broadcast.window_title"))
+        self.bc_window_row = QWidget()
+        self.bc_window_row.setLayout(row)
+        f.addRow(t("Source window"), self.bc_window_row)
+        self.bc_title = self.line("broadcast.window_title")
+        f.addRow(t("Title must contain"), self.bc_title)
+        self._bc_form = f
         f.addRow(t("Frames per second"), self.spin("broadcast.fps", 1, 60))
         f.addRow(t("Max width, px"), self.spin("broadcast.max_width", 320, 7680, 64))
         crop = QHBoxLayout()
@@ -802,7 +814,14 @@ class Panel(QMainWindow):
         v.addWidget(stack)
         v.addStretch(1)
         self._fill_windows()
+        self._broadcast_rows()
         return w
+
+    def _broadcast_rows(self) -> None:
+        screen = self.cfg.broadcast.source == "screen"
+        self._bc_form.setRowVisible(self.bc_monitor, screen)
+        self._bc_form.setRowVisible(self.bc_window_row, not screen)
+        self._bc_form.setRowVisible(self.bc_title, not screen)
 
     def _fill_windows(self) -> None:
         from callsubs.overlay.windows import list_windows

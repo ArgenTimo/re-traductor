@@ -299,3 +299,14 @@ def test_anchor_and_free_placement_round_trip() -> None:
     assert (x, y) == (1920 + 280, 440)
     assert free_pct(screen, x, y, 400, 100) == (25.0, 50.0)
     assert place({"position": "free", "x_pct": 100, "y_pct": 0}, screen, 400, 100) == (1920 + 1520, 0)  # clamped
+
+
+def test_screen_copy_skips_hidden_windows_and_other_monitors() -> None:
+    from callsubs.overlay.windows import WinInfo, visible_layers
+
+    bottom = WinInfo(1, "nautilus", "Files", 800, 600, 100, 100)
+    film = WinInfo(2, "google-chrome", "Film", 2560, 1440, 0, 0)  # fullscreen above it
+    small = WinInfo(3, "telegram", "Chat", 400, 300, 2000, 1000)
+    other = WinInfo(4, "code", "Editor", 1920, 1080, 2560, 0)  # on the second monitor
+    layers = visible_layers([bottom, film, small, other], (0, 0, 2560, 1440))
+    assert [w.wid for w in layers] == [2, 3]  # bottom → top; Files is fully covered
