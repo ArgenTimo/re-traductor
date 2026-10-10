@@ -127,5 +127,7 @@ def test_existing_window_broadcast_is_not_widened_to_the_screen() -> None:
     assert load_config().broadcast.source == "window"
     f.write_text('[broadcast]\nenabled = true\nwindow_class = "mpv"\nsource = "screen"\n')  # explicit choice
     assert load_config().broadcast.source == "screen"
+    f.write_text('[broadcast]\nenabled = true\nwindow_title = "film"\n')  # a title alone also chose a window
+    assert load_config().broadcast.source == "window"
     f.write_text('[broadcast]\nenabled = true\n')
     assert load_config().broadcast.source == "screen"  # new setup: the whole screen (DL-54)

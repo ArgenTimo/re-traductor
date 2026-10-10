@@ -404,7 +404,8 @@ class BroadcastConfig(_Section):
         """A config that already names a source window (written before ``source`` existed) keeps
         broadcasting that one window: switching it silently to the whole screen would show the
         viewers more than was chosen (security review, DL-54)."""
-        if isinstance(data, dict) and "source" not in data and (data.get("window_class") or data.get("window_id")):
+        chosen = isinstance(data, dict) and any(data.get(k) for k in ("window_class", "window_title", "window_id"))
+        if chosen and isinstance(data, dict) and "source" not in data:
             return {**data, "source": "window"}
         return data
 
