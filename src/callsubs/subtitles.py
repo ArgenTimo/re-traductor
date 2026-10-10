@@ -49,6 +49,8 @@ class Shown:
     final_at: float = 0.0
     rise: float | None = None  # pitch at the end of the phrase, semitones (questions, DL-68)
     speaker: int | None = None  # voice number in this lane (DL-69)
+    rewrite_at: float = -1e9  # when a partial last changed words already shown (DL-83)
+    src_rewrite_at: float = -1e9
     turns: list[tuple[float, int]] = field(default_factory=list)  # another speaker from this share of time on
 
 
@@ -144,6 +146,7 @@ def _merged_turns(pieces: list[Piece]) -> list[tuple[float, int]]:
 
 
 HIST_MAX = 2000
+REWRITE_HOLD_SEC = 0.6  # live words already shown are rewritten at most this often (DL-83)
 REFINE_SCOPES: tuple[Scope, ...] = ("utterance", "turn", "all")  # scopes that show finished text
 
 
@@ -310,6 +313,8 @@ class SubtitleStore:
         cur = self._ensure(ln, ev.utt_id)
         if cur is None:
             return
+        if isinstance(ev, AsrPartial) and not self._steady(ln, cur.src, ev.text, cur, "src_rewrite_at"):
+            return  # a rewrite too soon after the last one: keep the words being read (DL-83)
         cur.src = ev.text
         if isinstance(ev, AsrFinal):
             cur.asr_final = True
@@ -339,6 +344,8 @@ class SubtitleStore:
         cur = self._ensure(ln, r.utt_id)
         if cur is None or r.revision < cur.rev or (cur.final and not r.final):
             return
+        if not r.final and not self._steady(ln, cur.dst, r.text, cur, "rewrite_at"):
+            return
         cur.rev = r.revision
         cur.dst = r.text
         cur.final = r.final
@@ -350,6 +357,22 @@ class SubtitleStore:
                 cur.src = r.src_text
             self._finish(ln, cur)
         self._emit(ln)
+
+    def _steady(self, ln: Lane, old: str, new: str, cur: Shown, attr: str) -> bool:
+        """Steady live text (DL-83): a partial that only adds words shows at once; one that changes words
+        already on screen waits until REWRITE_HOLD_SEC passed since the last such change (the tail of
+        live translation is rewritten several times a second — readable only if it settles). Finals
+        always show."""
+        if not self.cfg.overlay.lane(ln).stable:
+            return True
+        ow, nw = old.split(), new.split()
+        if len(nw) >= len(ow) and nw[:max(0, len(ow) - 1)] == ow[:max(0, len(ow) - 1)]:
+            return True  # more words (the last one may still be growing)
+        now = self.clock()
+        if now - getattr(cur, attr) < REWRITE_HOLD_SEC:
+            return False
+        setattr(cur, attr, now)
+        return True
 
     def discard(self, lane: Lane, utt_id: int) -> None:
         """Bleed filter: drop an utterance that was the other side's voice."""
@@ -727,6 +750,7 @@ class SubtitleStore:
             "src": src, "final": cur is None, "unstable_from": unstable, "untranslated": untranslated,
             "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
             "refined": refined, "scope": scope, "questions": questions, "spans": spans,
+            "first": pieces[0].id if pieces else (cur.id if cur is not None else None),
         }
 
     def _source_window(self, ln: Lane, srcs: list[str], joined: str, cur: Shown | None) -> str:

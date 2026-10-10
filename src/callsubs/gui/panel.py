@@ -868,6 +868,7 @@ class Panel(QMainWindow):
             src.addWidget(self.color(f"{p}.source_color"))
             src.addStretch(1)
             f.addRow(t("Original: size and colour"), src)
+            f.addRow(self.check(f"{p}.stable", "Steady text: the box does not jump, new words appear on the right"))
             f.addRow(self.check(f"{p}.show_previous", "Show the previous phrase (dimmed)"))
             f.addRow(t("Previous phrase opacity"), self.spin(f"{p}.previous_opacity", 0.1, 1.0, 0.05, 2))
         f.addRow(self.check(f"{p}.label", "Language tag (EN ⟵ RU)"))

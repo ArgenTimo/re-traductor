@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "শুধু যখন আমাকে প্রশ্ন করা হয় (তখন তার উত্তর)",
  "Separation model": "পৃথকীকরণ মডেল",
  "Fast (30 MB)": "দ্রুত (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "ভালো মান (67 MB, 2× GPU সময়)"
+ "Better quality (67 MB, 2× GPU time)": "ভালো মান (67 MB, 2× GPU সময়)",
+ "Steady text: the box does not jump, new words appear on the right": "স্থির লেখা: বাক্স লাফায় না, নতুন শব্দ ডানে আসে"
 }

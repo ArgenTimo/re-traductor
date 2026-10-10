@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "Chỉ khi tôi được hỏi (và khi đó trả lời câu hỏi)",
  "Separation model": "Mô hình tách",
  "Fast (30 MB)": "Nhanh (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "Chất lượng tốt hơn (67 MB, gấp 2 thời gian GPU)"
+ "Better quality (67 MB, 2× GPU time)": "Chất lượng tốt hơn (67 MB, gấp 2 thời gian GPU)",
+ "Steady text: the box does not jump, new words appear on the right": "Văn bản ổn định: khung không nhảy, từ mới xuất hiện bên phải"
 }

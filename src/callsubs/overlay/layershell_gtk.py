@@ -30,6 +30,7 @@ from callsubs.overlay.layout import (  # noqa: E402
     PAD_Y,
     LaneState,
     Layout,
+    Stabilizer,
     compose,
     free_pct,
     parse_rgba,
@@ -78,6 +79,7 @@ class LaneWindow:
         self.win.set_child(self.area)
         self.win.connect("realize", self._on_realize)
         self.movable = False
+        self._stab = Stabilizer()  # steady box within a turn (DL-83)
         self._origin = (0, 0)  # window position (margins) when a drag began
         drag = Gtk.GestureDrag()
         drag.connect("drag-begin", self._drag_begin)
@@ -166,7 +168,7 @@ class LaneWindow:
         state = self.state
         if self.movable and self.lane_visible and not state.text and not state.src and self.lane in MOVE_HINT:
             state = LaneState(text=self.owner.tr_(MOVE_HINT[self.lane]))
-        self.layout = compose(state, self.style, screen_w, self.measure, time.monotonic())
+        self.layout = compose(state, self.style, screen_w, self.measure, time.monotonic(), self._stab)
         if self.layout.empty or not self.lane_visible:
             self.win.set_visible(False)
             return
@@ -307,6 +309,7 @@ class LaneWindow:
             scope=str(m.get("scope") or ""),
             questions=[(int(r[0]), int(r[1])) for r in (m.get("questions") or [])],
             spans=[(int(r[0]), int(r[1]), str(r[2])) for r in (m.get("spans") or []) if len(r) >= 3],
+            first=int(m["first"]) if isinstance(m.get("first"), int) else None,
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:

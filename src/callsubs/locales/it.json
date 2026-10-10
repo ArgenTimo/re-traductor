@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "Solo quando mi fanno una domanda (e allora rispondere)",
  "Separation model": "Modello di separazione",
  "Fast (30 MB)": "Veloce (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "Qualità migliore (67 MB, 2× tempo GPU)"
+ "Better quality (67 MB, 2× GPU time)": "Qualità migliore (67 MB, 2× tempo GPU)",
+ "Steady text: the box does not jump, new words appear on the right": "Testo stabile: il riquadro non salta, le nuove parole compaiono a destra"
 }

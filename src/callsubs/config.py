@@ -187,6 +187,8 @@ class MtConfig(_Section):
 
 class LaneStyle(_Section):
     visible: bool = True
+    # steady live text (DL-83): within a turn the box only grows, wrapped text is left-aligned
+    stable: bool = True
     monitor: str = "focused"
     anchor: Literal["bottom", "top"] = "bottom"
     margin_pct: float = Field(8, ge=0, le=95)

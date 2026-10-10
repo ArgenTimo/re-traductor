@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "Yalnızca bana soru sorulduğunda (ve o zaman yanıtı)",
  "Separation model": "Ayırma modeli",
  "Fast (30 MB)": "Hızlı (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "Daha iyi kalite (67 MB, 2× GPU süresi)"
+ "Better quality (67 MB, 2× GPU time)": "Daha iyi kalite (67 MB, 2× GPU süresi)",
+ "Steady text: the box does not jump, new words appear on the right": "Sabit metin: kutu zıplamaz, yeni kelimeler sağda belirir"
 }

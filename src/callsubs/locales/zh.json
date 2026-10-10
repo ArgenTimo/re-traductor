@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "仅在对方向我提问时（并给出回答）",
  "Separation model": "分离模型",
  "Fast (30 MB)": "快速（30 MB）",
- "Better quality (67 MB, 2× GPU time)": "更高质量（67 MB，GPU 时间翻倍）"
+ "Better quality (67 MB, 2× GPU time)": "更高质量（67 MB，GPU 时间翻倍）",
+ "Steady text: the box does not jump, new words appear on the right": "稳定文本：字幕框不跳动，新词出现在右侧"
 }

@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "상대가 나에게 질문할 때만 (그리고 그에 대한 답변)",
  "Separation model": "분리 모델",
  "Fast (30 MB)": "빠름 (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "더 나은 품질 (67 MB, GPU 시간 2배)"
+ "Better quality (67 MB, 2× GPU time)": "더 나은 품질 (67 MB, GPU 시간 2배)",
+ "Steady text: the box does not jump, new words appear on the right": "안정된 텍스트: 상자가 흔들리지 않고 새 단어는 오른쪽에 나타납니다"
 }

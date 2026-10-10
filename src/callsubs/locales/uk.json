@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "Лише коли мені ставлять запитання (і тоді — відповідь на нього)",
  "Separation model": "Модель розділення",
  "Fast (30 MB)": "Швидка (30 МБ)",
- "Better quality (67 MB, 2× GPU time)": "Краща якість (67 МБ, удвічі більше роботи відеокарти)"
+ "Better quality (67 MB, 2× GPU time)": "Краща якість (67 МБ, удвічі більше роботи відеокарти)",
+ "Steady text: the box does not jump, new words appear on the right": "Стабільний текст: вікно не смикається, нові слова з'являються праворуч"
 }

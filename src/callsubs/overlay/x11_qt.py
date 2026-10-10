@@ -49,6 +49,7 @@ from callsubs.overlay.layout import (
     SOURCE_GAP,
     LaneState,
     Layout,
+    Stabilizer,
     compose,
     compose_source,
     free_pct,
@@ -219,6 +220,7 @@ class LaneWindow(QWidget):
         self.src_win: SourceWindow | None = None
         self._src_h = 0  # height of the separate original's plate below/above the translation
         self._drag: tuple[int, int] | None = None  # cursor offset inside the window while dragging
+        self._stab = Stabilizer()  # steady box within a turn (DL-83)
 
     # -------------------------------------------------------------- measuring / layout
 
@@ -263,7 +265,7 @@ class LaneWindow(QWidget):
                         and not state.untranslated)
         src_lay = compose_source(state.src, style, g.width(), self.measure) if separate else Layout()
         main_style = {**style, "show_source": False} if separate else style
-        self.layout_ = compose(state, main_style, g.width(), self.measure, time.monotonic())
+        self.layout_ = compose(state, main_style, g.width(), self.measure, time.monotonic(), self._stab)
         self._img = None
         if (self.layout_.empty and src_lay.empty) or not self.lane_visible:
             self._hide_source()
@@ -412,6 +414,7 @@ class LaneWindow(QWidget):
             scope=str(m.get("scope") or ""),
             questions=[(int(r[0]), int(r[1])) for r in (m.get("questions") or [])],
             spans=[(int(r[0]), int(r[1]), str(r[2])) for r in (m.get("spans") or []) if len(r) >= 3],
+            first=int(m["first"]) if isinstance(m.get("first"), int) else None,
             final_since=(time.monotonic() if final and not was_final else self.state.final_since if final else None),
         )
         if final and not was_final:
@@ -503,6 +506,7 @@ class BroadcastWindow(QWidget):
         self.frame: Any = None  # QImage of the last grab (cropped, scaled)
         self._frame_size: Any = None
         self._layers: dict[str, tuple[Any, Any, int, int]] = {}  # lane → (cache key, QImage, x, y)
+        self._stabs: dict[str, Stabilizer] = {}
         self.wid: int | None = None
         self.lost = False  # the source window disappeared: show nothing until the user chooses again
         self._layers_at = 0.0
@@ -679,7 +683,7 @@ class BroadcastWindow(QWidget):
             if state.scope in ("turn", "all") else int(style.get("max_lines", 2))
         fields = {f: getattr(state, f) for f in LaneState.__dataclass_fields__}
         state = LaneState(**{**fields, "max_lines": lines, "label": state.label if style.get("label") else None})
-        lay = compose(state, style, fw, measure, time.monotonic())
+        lay = compose(state, style, fw, measure, time.monotonic(), self._stabs.setdefault(lane, Stabilizer()))
         if lay.empty:
             self._layers[lane] = (key, None, 0, 0)
             return None

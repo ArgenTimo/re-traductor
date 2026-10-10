@@ -9,6 +9,7 @@ When the translation failed (``untranslated``) the source text takes the main sl
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ class Segment:
 class Line:
     segments: list[Segment]
     width: float
+    start: int = 0  # offset of its first word in the text
 
 
 @dataclass(slots=True)
@@ -76,6 +78,7 @@ class LaneState:
     refined: list[tuple[int, int]] = field(default_factory=list)  # char ranges of careful text
     questions: list[tuple[int, int]] = field(default_factory=list)  # char ranges of questions (DL-68)
     spans: list[tuple[int, int, str]] = field(default_factory=list)  # (start, end, colour): speakers (DL-69)
+    first: int | None = None  # id of the first phrase shown: the turn the steady box belongs to (DL-83)
     scope: str = ""  # display mode of the lane (the broadcast picks its own number of lines by it)
 
 
@@ -91,6 +94,7 @@ def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
     ``refined`` range get ``refined_color``."""
     lines: list[Line] = []
     cur: list[tuple[str, bool, str | None]] = []
+    cur_start = 0
     cur_w = 0.0
     space = measure(" ", px, bold, False)
     ranges = refined or []
@@ -106,17 +110,19 @@ def wrap(text: str, max_w: float, px: int, bold: bool, measure: Measure,
         w = measure(word, px, bold, italic)
         add = w if not cur else space + w
         if cur and cur_w + add > max_w:
-            lines.append(_mk_line(cur, cur_w))
+            lines.append(_mk_line(cur, cur_w, cur_start))
             cur, cur_w = [], 0.0
             add = w
+        if not cur:
+            cur_start = off
         cur.append((word, italic, color))
         cur_w += add
     if cur:
-        lines.append(_mk_line(cur, cur_w))
+        lines.append(_mk_line(cur, cur_w, cur_start))
     return lines
 
 
-def _mk_line(words: list[tuple[str, bool, str | None]], width: float) -> Line:
+def _mk_line(words: list[tuple[str, bool, str | None]], width: float, start: int = 0) -> Line:
     segs: list[Segment] = []
     for i, (w, it, color) in enumerate(words):
         piece = w if i == 0 else " " + w
@@ -124,7 +130,48 @@ def _mk_line(words: list[tuple[str, bool, str | None]], width: float) -> Line:
             segs[-1].text += piece
         else:
             segs.append(Segment(piece, it, color))
-    return Line(segs, width)
+    return Line(segs, width, start)
+
+
+class Stabilizer:
+    """Steady live subtitles (DL-83): within one turn the box only grows — wider in coarse steps while
+    it is one line, the full width once it wraps — and never loses height, and wrapped text is
+    left-aligned, so lines already read stay where they are and new words appear to the right. A new turn
+    (the text no longer starts the same way) or an empty lane starts over."""
+
+    STEPS = 4  # a single line widens in quarters of the maximum width, not word by word
+
+    def __init__(self) -> None:
+        self.key = ""
+        self.width = 0.0
+        self.lines = 0
+
+    def reset(self) -> None:
+        self.key, self.width, self.lines = "", 0.0, 0
+
+    def apply(self, lay: Layout, key: str, max_w: float) -> Layout:
+        """``key``: what the shown text starts with (the first phrase's id) — another key = another turn."""
+        main = next((b for b in lay.blocks if b.kind == "main"), None)
+        if main is None or not key:
+            self.reset()
+            return lay
+        if key != self.key:
+            self.width, self.lines = 0.0, 0
+            self.key = key
+        content = max((ln.width for ln in main.lines), default=0.0)
+        if len(main.lines) > 1 or self.lines > 1:
+            want = max_w
+            main.align = "left"
+        else:
+            step = max_w / self.STEPS
+            want = min(max_w, math.ceil(max(content, 1.0) / step) * step)
+        self.width = max(self.width, want)
+        if len(main.lines) < self.lines:  # keep the height: the empty room is below the text, nothing moves
+            main.lines = main.lines + [Line([], 0.0, -1) for _ in range(self.lines - len(main.lines))]
+        self.lines = max(self.lines, len(main.lines))
+        width = max(lay.width, min(self.width, max_w) + 2 * PAD_X)
+        height = sum(b.height for b in lay.blocks) + 2 * PAD_Y
+        return Layout(lay.blocks, width, height)
 
 
 def elide_left(text: str, max_w: float, px: int, measure: Measure) -> str:
@@ -143,7 +190,7 @@ def elide_left(text: str, max_w: float, px: int, measure: Measure) -> str:
 
 
 def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: Measure,
-            now: float | None = None) -> Layout:
+            now: float | None = None, stab: Stabilizer | None = None) -> Layout:
     max_text_w = max(50.0, screen_w * float(style.get("max_width_pct", 70)) / 100 - 2 * PAD_X)
     px = int(style.get("font_px", 30))
     src_px = int(style.get("source_font_px", 18))
@@ -179,14 +226,27 @@ def compose(state: LaneState, style: dict[str, Any], screen_w: float, measure: M
         lines = wrap(main_text, max_text_w, px, bold, measure, main_unstable, refined,
                      str(style.get("refined_color") or color), asks, str(style.get("question_color") or "#8FD3FF"),
                      spans)
-        blocks.append(Block("main", lines[-max_lines:], px, bold, main_color))
+        shown = lines[-max_lines:]
+        if spans and len(lines) > len(shown) and shown and shown[0].segments:
+            # the speaker's ● scrolled away: repeat it at the start of the visible text (DL-83)
+            first = shown[0].start
+            tag = [c for a, _b, c in spans if a < first and main_text[a:a + 1] == "●"]
+            if tag and not shown[0].segments[0].text.lstrip().startswith("●"):
+                seg = Segment("● ", False, tag[-1])
+                shown[0] = Line([seg, *shown[0].segments], shown[0].width + measure("● ", px, bold, False),
+                                shown[0].start)
+        blocks.append(Block("main", shown, px, bold, main_color))
     if src_text:
         t = elide_left(src_text, max_text_w, src_px, measure)
         blocks.append(Block("src", [Line([Segment(t)], measure(t, src_px, False, False))], src_px, False,
                             str(style.get("source_color") or "#C8C8C8"), 0.85))
     width = max((ln.width for b in blocks for ln in b.lines), default=0.0) + 2 * PAD_X
     height = sum(b.height for b in blocks) + 2 * PAD_Y
-    return Layout(blocks, min(width, max_text_w + 2 * PAD_X), height)
+    lay = Layout(blocks, min(width, max_text_w + 2 * PAD_X), height)
+    if stab is not None and bool(style.get("stable", True)):
+        key = str(state.first) if state.first is not None else main_text[:24]
+        lay = stab.apply(lay, key if main_text else "", max_text_w)
+    return lay
 
 
 def parse_rgba(value: str) -> tuple[float, float, float, float]:

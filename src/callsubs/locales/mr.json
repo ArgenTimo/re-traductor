@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "फक्त मला प्रश्न विचारला जातो तेव्हा (आणि मग त्याचे उत्तर)",
  "Separation model": "विभाजन मॉडेल",
  "Fast (30 MB)": "जलद (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "चांगली गुणवत्ता (67 MB, 2× GPU वेळ)"
+ "Better quality (67 MB, 2× GPU time)": "चांगली गुणवत्ता (67 MB, 2× GPU वेळ)",
+ "Steady text: the box does not jump, new words appear on the right": "स्थिर मजकूर: चौकट हलत नाही, नवीन शब्द उजवीकडे येतात"
 }

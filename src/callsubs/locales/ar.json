@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "فقط عندما يُطرح عليّ سؤال (وعندها الإجابة عنه)",
  "Separation model": "نموذج الفصل",
  "Fast (30 MB)": "سريع (30 ميغابايت)",
- "Better quality (67 MB, 2× GPU time)": "جودة أفضل (67 ميغابايت، ضعف وقت GPU)"
+ "Better quality (67 MB, 2× GPU time)": "جودة أفضل (67 ميغابايت، ضعف وقت GPU)",
+ "Steady text: the box does not jump, new words appear on the right": "نص ثابت: لا يقفز الإطار، وتظهر الكلمات الجديدة في نهاية السطر"
 }

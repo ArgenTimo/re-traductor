@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "Hanya saat saya ditanya (lalu jawabannya)",
  "Separation model": "Model pemisahan",
  "Fast (30 MB)": "Cepat (30 MB)",
- "Better quality (67 MB, 2× GPU time)": "Kualitas lebih baik (67 MB, 2× waktu GPU)"
+ "Better quality (67 MB, 2× GPU time)": "Kualitas lebih baik (67 MB, 2× waktu GPU)",
+ "Steady text: the box does not jump, new words appear on the right": "Teks stabil: kotak tidak melompat, kata baru muncul di kanan"
 }

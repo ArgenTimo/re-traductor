@@ -436,5 +436,6 @@
  "Only when they ask me a question (and then answer it)": "相手に質問されたときだけ（その答えを提案）",
  "Separation model": "分離モデル",
  "Fast (30 MB)": "高速（30 MB）",
- "Better quality (67 MB, 2× GPU time)": "高品質（67 MB、GPU 時間 2 倍）"
+ "Better quality (67 MB, 2× GPU time)": "高品質（67 MB、GPU 時間 2 倍）",
+ "Steady text: the box does not jump, new words appear on the right": "安定表示：枠が跳ねず、新しい語は右側に表示"
 }
