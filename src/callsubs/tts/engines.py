@@ -179,6 +179,10 @@ def create(cfg: Config, lane: Lane, lang: str) -> TTSEngine:
         return CommandEngine(d.command)
     if engine.startswith("plugin:"):
         return load_plugin(engine, lang, d.voice, d.options)
+    if engine.startswith("clone:"):
+        from callsubs.tts.clone import CloneEngine
+
+        return CloneEngine(engine[6:], lang)
     name = provider_ref(engine)
     if name is not None:
         return OpenAITTSEngine(name, cfg.providers[name], d.voice)

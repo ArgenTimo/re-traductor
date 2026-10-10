@@ -198,6 +198,9 @@ class LaneStyle(_Section):
     source_color: str = "#C8C8C8"
     # the original in its own plate of fixed width and height at the screen edge, left-aligned: the
     # translation grows above it and no longer drags it around (DL-58); false = one line inside the plate
+    # how much of the original is shown, independently of the translation (DL-61): the last sentence
+    # being said, the whole current phrase, or the same window as the translation
+    source_scope: Literal["sentence", "utterance", "same"] = "sentence"
     source_separate: bool = True
     source_max_lines: int = Field(2, ge=1, le=6)
     source_background: str = "rgba(0,0,0,0.45)"
@@ -430,8 +433,9 @@ class DubLane(_Section):
     "CallSubs Microphone" — choose it as the microphone in the call app."""
 
     enabled: bool = False
-    # auto (a local Piper voice for the language) | piper | provider:<name> (openai-tts) | command |
-    # plugin:<module>:<Class> — a Python class with the TTSEngine interface (e.g. my own trained voice)
+    # auto (a local Piper voice for the language) | piper | clone:<my voice> (calibrated, DL-63) |
+    # provider:<name> (openai-tts) | command | plugin:<module>:<Class> — a Python class with the TTSEngine
+    # interface (e.g. my own trained voice)
     engine: str = "auto"
     voice: str = ""  # piper: model name (piper-ru_RU-irina-medium); openai-tts: voice id; plugin: its own
     speed: float = Field(1.1, ge=0.5, le=2.0)  # dubbing must keep pace with live speech
@@ -444,9 +448,11 @@ class DubLane(_Section):
     @classmethod
     def _engine_name(cls, v: str) -> str:
         v = v.strip()
-        if v in TTS_ENGINES or provider_ref(v) is not None or re.fullmatch(r"plugin:[\w.]+:\w+", v):
+        if v in TTS_ENGINES or provider_ref(v) is not None or re.fullmatch(r"plugin:[\w.]+:\w+", v) \
+                or re.fullmatch(r"clone:[\w\- ]{1,40}", v):
             return v
-        raise ValueError("dub engine must be auto | piper | command | provider:<name> | plugin:<module>:<Class>")
+        raise ValueError("dub engine must be auto | piper | command | clone:<my voice> | provider:<name> | "
+                         "plugin:<module>:<Class>")
 
 
 class DubConfig(_Section):

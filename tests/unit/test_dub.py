@@ -362,3 +362,16 @@ def test_silence_around_a_phrase_is_trimmed() -> None:
     pcm = np.concatenate([np.zeros(5000), np.full(1000, 0.5), np.zeros(5000)]).astype(np.float32)
     out = trim_silence(pcm, 10000, keep_sec=0.01)
     assert len(out) == 1000 + 2 * 100 and trim_silence(np.zeros(10, np.float32), 1000).size == 0
+
+
+def test_cloned_voice_moves_the_recogniser_to_the_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs import asr
+
+    monkeypatch.setattr("callsubs.asr.sherpa_nemotron.cuda_build", lambda: True)
+    monkeypatch.setattr("callsubs.models.is_installed", lambda name: True)
+    monkeypatch.setattr("callsubs.models.nvidia_ok", lambda: True)
+    plain = Config()
+    assert asr.sherpa_choice(plain, 320, "test").device == "cuda"
+    cloned = Config(dub={"incoming": {"enabled": True, "engine": "clone:me"}})  # type: ignore[arg-type]
+    choice = asr.sherpa_choice(cloned, 320, "test")
+    assert choice.device == "cpu" and "cloned voice" in choice.reason

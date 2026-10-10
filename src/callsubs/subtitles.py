@@ -507,7 +507,7 @@ class SubtitleStore:
             refined = [[max(0, a - start), b - start] for a, b in refined if b > start]
             if unstable is not None:
                 unstable = max(0, unstable - start)
-            src, _ = last_sentence(src)
+        src = self._source_window(ln, srcs, src, cur)
         if src == text:
             src = ""  # no translation (translator "none" or same language): don't repeat the line
         untranslated = bool(cur.untranslated) if cur is not None else bool(pieces and pieces[-1].untranslated)
@@ -521,6 +521,14 @@ class SubtitleStore:
             "prev": prev_text or None, "label": self.labels[ln], "max_lines": max_lines,
             "refined": refined, "scope": scope,
         }
+
+    def _source_window(self, ln: Lane, srcs: list[str], joined: str, cur: Shown | None) -> str:
+        """How much of the original is shown, independent of the translation (DL-61)."""
+        how = self.cfg.overlay.lane(ln).source_scope
+        if how == "same" or not srcs:
+            return joined
+        latest = cur.src if cur is not None and cur.src else srcs[-1]
+        return latest if how == "utterance" else last_sentence(latest)[0]
 
     def _emit(self, ln: Lane) -> None:
         sub = self._sub(ln)

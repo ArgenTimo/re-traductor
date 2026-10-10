@@ -31,7 +31,7 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_builds_all_pages_in_russian(panel: Any) -> None:
-    assert panel.pages.count() == panel.nav.count() == 15
+    assert panel.pages.count() == panel.nav.count() == 16
     assert panel.nav.item(0).text() == "Главная"
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()

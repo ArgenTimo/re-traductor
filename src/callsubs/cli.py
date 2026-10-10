@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Annotated, Any
 
+import numpy as np
 import typer
 
 from callsubs import logs
@@ -338,6 +339,31 @@ def share_detect(
         typer.echo("window titles:")
         for t in all_titles:
             typer.echo(f"  {t}")
+
+
+@app.command()
+def transcribe(
+    file: Annotated[Path, typer.Argument(help="a WAV file")],
+    lang: Annotated[str, typer.Option(help="language spoken in it, or auto")] = "auto",
+    config: ConfigOpt = None,
+) -> None:
+    """Print what is said in a WAV file (CPU recognition; used by voice calibration)."""
+    cfg = _load(config, nest({"session.their": lang, "asr.device": "cpu", "session.outgoing_enabled": False}))
+    from callsubs.asr import create, select
+    from callsubs.tts.base import resample
+    from callsubs.voice_profiles import read_wav
+
+    pcm, rate = read_wav(file)
+    pcm = resample(pcm, rate, 16000)
+    choice = select(cfg, "incoming")
+    asr = create(cfg, "incoming", choice, 2)
+    for i in range(0, len(pcm), 3200):
+        asr.accept(pcm[i:i + 3200])
+        asr.poll()
+    asr.accept(np.zeros(16000, dtype=np.float32))
+    asr.poll()
+    typer.echo(asr.finalize().strip())
+    os._exit(0)  # no teardown of native runtimes (DL-26)
 
 
 @app.command()

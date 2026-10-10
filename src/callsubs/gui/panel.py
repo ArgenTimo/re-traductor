@@ -302,6 +302,7 @@ class Panel(QMainWindow):
             ("Broadcast", "video-display", self._page_broadcast),
             ("Translation", "accessories-dictionary", self._page_translation),
             ("Dubbing", "audio-speakers", self._page_dub),
+            ("Voice calibration", "audio-input-microphone", self._page_calibration),
             ("Services (API)", "network-server", self._page_providers),
             ("Recognition", "audio-input-microphone", self._page_asr),
             ("My speech", "audio-input-microphone", self._page_mic),
@@ -785,6 +786,10 @@ class Panel(QMainWindow):
         f.addRow(t("Text outline"), outline)
         if lane != "assist":
             f.addRow(self.check(f"{p}.show_source", "Show the original under the translation"))
+            f.addRow(t("How much of the original"), self.combo(f"{p}.source_scope", [
+                ("sentence", "The last sentence"), ("utterance", "The current phrase"),
+                ("same", "As much as the translation")]))
+            f.addRow(t("Original lines"), self.spin(f"{p}.source_max_lines", 1, 6))
             src = QHBoxLayout()
             src.addWidget(self.spin(f"{p}.source_font_px", 8, 80, 1, suffix=" px"))
             src.addWidget(self.color(f"{p}.source_color"))
@@ -955,6 +960,15 @@ class Panel(QMainWindow):
             # the exact window: the broadcast never falls back to another one (privacy, DL-53)
             self._changed("broadcast.window_class", data[0])
             self._changed("broadcast.window_id", int(data[1]))
+
+    def _page_calibration(self) -> QWidget:
+        from callsubs.gui.calibration_page import CalibrationPage
+
+        def use(lane: str, voice: str) -> None:
+            self._changed(f"dub.{lane}.engine", f"clone:{voice}")
+            self._sync_all()
+
+        return CalibrationPage(self.cfg, self.tr_, use)
 
     def _page_dub(self) -> QWidget:
         t = self.tr_

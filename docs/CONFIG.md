@@ -143,6 +143,7 @@ background = "rgba(0,0,0,0.55)"
 show_source = true
 source_font_px = 18
 source_color = "#C8C8C8"
+source_scope = "sentence"    # сколько оригинала видно: sentence (последнее предложение) | utterance | same (как у перевода)
 source_separate = true       # оригинал в своей плашке фиксированного размера у края, перевод — над ней (DL-58)
 source_max_lines = 2
 source_background = "rgba(0,0,0,0.45)"
@@ -279,7 +280,7 @@ collect_my_voice = false     # сохранять мои фразы (WAV + те�
 
 [dub.incoming]               # их речь → синтез в мои наушники (звук компьютера перехватывается)
 enabled = false
-engine = "auto"              # auto | piper | command | provider:<имя> (kind openai-tts) | plugin:<модуль>:<Класс>
+engine = "auto"              # auto | piper | clone:<мой голос> (калибровка, DL-63) | command | provider:<имя> (kind openai-tts) | plugin:<модуль>:<Класс>
 voice = ""                   # piper: piper-ru_RU-irina-medium …; сервис/плагин: свой идентификатор голоса
 speed = 1.1
 volume = 100                 # % синтезированной речи

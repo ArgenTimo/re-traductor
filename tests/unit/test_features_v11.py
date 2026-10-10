@@ -64,7 +64,11 @@ def test_scope_turn_accumulates_until_other_side_speaks() -> None:
     final(st, "incoming", 2, "How are you?", "Как дела?", 2)
     m = subs(out)[-1]
     assert m["text"] == "Привет. Как дела?" and m["prev"] is None and m["max_lines"] == 6
-    assert m["src"] == "Hello. How are you?"
+    assert m["src"] == "How are you?"  # the original: just the last sentence by default (DL-61)
+    st.cfg.overlay.incoming.source_scope = "same"
+    st.set_scope(["incoming"], "turn")
+    assert subs(out)[-1]["src"] == "Hello. How are you?"
+    st.cfg.overlay.incoming.source_scope = "sentence"
     # I answer → their next utterance starts a new turn
     final(st, "outgoing", 1, "Нормально", "Fine", 3)
     clock.t += 1

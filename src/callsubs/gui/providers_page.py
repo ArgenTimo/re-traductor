@@ -297,6 +297,15 @@ class ProvidersPage(QWidget):
         self.result.setText(f"<span style='color:{color}'>{'✓' if ok else '✕'} {html.escape(msg)}</span>")
 
 
+def _clone_voices() -> list[Any]:
+    from callsubs.voice_profiles import list_profiles
+
+    try:
+        return list_profiles()
+    except OSError:
+        return []
+
+
 def engine_items(cfg: Config, stage: str, tr: Callable[..., str]) -> list[tuple[Any, str]]:
     """Choices for an engine combo of one stage, including the matching services."""
     base: dict[str, list[tuple[str, str]]] = {
@@ -306,6 +315,7 @@ def engine_items(cfg: Config, stage: str, tr: Callable[..., str]) -> list[tuple[
                  ("none", "None — subtitles only"), ("hybrid", "Hybrid: local + Claude for finals"),
                  ("claude-cli", "Claude session (claude CLI)"), ("claude-api", "Claude API (key)"), ("auto", "Auto")],
         "tts": [("auto", "Local voice for the language (Piper)"), ("piper", "Piper voice chosen below"),
+                *[(f"clone:{p.name}", f"{tr('My voice')}: {p.name}") for p in _clone_voices()],
                 ("command", "External program (text in, WAV out)"), ("plugin", "My own Python plugin")],
         "careful": [("default", "As in «Translation»"), ("off", "Off"), ("auto", "Auto"),
                     ("local", "Same local model with more context"),

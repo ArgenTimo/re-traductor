@@ -32,6 +32,11 @@ def sherpa_choice(cfg: Config, chunk: int, why: str) -> AsrChoice:
     from callsubs.asr import sherpa_nemotron
 
     want = cfg.asr.device
+    if want == "auto" and cloned_dub(cfg):
+        # the cloned voice (DL-63) needs the GPU: next to the CUDA ASR on an 8 GB card both slowed down to
+        # ~9 s per sentence; the int8 CPU recogniser keeps up (RTF ≈ 0.8 with the video playing)
+        why = f"{why}; CPU — the GPU is used by the cloned voice"
+        want = "cpu"
     if want != "cpu":
         # on the GPU a smaller chunk is cheap and gives earlier first words (DL-29); the CPU
         # fallback below keeps the configured chunk
@@ -45,6 +50,11 @@ def sherpa_choice(cfg: Config, chunk: int, why: str) -> AsrChoice:
         if ready and (want == "cuda" or models.nvidia_ok()):
             return AsrChoice("sherpa-nemotron", nemotron_gpu_model(gpu_chunk), f"{why}; NVIDIA GPU (CUDA)", "cuda")
     return AsrChoice("sherpa-nemotron", nemotron_model(chunk), why, "cpu")
+
+
+def cloned_dub(cfg: Config) -> bool:
+    return any(cfg.lane_enabled(ln) and cfg.dub.lane(ln).enabled and cfg.dub.lane(ln).engine.startswith("clone:")
+               for ln in LANES)
 
 
 def _lane_chunk(cfg: Config, lane: Lane) -> int:

@@ -30,7 +30,8 @@ log = logs.get("dub")
 
 PLAY_RATE = 24000
 MAX_SPEEDUP = 1.6
-AHEAD_SEC = 0.4  # synthesise the next phrase only when the current one has this much left to play
+AHEAD_SEC = 0.4  # synthesise the next phrase at the latest when the current one has this much left to play
+HANDOVER_SEC = 0.08  # the next sentence goes to the player when the current one has this much left
 BOOST_ABOVE_SEC = 2.0  # sentences starting later than this after their text appeared → speed up overall
 FIT_SLACK = 1.1  # synthesised speech may be this much longer than the original before it is re-made faster
 _SENTENCES = re.compile(r"(?<=[.!?…。？！])\s+")
@@ -196,60 +197,84 @@ class Dubber:
             self.skipped += 1
 
     async def run(self) -> None:
+        """Two stages so the speech is continuous (DL-62): while one sentence plays, the next one is
+        synthesised and waits; it is handed to the player just before the current one ends — the only
+        pauses left are the speaker's own (an empty queue)."""
+        pending: tuple[Phrase, PCM] | None = None
         while True:
-            if not self.queue:
-                self._wake.clear()
-                await self._wake.wait()
+            if pending is None:
+                if not self.queue:
+                    self._wake.clear()
+                    await self._wake.wait()
+                    continue
+                if self.lag_sec > self._prefetch_sec():
+                    await asyncio.sleep(min(0.1, self.lag_sec - self._prefetch_sec()))
+                    continue
+                self._drop_stale()
+                ph = self.queue.popleft()
+                pcm = await self._render(ph)
+                if pcm is not None:
+                    pending = (ph, pcm)
                 continue
-            if self.lag_sec > AHEAD_SEC:
-                # do not pile audio into the player (it could not be skipped there): wait, new phrases
-                # keep arriving and the stale ones are dropped before they cost a synthesis
-                await asyncio.sleep(min(0.2, self.lag_sec - AHEAD_SEC))
+            if self.lag_sec > HANDOVER_SEC:
+                await asyncio.sleep(min(0.05, self.lag_sec - HANDOVER_SEC))
                 continue
-            self._drop_stale()
-            ph = self.queue.popleft()
-            t0 = time.monotonic()
-            speed = self._speed(ph)
-            try:
-                speech = await self.engine.synthesize(ph.text, speed)
-                spoken_sec = len(trim_silence(speech.pcm, speech.sample_rate)) / max(1, speech.sample_rate)
-                if ph.src_sec and spoken_sec > ph.src_sec * FIT_SLACK and speed < MAX_SPEEDUP:
-                    # longer than the original: say it again faster so the dub keeps pace with the speaker
-                    faster = min(MAX_SPEEDUP, speed * spoken_sec / ph.src_sec)
-                    speech = await self.engine.synthesize(ph.text, faster)
-                    self.refits += 1
-            except TTSError as e:
-                self.failed += 1
-                log.warning("synthesis failed", lane=self.lane, error=str(e))
-                continue
-            except Exception as e:  # a plugin may raise anything: keep dubbing
-                self.failed += 1
-                log.warning("synthesis failed", lane=self.lane, error=repr(e)[:200])
-                continue
-            self.synth_ms.append((time.monotonic() - t0) * 1000)
-            pcm = resample(trim_silence(speech.pcm, speech.sample_rate), speech.sample_rate, PLAY_RATE)
-            if len(pcm) == 0:
-                continue
-            if self.cfg.volume != 100:
-                pcm = np.clip(pcm * (self.cfg.volume / 100), -1.0, 1.0).astype(np.float32)
+            ph, pcm = pending
+            pending = None
             try:
                 await self.player.write(pcm)
             except (OSError, RuntimeError) as e:
                 self.failed += 1
                 log.warning("playback failed", lane=self.lane, error=str(e))
                 continue
-            now = self.clock()
-            starts = max(self._play_end, now)
-            delay = starts - ph.at  # text appeared → its sound starts
-            self.start_delay.append(delay)
-            # steady pace control: the synthetic speech runs longer than the speaker → speak faster overall,
-            # back to normal once it keeps up (catches what per-phrase fitting misses)
-            if delay > BOOST_ABOVE_SEC:
-                self.boost = min(MAX_SPEEDUP / self.cfg.speed, self.boost * 1.06)
-            elif delay < BOOST_ABOVE_SEC / 2:
-                self.boost = max(1.0, self.boost * 0.97)
-            self._play_end = starts + len(pcm) / PLAY_RATE
-            self.spoken += 1
+            self._played(ph, pcm)
+
+    def _prefetch_sec(self) -> float:
+        """Start the next synthesis this long before the current sentence ends."""
+        lat = sorted(self.synth_ms)
+        p50 = lat[len(lat) // 2] / 1000 if lat else 0.5
+        return max(AHEAD_SEC, 2 * p50 + HANDOVER_SEC)
+
+    async def _render(self, ph: Phrase) -> PCM | None:
+        t0 = time.monotonic()
+        speed = self._speed(ph)
+        try:
+            speech = await self.engine.synthesize(ph.text, speed)
+            spoken_sec = len(trim_silence(speech.pcm, speech.sample_rate)) / max(1, speech.sample_rate)
+            if ph.src_sec and spoken_sec > ph.src_sec * FIT_SLACK and speed < MAX_SPEEDUP:
+                # longer than the original: say it again faster so the dub keeps pace with the speaker
+                faster = min(MAX_SPEEDUP, speed * spoken_sec / ph.src_sec)
+                speech = await self.engine.synthesize(ph.text, faster)
+                self.refits += 1
+        except TTSError as e:
+            self.failed += 1
+            log.warning("synthesis failed", lane=self.lane, error=str(e))
+            return None
+        except Exception as e:  # a plugin may raise anything: keep dubbing
+            self.failed += 1
+            log.warning("synthesis failed", lane=self.lane, error=repr(e)[:200])
+            return None
+        self.synth_ms.append((time.monotonic() - t0) * 1000)
+        pcm = resample(trim_silence(speech.pcm, speech.sample_rate), speech.sample_rate, PLAY_RATE)
+        if len(pcm) == 0:
+            return None
+        if self.cfg.volume != 100:
+            pcm = np.clip(pcm * (self.cfg.volume / 100), -1.0, 1.0).astype(np.float32)
+        return pcm
+
+    def _played(self, ph: Phrase, pcm: PCM) -> None:
+        now = self.clock()
+        starts = max(self._play_end, now)
+        delay = starts - ph.at  # text appeared → its sound starts
+        self.start_delay.append(delay)
+        # steady pace control: the synthetic speech runs longer than the speaker → speak faster overall,
+        # back to normal once it keeps up (catches what per-phrase fitting misses)
+        if delay > BOOST_ABOVE_SEC:
+            self.boost = min(MAX_SPEEDUP / self.cfg.speed, self.boost * 1.06)
+        elif delay < BOOST_ABOVE_SEC / 2:
+            self.boost = max(1.0, self.boost * 0.97)
+        self._play_end = starts + len(pcm) / PLAY_RATE
+        self.spoken += 1
 
     def stats(self) -> dict[str, object]:
         lat = sorted(self.synth_ms)
