@@ -387,14 +387,7 @@ class LaneWindow(QWidget):
             self._img = img
         p = QPainter(self)
         if self._scroll_old is not None and self._scroll_p < 1.0:
-            q, d = self._scroll_p, self._scroll_px
-            top = int((1 - q) * d)  # the new text comes up from below, the old top line goes out above
-            p.setClipRect(0, 0, self.width(), top + PAD_Y)
-            p.setOpacity(1 - q)
-            p.drawImage(0, int(-q * d), self._scroll_old)
-            p.setOpacity(1.0)
-            p.setClipRect(0, 0, self.width(), self.height())
-            p.drawImage(0, top, self._img)
+            paint_roll(p, 0, 0, self._img, self._scroll_old, self._scroll_p, self._scroll_px)
         else:
             p.drawImage(0, 0, self._img)
         p.end()
@@ -459,6 +452,21 @@ class LaneWindow(QWidget):
         if final and not was_final:
             self._unbold.start(420)
         self.relayout()
+
+
+def paint_roll(p: QPainter, x: int, y: int, new: QImage, old: QImage, q: float, d: float) -> None:
+    """A roll-up in progress (DL-84), ``q`` 0→1: the new text comes up from ``d`` px below, the old top
+    line slides out above and fades."""
+    top = int((1 - q) * d)
+    p.save()
+    p.setClipRect(x, y, new.width(), top + PAD_Y)
+    p.setOpacity(1 - q)
+    p.drawImage(x, y + int(-q * d), old)
+    p.restore()
+    p.save()
+    p.setClipRect(x, y, new.width(), new.height())
+    p.drawImage(x, y + top, new)
+    p.restore()
 
 
 def x11_prepare(wid: int) -> None:
@@ -546,6 +554,8 @@ class BroadcastWindow(QWidget):
         self._frame_size: Any = None
         self._layers: dict[str, tuple[Any, Any, int, int]] = {}  # lane → (cache key, QImage, x, y)
         self._stabs: dict[str, Stabilizer] = {}
+        self._lays: dict[str, tuple[str, Layout]] = {}  # lane → (turn key, last layout)
+        self._rolls: dict[str, tuple[QImage, float, float]] = {}  # lane → (old image, slide px, start)
         self.wid: int | None = None
         self.lost = False  # the source window disappeared: show nothing until the user chooses again
         self._layers_at = 0.0
@@ -686,7 +696,14 @@ class BroadcastWindow(QWidget):
             layer = self._layer(lane, fw, fh)
             if layer is not None:
                 img, x, y = layer
-                p.drawImage(x, y, img)
+                roll = self._rolls.get(lane)
+                age = time.monotonic() - roll[2] if roll is not None else 1e9
+                if roll is not None and age < SCROLL_MS / 1000:
+                    q = 1 - (1 - age / (SCROLL_MS / 1000)) ** 3  # ease-out like the screen overlay
+                    paint_roll(p, x, y, img, roll[0], q, roll[1])
+                else:
+                    self._rolls.pop(lane, None)
+                    p.drawImage(x, y, img)
         p.end()
 
     def _layer(self, lane: str, fw: int, fh: int) -> tuple[Any, int, int] | None:
@@ -722,7 +739,15 @@ class BroadcastWindow(QWidget):
             if state.scope in ("turn", "all") else int(style.get("max_lines", 2))
         fields = {f: getattr(state, f) for f in LaneState.__dataclass_fields__}
         state = LaneState(**{**fields, "max_lines": lines, "label": state.label if style.get("label") else None})
-        lay = compose(state, style, fw, measure, time.monotonic(), self._stabs.setdefault(lane, Stabilizer()))
+        stab = self._stabs.setdefault(lane, Stabilizer())
+        prev_key, prev_lay = self._lays.get(lane, ("", Layout()))
+        lay = compose(state, style, fw, measure, time.monotonic(), stab)
+        self._lays[lane] = (stab.key, lay)
+        rolled = scrolled_lines(main_starts(prev_lay), main_starts(lay)) \
+            if prev_key == stab.key and style.get("stable", True) else 0
+        if rolled and cached is not None and cached[1] is not None and lay.blocks \
+                and lay.blocks[0].kind == "main" and abs(prev_lay.height - lay.height) < 1:
+            self._rolls[lane] = (cached[1], rolled * lay.blocks[0].px * LINE_GAP, time.monotonic())
         if lay.empty:
             self._layers[lane] = (key, None, 0, 0)
             return None

@@ -4,7 +4,7 @@ reacts to the core state."""
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -165,3 +165,39 @@ def test_questions_list_jumps_to_the_question(panel: Any) -> None:
     panel._render_history()
     assert panel.questions.count() == 1 and panel.questions.item(0).text() == "Why?"
     assert panel.questions.item(0).data(256) == "h0" and "name=\"h0\"" in panel.transcript.toHtml()
+
+
+@pytest.mark.gui
+def test_broadcast_subtitles_slide_when_they_roll_up(panel: Any) -> None:
+    from callsubs.i18n import Tr
+    from callsubs.overlay import x11_qt
+    from callsubs.overlay.layout import LaneState
+
+    class Win:
+        state = LaneState()
+
+    class Owner:
+        ru, families, is_xcb = False, ("Noto Sans",), True
+        windows: ClassVar[dict[str, Any]] = {"incoming": Win()}
+        tr_ = Tr("en")
+
+        class client:
+            @staticmethod
+            def send(m: dict[str, Any]) -> None: ...
+
+    b = x11_qt.BroadcastWindow(Owner())  # type: ignore[arg-type]
+    b.cfg = {"lanes": {"incoming": {"visible": True, "font_px": 40, "max_width_pct": 50, "turn_max_lines": 3,
+                                    "max_lines": 3}}}
+    words = [f"word{i:02d}" for i in range(80)]
+
+    def show(n: int) -> None:
+        Win.state = LaneState(text=" ".join(words[:n]), scope="turn", first=1)
+        assert b._layer("incoming", 1920, 1080) is not None
+
+    show(40)
+    show(42)  # more words on the last line: no slide
+    assert "incoming" not in b._rolls
+    show(47)  # one new line: the text rolls up and slides
+    assert "incoming" in b._rolls and b._rolls["incoming"][1] > 0
+    b._timer.stop()
+    b.close()
