@@ -133,6 +133,23 @@ def _mk_line(words: list[tuple[str, bool, str | None]], width: float, start: int
     return Line(segs, width, start)
 
 
+def main_starts(lay: Layout) -> list[int]:
+    """Where each visible line of the main text starts (padding lines excluded)."""
+    main = next((b for b in lay.blocks if b.kind == "main"), None)
+    return [ln.start for ln in main.lines if ln.start >= 0] if main is not None else []
+
+
+def scrolled_lines(prev: list[int], cur: list[int]) -> int:
+    """How many lines the text rolled up: the new first line was the k-th one before (0 = no roll)."""
+    if not prev or not cur or len(cur) < len(prev):
+        return 0
+    try:
+        k = prev.index(cur[0])
+    except ValueError:
+        return 0
+    return k if prev[k:] == cur[:len(prev) - k] else 0
+
+
 class Stabilizer:
     """Steady live subtitles (DL-83): within one turn the box only grows — wider in coarse steps while
     it is one line, the full width once it wraps — and never loses height, and wrapped text is

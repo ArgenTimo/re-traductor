@@ -80,3 +80,20 @@ def test_live_rewrites_wait_but_new_words_and_finals_do_not() -> None:
     assert mt(5, "I remained home") == "I remained home"  # settled long enough
     clock.t += 0.1
     assert mt(6, "I was at home all day.", final=True) == "I was at home all day."  # finals always
+
+
+def test_roll_up_is_detected_for_the_slide() -> None:
+    from callsubs.overlay.layout import main_starts, scrolled_lines
+
+    assert scrolled_lines([0, 40, 80], [40, 80, 120]) == 1  # one line rolled up
+    assert scrolled_lines([0, 40, 80], [80, 120, 160]) == 2
+    assert scrolled_lines([0, 40, 80], [0, 40, 80]) == 0  # words added to the last line
+    assert scrolled_lines([0, 40, 80], [0, 42, 85]) == 0  # re-wrapped (a rewrite): no slide
+    assert scrolled_lines([0, 40, 80], [41, 80, 120]) == 0
+    assert scrolled_lines([], [0]) == 0
+    st = Stabilizer()
+    text = " ".join(f"w{i:02d}" for i in range(40))
+    a = compose(LaneState(text=text, first=1), STYLE, SCREEN, mono, stab=st)
+    b = compose(LaneState(text=text + " " + " ".join(f"x{i:02d}" for i in range(10)), first=1), STYLE, SCREEN,
+                mono, stab=st)
+    assert scrolled_lines(main_starts(a), main_starts(b)) == 1 and a.height == b.height

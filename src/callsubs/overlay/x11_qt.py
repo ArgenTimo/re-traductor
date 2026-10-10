@@ -43,6 +43,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from callsubs.i18n import Tr
 from callsubs.overlay.layout import (
+    LINE_GAP,
     MOVE_HINT,
     PAD_X,
     PAD_Y,
@@ -53,13 +54,16 @@ from callsubs.overlay.layout import (
     compose,
     compose_source,
     free_pct,
+    main_starts,
     parse_rgba,
     place,
+    scrolled_lines,
 )
 from callsubs.overlay.protocol import Message, OverlayClient
 
 LANES = ("incoming", "outgoing", "assist", "notice")
 OUTLINE_PX = 2
+SCROLL_MS = 220  # roll-up slide (DL-84)
 ANIM_MS = 120
 BOLD_MS = 400
 FADE_MS = 400
@@ -221,6 +225,21 @@ class LaneWindow(QWidget):
         self._src_h = 0  # height of the separate original's plate below/above the translation
         self._drag: tuple[int, int] | None = None  # cursor offset inside the window while dragging
         self._stab = Stabilizer()  # steady box within a turn (DL-83)
+        self._scroll_old: QImage | None = None  # the text before a roll-up, while it slides away (DL-84)
+        self._scroll_px = 0.0
+        self._scroll_p = 1.0
+        self._scroll = QVariantAnimation(self)
+        self._scroll.setDuration(SCROLL_MS)
+        self._scroll.setStartValue(0.0)
+        self._scroll.setEndValue(1.0)
+        self._scroll.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._scroll.valueChanged.connect(self._scroll_step)
+
+    def _scroll_step(self, v: Any) -> None:
+        self._scroll_p = float(v)
+        if self._scroll_p >= 1.0:
+            self._scroll_old = None
+        self.update()
 
     # -------------------------------------------------------------- measuring / layout
 
@@ -265,8 +284,18 @@ class LaneWindow(QWidget):
                         and not state.untranslated)
         src_lay = compose_source(state.src, style, g.width(), self.measure) if separate else Layout()
         main_style = {**style, "show_source": False} if separate else style
+        old_lay, old_img, old_key = self.layout_, self._img, self._stab.key
         self.layout_ = compose(state, main_style, g.width(), self.measure, time.monotonic(), self._stab)
         self._img = None
+        rolled = scrolled_lines(main_starts(old_lay), main_starts(self.layout_)) \
+            if old_key == self._stab.key and style.get("stable", True) else 0
+        first = self.layout_.blocks[0] if self.layout_.blocks else None
+        if rolled and old_img is not None and first is not None and first.kind == "main" \
+                and abs(old_lay.height - self.layout_.height) < 1:
+            # the text rolls up a line: slide it instead of jumping (DL-84)
+            self._scroll.stop()
+            self._scroll_old, self._scroll_px, self._scroll_p = old_img, rolled * first.px * LINE_GAP, 0.0
+            self._scroll.start()
         if (self.layout_.empty and src_lay.empty) or not self.lane_visible:
             self._hide_source()
             if self.isVisible() and self._fade.state() != QPropertyAnimation.State.Running:
@@ -357,7 +386,17 @@ class LaneWindow(QWidget):
             ip.end()
             self._img = img
         p = QPainter(self)
-        p.drawImage(0, 0, self._img)
+        if self._scroll_old is not None and self._scroll_p < 1.0:
+            q, d = self._scroll_p, self._scroll_px
+            top = int((1 - q) * d)  # the new text comes up from below, the old top line goes out above
+            p.setClipRect(0, 0, self.width(), top + PAD_Y)
+            p.setOpacity(1 - q)
+            p.drawImage(0, int(-q * d), self._scroll_old)
+            p.setOpacity(1.0)
+            p.setClipRect(0, 0, self.width(), self.height())
+            p.drawImage(0, top, self._img)
+        else:
+            p.drawImage(0, 0, self._img)
         p.end()
 
     # -------------------------------------------------------------- move mode (DL-47)
