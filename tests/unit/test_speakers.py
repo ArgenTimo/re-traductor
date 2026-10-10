@@ -180,7 +180,7 @@ async def test_dubber_speaks_with_the_speakers_voice() -> None:
     vs.get(2)
     vs.get(2)  # the second request decides and starts loading "b"
     await asyncio.sleep(0)
-    d = Dubber("incoming", main, Player(), DubLane(enabled=True), 60.0, voices=vs, speaker_of=who.get)
+    d = Dubber("incoming", main, Player(), DubLane(enabled=True), 60.0, voices=vs, speaker_of=lambda u, pos: who.get(u))
     await d.start()
     task = asyncio.create_task(d.run())
     d.say(1, "First.")
@@ -248,3 +248,15 @@ def test_merged_careful_block_keeps_the_speaker_change() -> None:
     assert _merged_turns([p1, p2]) == [(0.5, 2)]
     p2.speaker = 1
     assert _merged_turns([p1, p2]) == []
+
+
+def test_dub_voice_changes_where_the_other_person_takes_over() -> None:
+    from callsubs.dub import Dubber
+
+    st, _ = _store("tag")
+    _final(st, 1, "Да. Ты придёшь?", "Yes I agree. Will you come?", 1)
+    st.set_speaker("incoming", 1, 1, [(0.4, 2)])
+    d = Dubber("incoming", _Eng("a"), None, Config().dub.incoming, 60.0)  # type: ignore[arg-type]
+    d.say(1, "Yes I agree. Will you come?")
+    assert [(p.text, st.speaker_of("incoming", 1, p.pos)) for p in d.queue] == [
+        ("Yes I agree.", 1), ("Will you come?", 2)]

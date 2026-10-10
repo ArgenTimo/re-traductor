@@ -294,7 +294,7 @@ class App:
                                       pauses=PausePolicy(d.follow_pauses, d.pause_scale, d.max_pause_sec,
                                                          d.sentence_pause_sec),
                                       voices=voices,
-                                      speaker_of=(lambda utt, ln=ln: self.store.speaker_of(ln, utt))  # type: ignore[misc]
+                                      speaker_of=(lambda utt, pos, ln=ln: self.store.speaker_of(ln, utt, pos))  # type: ignore[misc]
                                       if voices is not None else None)
         if d.collect_my_voice and "outgoing" in own and not self.cfg.mirrored("outgoing"):
             self.voice = VoiceCollector(self.cfg.lane_langs("outgoing")[0])

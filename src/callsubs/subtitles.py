@@ -482,12 +482,23 @@ class SubtitleStore:
         p.dst, p.questions = text, ranges
         return True
 
-    def speaker_of(self, ln: Lane, utt: int) -> int | None:
-        """Who said ``utt``; not measured yet (still speaking) → whoever spoke last in this lane."""
+    def speaker_of(self, ln: Lane, utt: int, pos: float = 0.0) -> int | None:
+        """Who said ``utt`` (at ``pos``, a share of its text: another person may take over, DL-74);
+        not measured yet (still speaking) → whoever spoke last in this lane."""
         cur = self.cur[ln]
         p: Piece | Shown | None = cur if cur is not None and cur.id == utt else self._find(ln, utt)
         if p is not None and p.speaker is not None:
-            return p.speaker
+            if not p.turns:
+                return p.speaker
+            from callsubs.speakers import split_by_turns
+
+            text = (p.refined or p.dst or p.src) if isinstance(p, Piece) else (p.dst or p.src)
+            at = pos * len(text)
+            who = p.speaker
+            for off, _chunk, spk in split_by_turns(text, p.turns, p.speaker):  # the same cuts as on screen
+                if off <= at + 1 and spk is not None:
+                    who = spk
+            return who
         return self.last_speaker.get(ln)
 
     def set_speaker(self, ln: Lane, utt: int, speaker: int | None,

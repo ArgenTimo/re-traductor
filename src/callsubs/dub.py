@@ -106,6 +106,7 @@ class Phrase:
     at: float
     src_sec: float | None = None  # how long the original took to say it (the dub tries to fit)
     pause: float = 0.0  # silence before it, as the speaker paused (DL-71)
+    pos: float = 0.0  # where it starts in its utterance's text, 0…1 (whose voice, DL-74)
 
 
 @dataclass
@@ -130,7 +131,8 @@ class PausePolicy:
 class Dubber:
     def __init__(self, lane: Lane, engine: TTSEngine, player: Player, cfg: DubLane, max_lag_sec: float,
                  clock: Callable[[], float] = time.monotonic, pauses: PausePolicy | None = None,
-                 voices: SpeakerVoices | None = None, speaker_of: Callable[[int], int | None] | None = None) -> None:
+                 voices: SpeakerVoices | None = None,
+                 speaker_of: Callable[[int, float], int | None] | None = None) -> None:
         self.lane = lane
         self.engine = engine
         self.player = player
@@ -170,10 +172,12 @@ class Dubber:
             rate = len(text.strip()) / src_sec
             self._rate = rate if self._rate is None else 0.7 * self._rate + 0.3 * rate
         done = self._early.pop(utt, 0)
+        whole = len(text) or 1
+        start = sum(len(p) + 1 for p in parts[:done]) / whole
         if done:
             parts = parts[done:]
             src_sec = None
-        self._enqueue(utt, parts, src_sec, gap_sec)
+        self._enqueue(utt, parts, src_sec, gap_sec, start, whole)
 
     def say_early(self, utt: int, stable_text: str, gap_sec: float | None = None) -> None:
         """The stable part of a translation still in progress: complete sentences are spoken at once
@@ -182,14 +186,17 @@ class Dubber:
         complete = parts[:-1] if parts and not _ends(parts[-1]) else parts
         done = self._early.get(utt, 0)
         new = complete[done:]
+        whole = len(stable_text) or 1
+        start = sum(len(p) + 1 for p in complete[:done]) / whole
         if new:
             self._early[utt] = done + len(new)
             if len(self._early) > 100:
                 for k in sorted(self._early)[:50]:
                     del self._early[k]
-            self._enqueue(utt, new, None, gap_sec)
+            self._enqueue(utt, new, None, gap_sec, start, whole)
 
-    def _enqueue(self, utt: int, parts: list[str], src_sec: float | None, gap_sec: float | None = None) -> None:
+    def _enqueue(self, utt: int, parts: list[str], src_sec: float | None, gap_sec: float | None = None,
+                 start: float = 0.0, whole: int = 0) -> None:
         if not parts:
             return
         total = sum(len(p) for p in parts)
@@ -203,7 +210,8 @@ class Dubber:
             else:
                 share = len(p) / self._rate if self._rate else None
             pause = self.pauses.between(gap_sec) if first and i == 0 else self.pauses.sentence()
-            self.queue.append(Phrase(utt, p, now, share, pause))
+            self.queue.append(Phrase(utt, p, now, share, pause, min(1.0, start)))
+            start += (len(p) + 1) / (whole or total)
         self._wake.set()
 
     @property
@@ -287,7 +295,7 @@ class Dubber:
         speed = self._speed(ph)
         engine = self.engine
         if self.voices is not None and self.speaker_of is not None:
-            engine = self.voices.get(self.speaker_of(ph.utt))
+            engine = self.voices.get(self.speaker_of(ph.utt, ph.pos))
         try:
             speech = await engine.synthesize(ph.text, speed)
             spoken_sec = len(trim_silence(speech.pcm, speech.sample_rate)) / max(1, speech.sample_rate)
