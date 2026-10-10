@@ -37,6 +37,9 @@ PipeWire         │                                                            
 | GPU ASR (NeMo) | отдельный процесс-воркер с батчем из двух потоков | Torch тяжёлый, не тащим в core |
 | `Translator` | async HTTP / async subprocess IO | Ввод-вывод, не CPU |
 | Overlay | отдельный процесс | см. §1 |
+| Панель управления (`callsubs gui`) | отдельный Qt-процесс, запускает core как дочерний `python -m callsubs start --no-tray`, говорит с ним только через control.sock | Окно можно закрыть/упасть без остановки субтитров; core остаётся без GUI-импортов (docs/UI.md) |
+| Вдумчивый перевод (`mt/refine.py`) | asyncio-задача в core, самый низкий приоритет у переводчика | DL-42 |
+| Журнал сессии (`sessionlog.py`) | запись в core (текст JSONL, звук FLAC) | DL-43 |
 
 Приоритет: если оба ASR-потока отстают, `outgoing` пропускает промежуточные декоды (только финальные), `incoming` — никогда.
 
@@ -78,7 +81,9 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"hello","v":1,"lanes":{"incoming":{...style...},"outgoing":{...}}}
 {"t":"sub","lane":"incoming","id":42,"rev":7,"text":"Привет, как прошла...","src":"Hi, how was your","final":false,"unstable_from":18}
 {"t":"sub","lane":"incoming","id":42,"rev":9,"text":"Привет, как прошли выходные?","src":"Hi, how was your weekend?","final":true,
- "prev":"предыдущая финальная фраза или null","untranslated":false,"label":null}   // prev/untranslated/label — расширение v1
+ "prev":"предыдущая финальная фраза или null","untranslated":false,"label":null,   // prev/untranslated/label — расширение v1
+ "max_lines":5,"refined":[[0,12]]}   // refined — диапазоны символов, уже переписанные вдумчивым переводом (DL-42)
+{"t":"sub","lane":"notice",...}       // дорожка notice: ход подготовки при старте (DL-44), размещается как incoming
 {"t":"quit"}
 {"t":"clear","lane":"incoming"}
 {"t":"visibility","lane":"incoming","visible":false}
@@ -92,7 +97,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 
 Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
 
-Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент.
+Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент. Для панели: `status` (с `startup` — шаги подготовки, `refine`, `levels`/`speaking`, `session_log`), `history` (`since` — версия; куски истории дорожки с быстрым и уточнённым текстом), `reload` (перечитать config.toml, ответ `restart_needed`), `preview` (пример субтитров на 6 с). Сокеты удаляет только создавший их процесс (по inode): упавший второй экземпляр не ломает работающую сессию.
 
 ## 5. Жизненный цикл высказывания
 
@@ -105,7 +110,8 @@ Overlay — «тупой» рендер: никакой логики сегме�
 1. VAD отмечает начало речи → `Segmenter` открывает `Utterance(id=n)`; ASR-стрим уже идёт непрерывно, сегментатор лишь помечает границы.
 2. Каждый `asr.partial` обновляет `src_text`; `Translator` получает задание с дебаунсом (см. TRANSLATION §4), старые задания этой дорожки отменяются.
 3. Пауза (VAD тишина ≥ `pause_ms`, по умолчанию 600 мс, **или** endpoint ASR) → `asr.final` → финальный перевод (в гибридном режиме — более качественным бэкендом) → `is_final=True`.
-4. Финал показывается как «предыдущее», пока не начнётся новое высказывание; через `fade_after_sec` тишины — `clear` (по умолчанию 0 — не гаснет; в режиме `turn` «предыдущее» — вся прошлая реплика, DL-39/40).
+4. Финал переходит в историю дорожки (`Piece`: исходник, быстрый перевод, уточнённый); что из истории видно, решает режим показа (docs/UI.md §4). Через `fade_after_sec` тишины — `clear` (по умолчанию 0 — не гаснет, DL-40).
+5. Вдумчивый перевод берёт самый старый неуточнённый блок законченных предложений, переводит его целиком с контекстом и заменяет быстрый текст (DL-42).
 
 ## 6. Бюджет задержки (incoming, CPU, локальный перевод)
 
@@ -152,7 +158,10 @@ callsubs/
     mt/scheduler.py         # LaneTranslator: дебаунс, single-flight, стрим, кэш финала, гибрид, fallback
     mt/languages.py         # полные имена языков для промптов
     proc.py                 # запуск дочерних процессов (argv, PR_SET_PDEATHSIG)
-    subtitles.py            # SubtitleStore, правила отображения и затухания
+    subtitles.py            # SubtitleStore: история дорожки, режимы показа, уточнённые диапазоны, затухание
+    startup.py              # шаги подготовки при старте (ctl status + надпись на экране)
+    sessionlog.py           # журнал сессии: transcript.jsonl + incoming.flac (по флагам)
+    mt/refine.py            # вдумчивый перевод законченных предложений (второй проход)
     ipc.py                  # overlay/control сокеты
     health.py               # метрики, backlog, деградация
     tray.py                 # QSystemTrayIcon — отдельный процесс `python -m callsubs.tray`, ходит в control.sock
@@ -163,7 +172,9 @@ callsubs/
       layout.py             # раскладка без GUI: перенос, max_lines, курсив хвоста, «…» слева
       layershell_gtk.py     # GTK4 + gtk4-layer-shell (PyGObject)
       x11_qt.py             # PySide6, xcb
-    gui/launcher.py         # PySide6 окно перед стартом
+    gui/panel.py            # панель управления: свитчер, подготовка, текст сессии, настройки, трей
+    gui/core.py             # процесс core глазами панели (без Qt): старт, пауза «в тепле», остановка
+    gui/widgets.py, gui/i18n.py
     doctor.py
     models.py               # реестр моделей, загрузка, sha256
   scripts/install-system-deps.sh

@@ -44,12 +44,13 @@ def start(
     no_outgoing: Annotated[bool, typer.Option("--no-outgoing", help="do not capture the microphone")] = False,
     no_incoming: Annotated[bool, typer.Option("--no-incoming", help="do not capture the speakers")] = False,
     translator: Annotated[str | None, typer.Option(help="auto|local|claude-cli|claude-api|hybrid|none")] = None,
-    scope: Annotated[str | None, typer.Option(help="sentence|utterance|turn: how much text a lane shows")] = None,
+    scope: Annotated[str | None, typer.Option(help="line|sentence|utterance|turn|all")] = None,
     no_assist: Annotated[bool, typer.Option("--no-assist", help="no reply suggestions")] = False,
     asr: Annotated[str | None, typer.Option(help="auto|sherpa-nemotron|nemo-gpu|whisper-chunked")] = None,
     incoming_source: Annotated[str | None, typer.Option(help="default|app:<name>|<node>")] = None,
     mic: Annotated[str | None, typer.Option(help="default|<node>")] = None,
     overlay: Annotated[str | None, typer.Option(help="auto|layershell|x11")] = None,
+    no_tray: Annotated[bool, typer.Option("--no-tray", help="no tray icon (the control panel has its own)")] = False,
     config: ConfigOpt = None,
     verbose: VerboseOpt = False,
 ) -> None:
@@ -65,27 +66,21 @@ def start(
         "audio.mic": mic,
         "overlay.backend": overlay,
         "overlay.incoming.scope": scope,
-        "overlay.outgoing.scope": scope,
         "assist.enabled": False if no_assist else None,
     }
     cfg = _load(config, overrides, verbose)
     from callsubs.app import run
 
-    raise typer.Exit(run(cfg))
+    raise typer.Exit(run(cfg, config, tray=not no_tray))
 
 
 @app.command()
 def gui(config: ConfigOpt = None, verbose: VerboseOpt = False) -> None:
-    """Launcher window: pick languages, devices and translator, then start."""
-    cfg = _load(config, None, verbose)
-    from callsubs.gui.launcher import run_launcher
+    """Control panel: on/off switch, start-up progress, session text and all settings."""
+    _load(config, None, verbose)
+    from callsubs.gui.panel import run_panel
 
-    chosen = run_launcher(cfg, config)
-    if chosen is None:
-        raise typer.Exit(0)
-    from callsubs.app import run
-
-    raise typer.Exit(run(chosen))
+    raise typer.Exit(run_panel(config))
 
 
 def _ctl(msg: dict[str, Any]) -> None:
@@ -147,7 +142,7 @@ def ctl_hide_all(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "
 
 @ctl_app.command("scope")
 def ctl_scope(
-    scope: Annotated[str, typer.Argument(help="sentence|utterance|turn|next")] = "next",
+    scope: Annotated[str, typer.Argument(help="line|sentence|utterance|turn|all|next")] = "next",
     lane: Annotated[str | None, typer.Option(help="incoming|outgoing (default: both)")] = None,
 ) -> None:
     """How much text a lane shows: last sentence, since the last pause, or the whole turn."""

@@ -294,3 +294,10 @@ def test_auto_language_for_the_other_side(monkeypatch: pytest.MonkeyPatch) -> No
     assert asr_mod.select(cfg, "incoming").backend == "sherpa-nemotron"
     p = build_prompt(MTRequest("incoming", 1, 0, "auto", "ru", "Hola", False), False)
     assert p.startswith("Translate the following text into Russian.")
+
+
+def test_no_suggestion_while_switched_off() -> None:
+    st, out, _ = make()
+    st.paused = True
+    st.show_assist("• Hello")
+    assert st.assist_text is None and not [m for m in out if m.get("lane") == "assist" and m["t"] == "sub"]

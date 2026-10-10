@@ -1,0 +1,988 @@
+"""Control panel (DESIGN §8, docs/UI.md): one window with a big on/off switch, the start-up
+progress, the session text and every setting from the look of the subtitles to the engines.
+
+- The pipeline runs in a separate core process (``gui/core.py``); the panel talks to it over the
+  control socket. Settings are saved to config.toml at once (only changed values); the core
+  re-reads what can change live (``ctl reload``), the rest is offered as "Restart now".
+- One panel per user: a second launch brings the existing window to the front.
+- The tray icon (if the desktop has one) keeps subtitles running when the window is closed.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import html
+import os
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QGuiApplication, QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDoubleSpinBox,
+    QFontComboBox,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMenu,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QSpinBox,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QTextBrowser,
+    QVBoxLayout,
+    QWidget,
+)
+
+from callsubs import models
+from callsubs.config import SCOPES, Config, load_config, save_config
+from callsubs.gui.core import CoreController, core_log_path
+from callsubs.gui.i18n import Tr, ui_lang
+from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch
+
+LANGS = [("en", "English"), ("ru", "Русский"), ("uk", "Українська"), ("de", "Deutsch"), ("fr", "Français"),
+         ("es", "Español"), ("it", "Italiano"), ("pt", "Português"), ("pl", "Polski"), ("cs", "Čeština"),
+         ("nl", "Nederlands"), ("tr", "Türkçe"), ("ar", "العربية"), ("hi", "हिन्दी"), ("ja", "日本語"),
+         ("ko", "한국어"), ("zh", "中文"), ("vi", "Tiếng Việt"), ("kk", "Қазақша"), ("he", "עברית")]
+FADES = [0.0, 30.0, 15.0, 6.0, 3.0]
+SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
+              "sentence": ("Sentence", "the last sentence"),
+              "utterance": ("Phrase", "everything since the last pause"),
+              "turn": ("Turn", "everything until I answer"),
+              "all": ("Everything", "everything from the start")}
+PANEL_KEY = f"callsubs-panel-{os.getuid()}"
+
+
+def get_path(cfg: BaseModel, path: str) -> Any:
+    obj: Any = cfg
+    for part in path.split("."):
+        obj = getattr(obj, part)
+    return obj
+
+
+def set_path(cfg: BaseModel, path: str, value: Any) -> None:
+    """Assign with validation (pydantic ``validate_assignment``); raises ValidationError."""
+    *parents, leaf = path.split(".")
+    obj: Any = cfg
+    for part in parents:
+        obj = getattr(obj, part)
+    setattr(obj, leaf, value)
+
+
+def bg_alpha(rgba: str) -> float:
+    from callsubs.overlay.layout import parse_rgba
+
+    return parse_rgba(rgba)[3]
+
+
+def with_alpha(rgba: str, a: float) -> str:
+    from callsubs.overlay.layout import parse_rgba
+
+    r, g, b, _ = parse_rgba(rgba)
+    return f"rgba({round(r * 255)},{round(g * 255)},{round(b * 255)},{a:.2f})"
+
+
+def run_panel(config_path: Path | None) -> int:
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+
+    QGuiApplication.setApplicationName("callsubs")
+    QGuiApplication.setDesktopFileName("callsubs")  # WM_CLASS / app id → matches callsubs.desktop for docks
+    app = QApplication.instance() or QApplication(["callsubs"])
+    assert isinstance(app, QApplication)
+    QApplication.setWindowIcon(QIcon.fromTheme("callsubs"))
+
+    # one panel per user: a second launch raises the first window
+    sock = QLocalSocket()
+    sock.connectToServer(PANEL_KEY)
+    if sock.waitForConnected(300):
+        sock.write(b"show\n")
+        sock.waitForBytesWritten(300)
+        sock.disconnectFromServer()
+        return 0
+    QLocalServer.removeServer(PANEL_KEY)
+    server = QLocalServer()
+    server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+    server.listen(PANEL_KEY)
+
+    try:
+        cfg = load_config(config_path)
+    except Exception as e:  # broken config: show defaults, do not overwrite until a change
+        print(f"callsubs: config error, using defaults: {e}", file=sys.stderr)
+        cfg = Config()
+    win = Panel(cfg, config_path)
+    def on_second_launch() -> None:
+        server.nextPendingConnection()
+        win.bring_up()
+
+    server.newConnection.connect(on_second_launch)
+    app.setQuitOnLastWindowClosed(False)
+    win.show()
+    QTimer.singleShot(0, win.first_poll)
+    code = app.exec()
+    server.close()
+    return int(code)
+
+
+TRANSLATOR_TEXT = {"none": "no translation", "local": "local translation", "hybrid": "local + Claude",
+                   "claude-cli": "Claude session", "claude-api": "Claude API"}
+STATE_COLORS = {"off": MUTED, "starting": WARN, "on": OK, "paused": MUTED, "stopping": WARN, "error": BAD}
+STATE_TEXT = {"off": "Off", "starting": "Starting…", "on": "On", "paused": "Paused (models stay loaded)",
+              "stopping": "Stopping…", "error": "Error"}
+
+
+def tray_icon(color: str) -> QIcon:
+    pm = QPixmap(64, 64)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setBrush(QColor(color))
+    p.setPen(QColor("#202020"))
+    p.drawRoundedRect(4, 10, 56, 44, 10, 10)
+    p.setPen(QColor("#FFFFFF"))
+    f = p.font()
+    f.setPixelSize(24)
+    f.setBold(True)
+    p.setFont(f)
+    p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "CC")
+    p.end()
+    return QIcon(pm)
+
+
+STYLE = """
+QMainWindow, #page { background: palette(window); }
+#sidebar { background: palette(base); border: none; border-right: 1px solid palette(mid); outline: 0; }
+#sidebar::item { padding: 9px 14px; border-radius: 8px; margin: 2px 8px; }
+#sidebar::item:selected { background: palette(highlight); color: palette(highlighted-text); }
+#header { background: palette(base); border-bottom: 1px solid palette(mid); }
+#title { font-size: 20px; font-weight: 600; }
+#state { font-size: 13px; }
+#card { background: palette(base); border: 1px solid palette(mid); border-radius: 12px; }
+#cardTitle { font-size: 14px; font-weight: 600; }
+#hint { color: palette(placeholder-text); }
+#banner { background: #FFF4D6; border: 1px solid #E9C46A; border-radius: 10px; color: #4A3B00; }
+QPushButton#segFirst, QPushButton#segMid, QPushButton#segLast {
+  padding: 7px 10px; border: 1px solid palette(mid); background: palette(button); }
+QPushButton#segFirst { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+QPushButton#segLast { border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+QPushButton#segFirst:checked, QPushButton#segMid:checked, QPushButton#segLast:checked {
+  background: palette(highlight); color: palette(highlighted-text); border-color: palette(highlight); }
+"""
+
+
+class Panel(QMainWindow):
+    def __init__(self, cfg: Config, config_path: Path | None) -> None:
+        super().__init__()
+        self.cfg = cfg
+        self.config_path = config_path
+        self.tr_ = Tr(ui_lang(cfg.ui.language, cfg.session.mine))
+        self.core = CoreController(config_path)
+        self.restart_needed: list[str] = []
+        self._syncers: list[Callable[[], None]] = []
+        self._hist_ver = 0
+        self._hist: dict[int, dict[str, Any]] = {}
+        self._hist_open: dict[str, Any] | None = None
+        self._last_backend = cfg.mt.backend if cfg.mt.backend != "none" else "local"
+        self._quitting = False
+        self.setWindowTitle("CallSubs")
+        self.setMinimumSize(860, 600)
+        self.resize(980, 700)
+        self.setStyleSheet(STYLE)
+        self._build()
+        self._build_tray()
+        self.save_timer = QTimer(self)
+        self.save_timer.setSingleShot(True)
+        self.save_timer.timeout.connect(self._save_now)
+        self.poll_timer = QTimer(self)
+        self.poll_timer.timeout.connect(self.poll)
+        self.poll_timer.start(500)
+
+    # ================================================================== layout
+
+    def _build(self) -> None:
+        t = self.tr_
+        root = QWidget()
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        # ---- header: switch + state
+        header = QFrame()
+        header.setObjectName("header")
+        hl = QHBoxLayout(header)
+        hl.setContentsMargins(20, 14, 20, 14)
+        self.switch = Switch(w=72, h=38)
+        self.switch.setToolTip(t("Switch subtitles on or off"))
+        self.switch.toggled.connect(self._on_switch)
+        hl.addWidget(self.switch)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        title = QLabel(t("Subtitles"))
+        title.setObjectName("title")
+        self.state_label = QLabel()
+        self.state_label.setObjectName("state")
+        self.state_label.setTextFormat(Qt.TextFormat.RichText)
+        col.addWidget(title)
+        col.addWidget(self.state_label)
+        hl.addLayout(col, 1)
+        self.hide_btn = QPushButton(t("Hide everything"))
+        self.hide_btn.setCheckable(True)
+        self.hide_btn.setToolTip(t("Hide everything (screen sharing, screenshots)"))
+        self.hide_btn.clicked.connect(lambda on: self.core.send({"cmd": "hide_all", "arg": "on" if on else "off"}))
+        hl.addWidget(self.hide_btn)
+        outer.addWidget(header)
+        # ---- restart banner
+        self.banner = QFrame()
+        self.banner.setObjectName("banner")
+        bl = QHBoxLayout(self.banner)
+        bl.setContentsMargins(14, 8, 10, 8)
+        self.banner_text = QLabel()
+        self.banner_text.setWordWrap(True)
+        bl.addWidget(self.banner_text, 1)
+        rb = QPushButton(t("Restart now"))
+        rb.clicked.connect(self._restart)
+        bl.addWidget(rb)
+        wrap = QWidget()
+        wl = QVBoxLayout(wrap)
+        wl.setContentsMargins(16, 10, 16, 0)
+        wl.addWidget(self.banner)
+        self.banner_wrap = wrap
+        wrap.hide()
+        outer.addWidget(wrap)
+        # ---- body: sidebar + pages
+        body = QHBoxLayout()
+        body.setSpacing(0)
+        self.nav = QListWidget()
+        self.nav.setObjectName("sidebar")
+        self.nav.setFixedWidth(210)
+        self.pages = QStackedWidget()
+        body.addWidget(self.nav)
+        body.addWidget(self.pages, 1)
+        outer.addLayout(body, 1)
+        self.setCentralWidget(root)
+        for name, icon, build in [
+            ("Home", "go-home", self._page_home),
+            ("Session text", "text-x-generic", self._page_text),
+            ("Appearance", "preferences-desktop-theme", self._page_look),
+            ("Translation", "accessories-dictionary", self._page_translation),
+            ("Recognition", "audio-input-microphone", self._page_asr),
+            ("My speech", "audio-input-microphone", self._page_mic),
+            ("Suggestions", "dialog-information", self._page_assist),
+            ("Sharing & keys", "video-display", self._page_share),
+            ("Session log", "document-save", self._page_log),
+            ("System", "preferences-system", self._page_system),
+        ]:
+            it = QListWidgetItem(QIcon.fromTheme(icon), t(name))
+            self.nav.addItem(it)
+            self.pages.addWidget(self._scroll(build()))
+        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.nav.setCurrentRow(0)
+        self._sync_all()
+
+    def _scroll(self, w: QWidget) -> QScrollArea:
+        sa = QScrollArea()
+        sa.setWidgetResizable(True)
+        sa.setFrameShape(QFrame.Shape.NoFrame)
+        w.setObjectName("page")
+        sa.setWidget(w)
+        return sa
+
+    def _page(self) -> tuple[QWidget, QVBoxLayout]:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        v.setContentsMargins(20, 16, 20, 20)
+        v.setSpacing(14)
+        return w, v
+
+    def _hint(self, text: str) -> QLabel:
+        lab = QLabel(text)
+        lab.setObjectName("hint")
+        lab.setWordWrap(True)
+        return lab
+
+    # ================================================================== bound controls
+
+    def _changed(self, path: str, value: Any) -> bool:
+        try:
+            set_path(self.cfg, path, value)
+        except ValidationError:
+            self.statusBar().showMessage(self.tr_("Invalid value") + f": {path}", 4000)
+            return False
+        self.save_timer.start(350)
+        return True
+
+    def check(self, path: str, text: str) -> QCheckBox:
+        cb = QCheckBox(self.tr_(text))
+        cb.toggled.connect(lambda on: self._changed(path, on))
+        self._syncers.append(lambda: self._quiet(cb, lambda: cb.setChecked(bool(get_path(self.cfg, path)))))
+        return cb
+
+    def combo(self, path: str, items: list[tuple[Any, str]],
+              on_change: Callable[[Any], None] | None = None) -> QComboBox:
+        c = QComboBox()
+        for value, text in items:
+            c.addItem(self.tr_(text), value)
+
+        def sync() -> None:
+            v = get_path(self.cfg, path)
+            if c.findData(v) < 0:
+                c.addItem(str(v), v)
+            c.setCurrentIndex(c.findData(v))
+
+        def changed(_i: int) -> None:
+            if self._changed(path, c.currentData()) and on_change is not None:
+                on_change(c.currentData())
+
+        c.currentIndexChanged.connect(changed)
+        self._syncers.append(lambda: self._quiet(c, sync))
+        return c
+
+    def spin(self, path: str, lo: float, hi: float, step: float = 1, decimals: int = 0,
+             suffix: str = "") -> QSpinBox | QDoubleSpinBox:
+        s: QSpinBox | QDoubleSpinBox
+        if decimals:
+            s = QDoubleSpinBox()
+            s.setDecimals(decimals)
+        else:
+            s = QSpinBox()
+        s.setRange(lo, hi)  # type: ignore[arg-type]
+        s.setSingleStep(step)  # type: ignore[arg-type]
+        if suffix:
+            s.setSuffix(suffix)
+        s.setKeyboardTracking(False)
+        s.valueChanged.connect(lambda v: self._changed(path, float(v) if decimals else int(v)))
+        self._syncers.append(lambda: self._quiet(s, lambda: s.setValue(get_path(self.cfg, path))))
+        return s
+
+    def color(self, path: str) -> ColorButton:
+        b = ColorButton(str(get_path(self.cfg, path)))
+        b.changed.connect(lambda c: self._changed(path, c))
+        self._syncers.append(lambda: b.set_color(str(get_path(self.cfg, path))))
+        return b
+
+    def line(self, path: str) -> QLineEdit:
+        e = QLineEdit()
+        e.editingFinished.connect(lambda: self._changed(path, e.text().strip()))
+        self._syncers.append(lambda: self._quiet(e, lambda: e.setText(str(get_path(self.cfg, path)))))
+        return e
+
+    def _bind_opacity(self, slider: QSlider, path: str) -> None:
+        def changed(val: int) -> None:
+            self._changed(path, with_alpha(str(get_path(self.cfg, path)), val / 100))
+
+        def sync() -> None:
+            slider.setValue(round(bg_alpha(str(get_path(self.cfg, path))) * 100))
+
+        slider.valueChanged.connect(changed)
+        self._syncers.append(lambda: self._quiet(slider, sync))
+
+    @staticmethod
+    def _quiet(w: QWidget, fn: Callable[[], None]) -> None:
+        w.blockSignals(True)
+        try:
+            fn()
+        finally:
+            w.blockSignals(False)
+
+    def _sync_all(self) -> None:
+        for s in self._syncers:
+            s()
+
+    def _form(self, card: Card) -> QFormLayout:
+        f = QFormLayout()
+        f.setHorizontalSpacing(18)
+        f.setVerticalSpacing(10)
+        f.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        card.add(f)
+        return f
+
+    # ================================================================== pages
+
+    def _page_home(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        # --- status
+        st = Card(t("Status"))
+        self.steps = StepList(t)
+        st.add(self.steps)
+        row = QHBoxLayout()
+        self.sound_label = QLabel(t("Sound"))
+        self.meter = LevelMeter()
+        self.speech_label = QLabel("")
+        self.speech_label.setObjectName("hint")
+        row.addWidget(self.sound_label)
+        row.addWidget(self.meter, 1)
+        row.addWidget(self.speech_label)
+        st.add(row)
+        self.error_label = QLabel()
+        self.error_label.setWordWrap(True)
+        self.error_label.setStyleSheet(f"color: {BAD}")
+        self.error_label.hide()
+        st.add(self.error_label)
+        v.addWidget(st)
+        # --- languages and mode
+        lang = Card(t("Languages"))
+        f = self._form(lang)
+        their_items: list[tuple[Any, str]] = [("auto", t("Auto-detect"))] + [(c, f"{n} ({c})") for c, n in LANGS]
+        mine_items: list[tuple[Any, str]] = [(c, f"{n} ({c})") for c, n in LANGS]
+        self.their_combo = self.combo("session.their", their_items)
+        self.mine_combo = self.combo("session.mine", mine_items)
+        swap = QPushButton("⇄")
+        swap.setFixedWidth(44)
+        swap.setToolTip(t("swap languages"))
+        swap.clicked.connect(self._swap_langs)
+        lr = QHBoxLayout()
+        lr.addWidget(self.their_combo, 1)
+        lr.addWidget(swap)
+        lr.addWidget(self.mine_combo, 1)
+        lab = QLabel(f"{t('They speak')}  →  {t('I read')}")
+        f.addRow(lab)
+        f.addRow(lr)
+        self.mode = Segmented([("translate", t("Translate"), ""), ("none", t("Subtitles only (no translation)"), "")])
+        self.mode.changed.connect(self._set_mode)
+        self._syncers.append(lambda: self.mode.set_value("none" if self.cfg.mt.backend == "none" else "translate"))
+        f.addRow(t("Mode"), self.mode)
+        v.addWidget(lang)
+        # --- display
+        disp = Card(t("Show on screen"))
+        self.scope_seg = Segmented([(s, t(SCOPE_TEXT[s][0]), t(SCOPE_TEXT[s][1])) for s in SCOPES])
+        self.scope_seg.changed.connect(self._set_scope)
+        self._syncers.append(lambda: self.scope_seg.set_value(self.cfg.overlay.incoming.scope))
+        disp.add(self.scope_seg)
+        self.scope_hint = self._hint(t(SCOPE_TEXT[self.cfg.overlay.incoming.scope][1]))
+        disp.add(self.scope_hint)
+        f = self._form(disp)
+        fades: list[tuple[Any, str]] = [(x, t("Never") if x == 0 else t("after {n} s of silence", n=int(x)))
+                                        for x in FADES]
+        f.addRow(t("Subtitles disappear"), self.combo("segment.fade_after_sec", fades))
+        legend = QLabel()
+        legend.setTextFormat(Qt.TextFormat.RichText)
+        self._syncers.append(lambda: legend.setText(self._legend()))
+        f.addRow(t("Colours"), legend)
+        ex = QPushButton(t("Show example"))
+        ex.clicked.connect(lambda: self.core.send({"cmd": "preview"}))
+        f.addRow("", ex)
+        v.addWidget(disp)
+        # --- source
+        src = Card(t("Their voice from"))
+        f = self._form(src)
+        f.addRow(self.combo("audio.incoming_source", self._sources()))
+        v.addWidget(src)
+        v.addStretch(1)
+        return w
+
+    def _page_text(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        txt = Card(t("Current session"))
+        legend = QLabel()
+        legend.setTextFormat(Qt.TextFormat.RichText)
+        self._syncers.append(lambda: legend.setText(self._legend()))
+        txt.add(legend)
+        self.transcript = QTextBrowser()
+        self.transcript.setMinimumHeight(460)
+        self.transcript.setOpenLinks(False)
+        self.transcript.setStyleSheet("QTextBrowser { background: #1E1F22; color: #E8E8E8; border-radius: 8px;"
+                                      " padding: 6px; font-size: 15px; }")
+        txt.add(self.transcript, stretch=1)
+        v.addWidget(txt, 1)
+        return w
+
+    def _legend(self) -> str:
+        t = self.tr_
+        s = self.cfg.overlay.incoming
+        return (f"<span style='background:#202020; padding:2px 6px; color:{s.refined_color}'>■ {t('refined text')}"
+                f"</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; color:{s.color}'>■ "
+                f"{t('fast text')}</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; "
+                f"color:{s.color}'><i>{t('still changing')}</i></span>")
+
+    def _sources(self) -> list[tuple[Any, str]]:
+        t = self.tr_
+        items: list[tuple[Any, str]] = [("default", t("Default output"))]
+        try:
+            from callsubs.audio.devices import list_devices_sync
+
+            devs = list_devices_sync()
+            items += [(d.name, f"{t('Sound')}: {d.description}") for d in devs.sinks]
+            items += [(f"app:{a.app_name}", f"{t('Only this app')}: {a.app_name}") for a in devs.apps]
+        except Exception:
+            pass
+        return items
+
+    def _mics(self) -> list[tuple[Any, str]]:
+        items: list[tuple[Any, str]] = [("default", self.tr_("Default microphone"))]
+        try:
+            from callsubs.audio.devices import list_devices_sync
+
+            items += [(d.name, d.description) for d in list_devices_sync().sources
+                      if not d.name.endswith(".monitor")]
+        except Exception:
+            pass
+        return items
+
+    def _page_look(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        gen = Card(t("Font"))
+        f = self._form(gen)
+        fc = QFontComboBox()
+        fc.setCurrentFont(QFont(self.cfg.overlay.font_family.split(",")[0].strip()))
+        fc.currentFontChanged.connect(
+            lambda font: self._changed("overlay.font_family", f"{font.family()}, Noto Sans, sans-serif"))
+        f.addRow(t("Font"), fc)
+        v.addWidget(gen)
+        lanes = [("incoming", "Their speech (my language)"), ("outgoing", "My speech (their language)"),
+                 ("assist", "Reply suggestions")]
+        sel = Segmented([(ln, t(title), "") for ln, title in lanes])
+        v.addWidget(sel)
+        stack = QStackedWidget()
+        for lane, title in lanes:
+            stack.addWidget(self._lane_card(lane, title))
+        sel.changed.connect(lambda ln: stack.setCurrentIndex([x for x, _ in lanes].index(ln)))
+        sel.set_value("incoming")
+        v.addWidget(stack)
+        v.addStretch(1)
+        return w
+
+    def _lane_card(self, lane: str, title: str) -> Card:
+        t = self.tr_
+        p = f"overlay.{lane}"
+        c = Card(t(title))
+        f = self._form(c)
+        f.addRow(self.check(f"{p}.visible", "Visible"))
+        f.addRow(t("Font size"), self.spin(f"{p}.font_px", 10, 120, 1, suffix=" px"))
+        colors = QHBoxLayout()
+        colors.addWidget(self.color(f"{p}.color"))
+        if lane != "assist":
+            colors.addSpacing(10)
+            colors.addWidget(QLabel(t("Refined text colour")))
+            colors.addWidget(self.color(f"{p}.refined_color"))
+        colors.addStretch(1)
+        f.addRow(t("Fast text colour"), colors)
+        op = QSlider(Qt.Orientation.Horizontal)
+        op.setRange(0, 100)
+        self._bind_opacity(op, f"{p}.background")
+        f.addRow(t("Background opacity"), op)
+        if lane != "assist":
+            f.addRow(self.check(f"{p}.show_source", "Show the original under the translation"))
+            f.addRow(t("Original font size"), self.spin(f"{p}.source_font_px", 8, 80, 1, suffix=" px"))
+            f.addRow(self.check(f"{p}.show_previous", "Show the previous phrase (dimmed)"))
+        f.addRow(self.check(f"{p}.label", "Language tag (EN ⟵ RU)"))
+        f.addRow(t("Position"), self.combo(f"{p}.anchor", [("bottom", "Bottom"), ("top", "Top")]))
+        f.addRow(t("Distance from the edge, %"), self.spin(f"{p}.margin_pct", 0, 90, 1, 0, " %"))
+        f.addRow(t("Width, % of the screen"), self.spin(f"{p}.max_width_pct", 20, 100, 5, 0, " %"))
+        mons: list[tuple[Any, str]] = [("focused", "Where the mouse is"), ("primary", "Primary")]
+        mons += [(scr.name(), scr.name()) for scr in QGuiApplication.screens()]
+        f.addRow(t("Monitor"), self.combo(f"{p}.monitor", mons))
+        f.addRow(t("Lines (phrase / sentence)"), self.spin(f"{p}.max_lines", 1, 10))
+        if lane != "assist":
+            f.addRow(t("Lines (turn / everything)"), self.spin(f"{p}.turn_max_lines", 1, 30))
+            f.addRow(t("A turn ends after silence, s"), self.spin(f"{p}.turn_gap_sec", 1, 600, 1, 1))
+            ex = QPushButton(t("Show example"))
+            ex.clicked.connect(lambda _c=False, ln=lane: self.core.send({"cmd": "preview", "lane": ln}))
+            f.addRow("", ex)
+        return c
+
+    def _page_translation(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Fast translation"))
+        f = self._form(c)
+        engines: list[tuple[Any, str]] = [
+            ("local", "Local (Hy-MT2) — fast, free, private"), ("none", "None — subtitles only"),
+            ("hybrid", "Hybrid: local + Claude for finals"), ("claude-cli", "Claude session (claude CLI)"),
+            ("claude-api", "Claude API (key)"), ("auto", "Auto")]
+        f.addRow(t("Engine"), self.combo("mt.backend", engines,
+                                         lambda val: setattr(self, "_last_backend", val) if val != "none" else None))
+        local = [(n, n) for n in models.REGISTRY if n.startswith(("hy-mt2", "translategemma"))]
+        f.addRow(t("Local model"), self.combo("mt.local.model", local))
+        f.addRow(t("Update partial translations every, ms (GPU)"), self.spin("mt.debounce_ms_local_gpu", 0, 2000, 10))
+        f.addRow(t("Context: previous phrases"), self.spin("mt.context_turns", 0, 10))
+        f.addRow(self.check("mt.translate_outgoing_partials", "Translate my partial speech"))
+        v.addWidget(c)
+        r = Card(t("Careful pass"))
+        f = self._form(r)
+        f.addRow(self.check("mt.refine.enabled", "Re-translate finished sentences carefully and replace them"))
+        f.addRow(t("Engine"), self.combo("mt.refine.backend", [
+            ("auto", "Auto"), ("local", "Same local model with more context"),
+            ("assist", "Suggestion model (Qwen3-4B) as editor"), ("claude-cli", "Claude session (subscription)"),
+            ("claude-api", "Claude API (key)")]))
+        f.addRow(t("Wait before refining the newest sentence, s"), self.spin("mt.refine.settle_sec", 0, 30, 0.5, 1))
+        f.addRow(t("Max block size, characters"), self.spin("mt.refine.max_chars", 50, 4000, 50))
+        f.addRow(t("Context: earlier refined blocks"), self.spin("mt.refine.context_blocks", 0, 10))
+        r.add(self._hint(t("Works in the Phrase, Turn and Everything modes.")))
+        legend = QLabel()
+        legend.setTextFormat(Qt.TextFormat.RichText)
+        self._syncers.append(lambda: legend.setText(self._legend()))
+        r.add(legend)
+        v.addWidget(r)
+        v.addStretch(1)
+        return w
+
+    def _page_asr(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Recognition"))
+        f = self._form(c)
+        f.addRow(t("Device"), self.combo("asr.device", [("auto", "Automatic"), ("cuda", "NVIDIA GPU (CUDA)"),
+                                                        ("cpu", "CPU")]))
+        f.addRow(t("Recognition step on the GPU, ms"), self.combo("asr.gpu_chunk_ms", [
+            (80, "80"), (160, "160"), (320, "320")]))
+        f.addRow("", self._hint(t("smaller = earlier words, more load")))
+        f.addRow(t("Voice detection sensitivity"), self.spin("vad.threshold", 0.05, 0.95, 0.05, 2))
+        f.addRow(t("Pause that ends a phrase, ms"), self.spin("vad.pause_ms", 100, 5000, 50))
+        f.addRow(t("Pause after a finished sentence, ms"), self.spin("vad.sentence_pause_ms", 100, 5000, 50))
+        f.addRow(t("Longest phrase, s"), self.spin("segment.max_utt_sec", 2, 60, 1, 1))
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
+
+    def _page_mic(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("My speech"))
+        f = self._form(c)
+        f.addRow(self.check("session.outgoing_enabled", "Translate my speech for the other side"))
+        f.addRow("", self._hint(t("While this is off the microphone is not opened at all: nothing is recorded "
+                                  "or analysed.")))
+        f.addRow(t("Microphone"), self.combo("audio.mic", self._mics()))
+        f.addRow(self.check("audio.bleed_filter", "Hide my lane when it hears the other side (echo filter)"))
+        f.addRow(t("Mic gate while they speak, dBFS"), self.spin("audio.mic_gate_dbfs", -90, 0, 1, 1))
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
+
+    def _page_assist(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Suggestions"))
+        f = self._form(c)
+        f.addRow(self.check("assist.enabled", "Suggest short replies (local model, visible only to me)"))
+        f.addRow(t("Suggestion language"), self.combo("assist.language", [("mine", "Mine"), ("their", "Theirs")]))
+        f.addRow(t("Show for, s"), self.spin("assist.show_sec", 3, 600, 1, 1))
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
+
+    def _page_share(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Sharing & keys"))
+        f = self._form(c)
+        f.addRow(self.check("share_mode.auto_detect", "Detect screen sharing automatically"))
+        f.addRow(t("While sharing"), self.combo("share_mode.auto_action", [("share", "Apply the sharing preset"),
+                                                                            ("hide_all", "Hide everything")]))
+        v.addWidget(c)
+        k = Card(t("Hotkeys"))
+        f = self._form(k)
+        for key, label in [("toggle_incoming", "Toggle their lane"), ("toggle_outgoing", "Toggle my lane"),
+                           ("share_mode", "Sharing preset"), ("hide_all", "Hide all"),
+                           ("scope", "Next display mode"), ("assist", "Suggestions on/off"),
+                           ("pause", "Pause"), ("quit", "Quit")]:
+            f.addRow(t(label), self.line(f"hotkeys.{key}"))
+        k.add(self._hint(t("Hotkeys apply after a restart.")))
+        v.addWidget(k)
+        v.addStretch(1)
+        return w
+
+    def _page_log(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("Session log"))
+        f = self._form(c)
+        f.addRow(self.check("session.save_transcript", "Save the text (recognised, fast and refined translation, "
+                                                       "timings)"))
+        f.addRow(self.check("session.save_audio", "Save the sound of the other side"))
+        f.addRow(t("Keep sessions, days (0 = forever)"), self.spin("session.keep_days", 0, 3650))
+        c.add(self._hint(t("Stays on this computer. Nothing is written unless enabled here.")))
+        row = QHBoxLayout()
+        b1 = QPushButton(t("Open sessions folder"))
+        b1.clicked.connect(self._open_sessions)
+        b2 = QPushButton(t("Open the app log"))
+        b2.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(core_log_path()))))
+        row.addWidget(b1)
+        row.addWidget(b2)
+        row.addStretch(1)
+        c.add(row)
+        self.session_label = self._hint("")
+        c.add(self.session_label)
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
+
+    def _page_system(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        c = Card(t("System"))
+        f = self._form(c)
+        f.addRow(t("Keep models loaded after switching off, min"), self.spin("ui.keep_warm_min", 0, 600, 1, 1))
+        f.addRow(self.check("ui.startup_notice", "Show start-up progress on screen"))
+        f.addRow(self.check("ui.close_to_tray", "Closing the window keeps subtitles running (tray icon)"))
+        f.addRow(t("Interface language"), self.combo("ui.language", [("auto", "Auto"), ("ru", "Русский"),
+                                                                      ("en", "English")]))
+        doc = QPushButton(t("Check the system"))
+        doc.clicked.connect(self._doctor)
+        f.addRow("", doc)
+        v.addWidget(c)
+        v.addStretch(1)
+        return w
+
+    # ================================================================== actions
+
+    def _swap_langs(self) -> None:
+        their, mine = self.cfg.session.their, self.cfg.session.mine
+        if their == "auto":
+            their = self.cfg.session.their_default
+        with contextlib.suppress(ValidationError):
+            self.cfg.session.their, self.cfg.session.mine = mine, their
+        self._sync_all()
+        self.save_timer.start(350)
+
+    def _set_mode(self, mode: str) -> None:
+        self._changed("mt.backend", "none" if mode == "none" else self._last_backend)
+        self._sync_all()
+
+    def _set_scope(self, scope: str) -> None:
+        self._changed("overlay.incoming.scope", scope)
+        self.core.send({"cmd": "scope", "arg": scope, "lane": "incoming"})
+        self.scope_hint.setText(self.tr_(SCOPE_TEXT[scope][1]))
+
+    def _save_now(self) -> None:
+        save_config(self.cfg, self.config_path)
+        self.statusBar().showMessage(self.tr_("Saved"), 1500)
+        if self.core.running:
+            r = self.core.send({"cmd": "reload"}, 2.0)
+            if r is not None and r.get("ok"):
+                self.restart_needed = sorted(set(self.restart_needed) | set(r.get("restart_needed") or []))
+        self._show_banner()
+        self.scope_hint.setText(self.tr_(SCOPE_TEXT[self.cfg.overlay.incoming.scope][1]))
+
+    def _show_banner(self) -> None:
+        if self.restart_needed and self.core.running:
+            self.banner_text.setText(self.tr_("Settings saved. Some changes need a restart of the subtitles:")
+                                     + " " + ", ".join(self.restart_needed))
+            self.banner_wrap.show()
+        else:
+            self.banner_wrap.hide()
+
+    def _restart(self) -> None:
+        self.restart_needed = []
+        self._show_banner()
+        self._hist.clear()
+        self._hist_ver = 0
+        self.core.restart()
+        self.poll()
+
+    def _on_switch(self, on: bool) -> None:
+        if on:
+            self.restart_needed = []
+            self._hist.clear()
+            self._hist_ver = 0
+            if self.save_timer.isActive():
+                self.save_timer.stop()
+                self._save_now()
+            self.core.switch_on()
+        else:
+            self.core.switch_off(self.cfg.ui.keep_warm_min)
+        self.poll()
+
+    def _open_sessions(self) -> None:
+        from callsubs.sessionlog import sessions_dir
+
+        d = sessions_dir()
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
+
+    def _doctor(self) -> None:
+        from PySide6.QtCore import QProcess
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.tr_("Check the system"))
+        dlg.resize(760, 520)
+        lay = QVBoxLayout(dlg)
+        out = QPlainTextEdit()
+        out.setReadOnly(True)
+        out.setFont(QFont("monospace"))
+        lay.addWidget(out)
+        close = QPushButton(self.tr_("Close"))
+        close.clicked.connect(dlg.accept)
+        lay.addWidget(close)
+        p = QProcess(dlg)
+        p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        p.readyReadStandardOutput.connect(lambda: out.appendPlainText(
+            bytes(p.readAllStandardOutput().data()).decode(errors="replace").rstrip()))
+        p.start(sys.executable, ["-m", "callsubs", "doctor"])
+        dlg.exec()
+        if p.state() != QProcess.ProcessState.NotRunning:
+            p.kill()
+
+    # ================================================================== polling / state
+
+    def first_poll(self) -> None:
+        self.poll()
+
+    def poll(self) -> None:
+        st = self.core.poll(self.cfg.ui.keep_warm_min)
+        state = self.core.state
+        self.switch.set_quiet(self.core.switch_checked)
+        self.switch.busy = state in ("starting", "stopping")
+        self.switch.update()
+        self.poll_timer.setInterval(400 if state in ("starting", "stopping") else 1000)
+        t = self.tr_
+        color = STATE_COLORS.get(state, MUTED)
+        parts = [f"<span style='color:{color}; font-weight:600'>● {t(STATE_TEXT.get(state, state))}</span>"]
+        if st is not None:
+            s = self.cfg.session
+            parts.append(f"{s.their.upper()} → {s.mine.upper()}")
+            if st.get("translator"):
+                parts.append(t(TRANSLATOR_TEXT.get(str(st["translator"]), str(st["translator"]))))
+            up = st.get("startup") or {}
+            if state == "starting" and up.get("elapsed_ms") is not None:
+                parts.append(f"{up['elapsed_ms'] / 1000:.1f} s")
+            self.steps.set_steps(list(up.get("steps") or []), list(up.get("warnings") or []))
+            lv = (st.get("levels") or {}).get("incoming")
+            sp = bool((st.get("speaking") or {}).get("incoming"))
+            if lv is not None:
+                self.meter.set_level(float(lv), sp)
+                self.speech_label.setText(t("speech") if sp else t("silence"))
+            self.hide_btn.setChecked(bool(st.get("hidden_all")))
+            if st.get("session_log"):
+                self.session_label.setText(str(st["session_log"]))
+            if state in ("on", "paused"):
+                self._poll_history()
+        else:
+            self.meter.set_level(-120, False)
+            self.speech_label.setText("")
+        self.state_label.setText(" &nbsp;·&nbsp; ".join(parts))
+        self.error_label.setVisible(state == "error")
+        self.error_label.setText(self.core.error)
+        self._show_banner()
+        self._update_tray(state)
+
+    def _poll_history(self) -> None:
+        h = self.core.send({"cmd": "history", "lane": "incoming", "since": self._hist_ver}, 0.5)
+        if h is None or not h.get("ok"):
+            return
+        changed = bool(h.get("items")) or h.get("open") != self._hist_open
+        for it in h.get("items") or []:
+            self._hist[int(it["n"])] = it
+        self._hist_ver = int(h.get("ver") or self._hist_ver)
+        self._hist_open = h.get("open")
+        if changed:
+            self._render_history()
+
+    def _render_history(self) -> None:
+        s = self.cfg.overlay.incoming
+        rows = []
+        for n in sorted(self._hist)[-400:]:
+            it = self._hist[n]
+            if it.get("refined") == "":
+                continue  # merged into the previous refined block
+            refined = it.get("refined")
+            text = html.escape(refined if refined is not None else (it.get("fast") or it.get("src") or ""))
+            color = s.refined_color if refined is not None else s.color
+            src = html.escape(it.get("src") or "")
+            src_html = f"<div style='color:#9AA0A6; font-size:11px'>{src}</div>" \
+                if src and src != text and self.cfg.mt.backend != "none" else ""
+            rows.append(f"<div style='margin:2px 0 8px 0'><span style='color:{color}'>{text}</span>{src_html}</div>")
+        op = self._hist_open
+        if op and (op.get("text") or op.get("src")):
+            rows.append(f"<div><i style='color:{s.color}'>{html.escape(op.get('text') or op.get('src') or '')}"
+                        "</i></div>")
+        bar = self.transcript.verticalScrollBar()
+        at_end = bar.value() >= bar.maximum() - 8
+        self.transcript.setHtml("".join(rows) or f"<span style='color:{MUTED}'>…</span>")
+        if at_end:
+            bar.setValue(bar.maximum())
+
+    # ================================================================== tray / window
+
+    def _build_tray(self) -> None:
+        self.tray: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        t = self.tr_
+        tray = QSystemTrayIcon(tray_icon(MUTED), self)
+        menu = QMenu()
+        self.tray_toggle = QAction(t("Subtitles"), menu)
+        self.tray_toggle.setCheckable(True)
+        self.tray_toggle.triggered.connect(lambda on: self.switch.click() if on != self.switch.isChecked() else None)
+        menu.addAction(self.tray_toggle)
+        hide = QAction(t("Hide everything"), menu)
+        hide.triggered.connect(lambda: self.hide_btn.click())
+        menu.addAction(hide)
+        sub = menu.addMenu(t("Display mode"))
+        for s in SCOPES:
+            a = QAction(t(SCOPE_TEXT[s][0]), sub)
+            a.triggered.connect(lambda _c=False, sc=s: self._scope_from_tray(sc))
+            sub.addAction(a)
+        menu.addSeparator()
+        show = QAction(t("Show window"), menu)
+        show.triggered.connect(self.bring_up)
+        menu.addAction(show)
+        quit_ = QAction(t("Quit CallSubs"), menu)
+        quit_.triggered.connect(self.quit_all)
+        menu.addAction(quit_)
+        tray.setContextMenu(menu)
+        tray.activated.connect(lambda reason: self.bring_up()
+                               if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
+        tray.setToolTip("CallSubs")
+        tray.show()
+        self.tray = tray
+        self._tray_menu = menu
+
+    def _scope_from_tray(self, scope: str) -> None:
+        self._set_scope(scope)
+        self._sync_all()
+
+    def _update_tray(self, state: str) -> None:
+        if self.tray is None:
+            return
+        self.tray.setIcon(tray_icon(STATE_COLORS.get(state, MUTED)))
+        self.tray.setToolTip(f"CallSubs — {self.tr_(STATE_TEXT.get(state, state))}")
+        self.tray_toggle.setChecked(self.core.switch_checked)
+
+    def bring_up(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def closeEvent(self, e: Any) -> None:
+        if self._quitting:
+            e.accept()
+            return
+        if self.tray is not None and self.cfg.ui.close_to_tray and self.core.running:
+            e.ignore()
+            self.hide()
+            self.tray.showMessage("CallSubs", self.tr_("CallSubs keeps running in the tray."),
+                                  QSystemTrayIcon.MessageIcon.Information, 2500)
+            return
+        e.accept()
+        self.quit_all()
+
+    def quit_all(self) -> None:
+        self._quitting = True
+        if self.save_timer.isActive():
+            self.save_timer.stop()
+            self._save_now()
+        if self.core.running or self.core.state == "stopping":
+            self.core.stop()
+            if self.core.proc is not None:
+                with contextlib.suppress(Exception):
+                    self.core.proc.wait(timeout=8)
+        if self.tray is not None:
+            self.tray.hide()
+        QApplication.quit()

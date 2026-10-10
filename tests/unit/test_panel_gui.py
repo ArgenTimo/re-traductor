@@ -1,0 +1,72 @@
+"""Control panel window, offscreen (``-m gui``): builds, binds settings to config.toml and
+reacts to the core state."""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.gui
+
+
+@pytest.fixture
+def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from callsubs.config import Config
+    from callsubs.gui import panel as panel_mod
+
+    monkeypatch.setattr(panel_mod.Panel, "_sources", lambda self: [("default", "Default output")])
+    monkeypatch.setattr(panel_mod.Panel, "_mics", lambda self: [("default", "Default microphone")])
+    app = QApplication.instance() or QApplication(["test"])
+    w = panel_mod.Panel(Config(), None)
+    yield w
+    w.poll_timer.stop()
+    w._quitting = True
+    w.close()
+    app.processEvents()
+
+
+def test_builds_all_pages_in_russian(panel: Any) -> None:
+    assert panel.pages.count() == panel.nav.count() == 10
+    assert panel.nav.item(0).text() == "Главная"
+    panel.poll()  # no core running
+    assert panel.core.state == "off" and not panel.switch.isChecked()
+    assert "Выключено" in panel.state_label.text()
+
+
+def test_display_mode_is_saved_without_freezing_defaults(panel: Any) -> None:
+    from callsubs import paths
+    from callsubs.config import load_config
+
+    panel.scope_seg.buttons["all"].click()
+    panel._save_now()
+    text = paths.config_file().read_text()
+    assert 'scope = "all"' in text and "font_px" not in text
+    assert load_config().overlay.incoming.scope == "all"
+
+
+def test_subtitles_only_mode_remembers_the_engine(panel: Any) -> None:
+    panel.cfg.mt.backend = "local"
+    panel._last_backend = "local"
+    panel.mode.buttons["none"].click()
+    assert panel.cfg.mt.backend == "none"
+    panel.mode.buttons["translate"].click()
+    assert panel.cfg.mt.backend == "local"
+
+
+def test_invalid_value_is_rejected(panel: Any) -> None:
+    assert not panel._changed("vad.threshold", 5.0)
+    assert panel.cfg.vad.threshold == 0.5
+
+
+def test_history_renders_refined_and_fast(panel: Any) -> None:
+    panel._hist = {0: {"n": 0, "src": "a", "fast": "быстро", "refined": "точно", "done": True},
+                   1: {"n": 1, "src": "b", "fast": "ещё быстро", "refined": None, "done": False}}
+    panel._render_history()
+    html = panel.transcript.toHtml()
+    assert "точно" in html and "ещё быстро" in html and "быстро</" not in html.split("точно")[0]
+    assert os.environ["QT_QPA_PLATFORM"] == "offscreen"

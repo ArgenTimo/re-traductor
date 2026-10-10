@@ -146,7 +146,7 @@ class MtRefineConfig(_Section):
 
 
 class MtConfig(_Section):
-    backend: TranslatorName = "auto"
+    backend: TranslatorName = "local"  # free and private by default; auto may pick Claude (DL-45)
     context_turns: int = Field(2, ge=0, le=10)
     debounce_ms_local: int = Field(250, ge=0)
     debounce_ms_local_gpu: int = Field(100, ge=0)  # translation takes ~0.15 s on a GPU: update more often

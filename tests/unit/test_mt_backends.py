@@ -131,7 +131,7 @@ async def test_claude_cli_persistent_process(fake_claude: Path, tmp_path: Path) 
 
 
 async def test_auto_mode_resolution(fake_claude: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    cfg = Config(mt={"claude_cli": {"bin": str(fake_claude)}})  # type: ignore[arg-type]
+    cfg = Config(mt={"backend": "auto", "claude_cli": {"bin": str(fake_claude)}})  # type: ignore[arg-type]
     monkeypatch.setattr(hybrid, "local_available", lambda c: True)
     assert (await hybrid.resolve_mode(cfg)).mode == "hybrid"
     monkeypatch.setenv("FAKE_LOGGED", "0")

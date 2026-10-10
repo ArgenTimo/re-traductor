@@ -49,7 +49,11 @@ def careful_messages(job: RefineJob, dst: str) -> list[dict[str, str]]:
         ctx = "\n".join(f"{s}\n→ {t}" for s, t in job.context)
         msgs.append({"role": "user", "content": f"Earlier in the conversation (already translated):\n{ctx}"})
         msgs.append({"role": "assistant", "content": "Understood."})
-    msgs.append({"role": "user", "content": job.src})
+    user = job.src
+    if job.fast:
+        user = (f"Source:\n{job.src}\n\nQuick draft translation (may contain mistakes):\n{job.fast}\n\n"
+                f"Write the corrected {languages.name(dst)} translation of the source.")
+    msgs.append({"role": "user", "content": user})
     return msgs
 
 

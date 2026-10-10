@@ -602,6 +602,8 @@ class SubtitleStore:
                 "max_lines": self.cfg.overlay.assist.max_lines}
 
     def show_assist(self, text: str) -> None:
+        if self.paused:
+            return  # switched off: a suggestion that was still being generated is dropped
         self.assist_text = text
         self.assist_at = self.clock()
         if self.assist_on:

@@ -9,6 +9,7 @@
 | Интеграционные | Конвейер на WAV-фикстурах: WAV → (эмуляция захвата с темпом 1x) → события overlay; проверка последовательности `sub`/`final`/`clear` | `FakeCapture` читает WAV, `RecordingOverlay` пишет JSONL |
 | Аудио-интеграция | Реальный PipeWire: воспроизвести WAV в null-sink, захватить монитор | `pw-play` + `pactl load-module module-null-sink`, помечено `@pytest.mark.pipewire` |
 | Overlay | Скриншот-тесты бэкенда `x11` под `Xvfb` + композитор; `layershell` — под `sway --headless` (wlroots, `WLR_BACKENDS=headless`) + `grim` | помечено `@pytest.mark.gui` |
+| Панель управления | `tests/unit/test_panel_core.py` — состояние процесса core (старт, пауза «в тепле», перезапуск, зависание) с поддельным сокетом, всегда; `tests/unit/test_panel_gui.py` — окно в Qt `offscreen`: страницы, привязка настроек к config.toml, отказ неверных значений, текст сессии | второе — `@pytest.mark.gui` |
 | Ручные | Чек-лист OVERLAY §6 на KDE Wayland, GNOME Wayland, Sway/Hyprland, X11 | перед релизом |
 
 ## 2. Фикстуры

@@ -375,9 +375,13 @@ class Doctor:
             self.add("system", "runtime dir", "fail", str(e), [f"rm -rf {paths.runtime_dir()} (check who created it)"])
         f = paths.config_file()
         self.add("system", "config", "ok", str(f) if f.is_file() else f"{f} (not created yet — defaults in use)")
-        if self.cfg.session.save_transcript:
-            self.add("system", "transcripts", "warn", f"save_transcript=true: speech text is written to "
-                     f"{paths.transcripts_dir()}")
+        s = self.cfg.session
+        if s.save_transcript or s.save_audio:
+            from callsubs.sessionlog import sessions_dir
+
+            what = " and ".join(x for x, on in (("speech text", s.save_transcript), ("sound", s.save_audio)) if on)
+            self.add("system", "session log", "warn", f"{what} of each session is written to {sessions_dir()} "
+                     f"(kept {s.keep_days or 'forever'} days)")
 
     def run_all(self) -> list[Check]:
         steps: list[Callable[[], None]] = [self.session, self.audio, self.models_and_gpu, self.asr, self.mt,

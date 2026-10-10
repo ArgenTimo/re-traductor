@@ -530,6 +530,8 @@ class App:
             if on:
                 await self._force_end(lane)
         if on:
+            if self.assistant is not None:
+                self.assistant.cancel()
             self.store.clear_all()
         self.store.paused = on
         log.info("paused" if on else "resumed")

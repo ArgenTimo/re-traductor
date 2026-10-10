@@ -1,0 +1,241 @@
+"""Small widgets for the control panel: the big on/off switch, cards, segmented choice,
+colour button, start-up step list and a sound level meter."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import Property, QEasingCurve, QPropertyAnimation, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette
+from PySide6.QtWidgets import (
+    QAbstractButton,
+    QButtonGroup,
+    QColorDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
+
+ACCENT = "#3B82F6"
+OK = "#22A06B"
+WARN = "#D99A00"
+BAD = "#D03A3A"
+MUTED = "#8A8F98"
+
+
+class Switch(QAbstractButton):
+    """iOS-style toggle; ``toggled`` is emitted only by user clicks (``set_quiet`` for state sync)."""
+
+    def __init__(self, parent: QWidget | None = None, w: int = 64, h: int = 34) -> None:
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._w, self._h = w, h
+        self._pos = 0.0
+        self._anim = QPropertyAnimation(self, b"knob", self)
+        self._anim.setDuration(160)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.toggled.connect(self._animate)
+        self.busy = False  # starting: the track pulses with a lighter colour
+
+    def sizeHint(self) -> QSize:
+        return QSize(self._w, self._h)
+
+    def _animate(self, on: bool) -> None:
+        self._anim.stop()
+        self._anim.setStartValue(self._pos)
+        self._anim.setEndValue(1.0 if on else 0.0)
+        self._anim.start()
+
+    def set_quiet(self, on: bool) -> None:
+        self.blockSignals(True)
+        self.setChecked(on)
+        self.blockSignals(False)
+        self._pos = 1.0 if on else 0.0
+        self.update()
+
+    def _get_knob(self) -> float:
+        return self._pos
+
+    def _set_knob(self, v: float) -> None:
+        self._pos = v
+        self.update()
+
+    knob = Property(float, _get_knob, _set_knob)
+
+    def paintEvent(self, _e: object) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(1, 1, self._w - 2, self._h - 2)
+        off = self.palette().color(QPalette.ColorRole.Mid)
+        on = QColor(WARN if self.busy else OK)
+        track = QColor(
+            round(off.red() + (on.red() - off.red()) * self._pos),
+            round(off.green() + (on.green() - off.green()) * self._pos),
+            round(off.blue() + (on.blue() - off.blue()) * self._pos))
+        if not self.isEnabled():
+            track.setAlpha(110)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(track)
+        p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
+        d = r.height() - 6
+        x = r.x() + 3 + (r.width() - d - 6) * self._pos
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QRectF(x, r.y() + 3, d, d))
+        p.end()
+
+
+class Card(QFrame):
+    def __init__(self, title: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("card")
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(16, 12, 16, 14)
+        self.lay.setSpacing(8)
+        if title:
+            t = QLabel(title)
+            t.setObjectName("cardTitle")
+            self.lay.addWidget(t)
+
+    def add(self, w: QWidget | Any, stretch: int = 0) -> Any:
+        if isinstance(w, QWidget):
+            self.lay.addWidget(w, stretch)
+        else:
+            self.lay.addLayout(w, stretch)
+        return w
+
+
+class Segmented(QWidget):
+    """A row of mutually exclusive buttons (display mode); ``changed(value)``."""
+
+    changed = Signal(str)
+
+    def __init__(self, items: list[tuple[str, str, str]], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.setSpacing(0)
+        self.group = QButtonGroup(self)
+        self.buttons: dict[str, QPushButton] = {}
+        for i, (value, text, tip) in enumerate(items):
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setToolTip(tip)
+            b.setObjectName("segFirst" if i == 0 else "segLast" if i == len(items) - 1 else "segMid")
+            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            b.clicked.connect(lambda _c=False, v=value: self.changed.emit(v))
+            self.group.addButton(b)
+            self.buttons[value] = b
+            h.addWidget(b)
+
+    def set_value(self, value: str) -> None:
+        b = self.buttons.get(value)
+        if b is not None:
+            b.setChecked(True)
+
+
+class ColorButton(QPushButton):
+    changed = Signal(str)
+
+    def __init__(self, color: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedSize(64, 28)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.color = color
+        self.clicked.connect(self._pick)
+        self._paint()
+
+    def set_color(self, color: str) -> None:
+        self.color = color
+        self._paint()
+
+    def _paint(self) -> None:
+        self.setStyleSheet(f"QPushButton {{ background: {self.color}; border: 1px solid #00000040;"
+                           " border-radius: 6px; }")
+        self.setToolTip(self.color)
+
+    def _pick(self) -> None:
+        c = QColorDialog.getColor(QColor(self.color), self, options=QColorDialog.ColorDialogOption.ShowAlphaChannel)
+        if c.isValid():
+            self.set_color(c.name(QColor.NameFormat.HexRgb))
+            self.changed.emit(self.color)
+
+
+def dot(color: str, size: int = 10) -> str:
+    return (f"<span style='color:{color}; font-size:{size + 4}px'>●</span>")
+
+
+class StepList(QWidget):
+    """Start-up steps from ``ctl status`` → rows "✓ Speech recognition: loading the model   1.9 s"."""
+
+    def __init__(self, tr: Callable[..., str], parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.tr_ = tr
+        self.v = QVBoxLayout(self)
+        self.v.setContentsMargins(0, 0, 0, 0)
+        self.v.setSpacing(3)
+        self.rows: list[QLabel] = []
+
+    def set_steps(self, steps: list[dict[str, Any]], warnings: list[str]) -> None:
+        items = []
+        for s in steps:
+            state = s.get("state")
+            icon, color = {"done": ("✓", OK), "running": ("●", WARN), "error": ("✕", BAD),
+                           "skipped": ("–", MUTED)}.get(str(state), ("·", MUTED))
+            right = ""
+            if state == "done" and s.get("ms") is not None:
+                right = f"{float(s['ms']) / 1000:.1f} s"
+            elif state == "skipped":
+                right = self.tr_("skipped")
+            elif state == "error":
+                right = str(s.get("detail") or "")[:80]
+            elif state == "pending":
+                right = self.tr_("waiting")
+            detail = f" <span style='color:{MUTED}'>· {s['detail']}</span>" \
+                if s.get("detail") and state in ("running", "done") else ""
+            items.append(f"<span style='color:{color}; font-weight:600'>{icon}</span>&nbsp; {s['label']}{detail}"
+                         f"<span style='color:{MUTED}'>&nbsp;&nbsp;{right}</span>")
+        for w in warnings:
+            items.append(f"<span style='color:{WARN}'>⚠</span>&nbsp; {w}")
+        while len(self.rows) < len(items):
+            lab = QLabel()
+            lab.setTextFormat(Qt.TextFormat.RichText)
+            self.v.addWidget(lab)
+            self.rows.append(lab)
+        for i, lab in enumerate(self.rows):
+            lab.setVisible(i < len(items))
+            if i < len(items):
+                lab.setText(items[i])
+
+
+class LevelMeter(QWidget):
+    """Input level in dBFS (−60…0) as a thin bar; green while the VAD hears speech."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(8)
+        self.setMinimumWidth(120)
+        self.db = -120.0
+        self.speech = False
+
+    def set_level(self, db: float, speech: bool) -> None:
+        self.db, self.speech = db, speech
+        self.update()
+
+    def paintEvent(self, _e: object) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(0, 0, self.width(), self.height())
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(self.palette().color(QPalette.ColorRole.Mid))
+        p.drawRoundedRect(r, 4, 4)
+        frac = max(0.0, min(1.0, (self.db + 60) / 60))
+        if frac > 0:
+            p.setBrush(QColor(OK if self.speech else ACCENT))
+            p.drawRoundedRect(QRectF(0, 0, r.width() * frac, r.height()), 4, 4)
+        p.end()

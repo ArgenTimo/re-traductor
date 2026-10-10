@@ -35,7 +35,7 @@ pw-record --target <node.serial|node.name> --rate 16000 --channels 1 --format s1
 
 - `pw-dump` — граф целиком: устройства (`Audio/Sink`, `Audio/Source`) и играющие приложения (`Stream/Output/Audio`: `application.name`, `media.name`, `object.serial`). Вывод может содержать несколько JSON-массивов подряд (граф меняется во время дампа) — парсер склеивает их.
 - `pactl get-default-sink|source` — устройства по умолчанию. `pactl -f json list …` **не используется** (DL-12): на PipeWire 1.0.5 он падает с «Invalid non-ASCII character» на кириллических `media.name`.
-- Выбор «только звук звонка»: в лаунчере список активных `sink-inputs` (Firefox/Chrome/Telegram/Discord/zoom). Захват через `pw-record --target <serial>` выхода этого приложения. При закрытии/перезапуске приложения — повторный поиск по `application.name` каждые 2 с.
+- Выбор «только звук звонка»: в панели управления список активных `sink-inputs` (Firefox/Chrome/Telegram/Discord/zoom). Захват через `pw-record --target <serial>` выхода этого приложения. При закрытии/перезапуске приложения — повторный поиск по `application.name` каждые 2 с.
 
 ## 4. Смена устройств по умолчанию
 
@@ -46,7 +46,7 @@ pw-record --target <node.serial|node.name> --rate 16000 --channels 1 --format s1
 Проблема: при колонках микрофон слышит собеседника → его речь попадает в `outgoing`.
 
 Меры (по убыванию эффективности):
-1. **Наушники** — `doctor` и лаунчер рекомендуют.
+1. **Наушники** — `doctor` рекомендует.
 2. **PipeWire echo-cancel**: `libpipewire-module-echo-cancel` (WebRTC AEC) создаёт виртуальный источник «Echo-Cancel Source»; CallSubs (и программа звонка) читают его. `callsubs doctor --setup-echo-cancel` пишет drop-in `~/.config/pipewire/pipewire.conf.d/60-callsubs-echo-cancel.conf` (с подтверждением пользователя) и подсказывает перезапуск `systemctl --user restart pipewire`.
 3. **Программный фильтр дублей:** если финальный текст `outgoing` на ≥ 70 % (по токенам, после нормализации) совпадает с текстом `incoming`, распознанным в окне ±3 с, — высказывание `outgoing` не показывается. Включено по умолчанию, флаг `audio.bleed_filter`.
 4. **Гейт по энергии:** когда `incoming` активно и громкость микрофона ниже порога (`audio.mic_gate_dbfs`, по умолчанию −45 dBFS) — VAD `outgoing` игнорируется.

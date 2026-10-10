@@ -4,18 +4,20 @@
 
 ```
 callsubs start [--their en] [--mine ru] [--no-outgoing] [--no-incoming]
-               [--translator auto|local|claude-cli|claude-api|hybrid|none] [--scope sentence|utterance|turn] [--no-assist]
+               [--translator auto|local|claude-cli|claude-api|hybrid|none] [--scope line|sentence|utterance|turn|all]
+               [--no-assist] [--no-tray]
                [--asr auto|sherpa-nemotron|nemo-gpu|whisper-chunked]
                [--incoming-source default|app:<name>|<node>] [--mic default|<node>]
                [--overlay auto|layershell|x11] [--config PATH] [-v]
-callsubs gui                         # окно-лаунчер, затем старт
+callsubs gui                         # панель управления: свитчер вкл/выкл, подготовка, текст сессии, все настройки (docs/UI.md)
 callsubs ctl toggle incoming|outgoing
 callsubs ctl show|hide incoming|outgoing
 callsubs ctl share-mode [on|off|toggle]
 callsubs ctl hide-all [on|off|toggle]     # спрятать все оверлеи (демонстрация, скриншоты, запись)
-callsubs ctl scope [sentence|utterance|turn|next] [--lane incoming|outgoing]
+callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl pause|resume|quit|status|stats
+# только по сокету (панель): {"cmd":"history","lane":"incoming","since":N}, {"cmd":"reload"}, {"cmd":"preview"}
 callsubs doctor [--setup-echo-cancel] [--json]
 callsubs models list|download [NAME...]|verify|path
 callsubs bench asr|mt|e2e [--lang en] [--realtime]
@@ -23,18 +25,22 @@ callsubs devices                     # устройства и играющие 
 callsubs share-detect [--titles]     # идёт ли сейчас демонстрация экрана (по окнам-индикаторам)
 ```
 
+Панель сохраняет в `config.toml` только значения, отличные от умолчаний (улучшенные умолчания доходят до старых установок). Неполная таблица `[overlay.outgoing]`/`[overlay.assist]` дополняется умолчаниями своей дорожки.
+
 Приоритет: флаги CLI > переменные окружения `CALLSUBS_*` (вложенность через `__`, напр. `CALLSUBS_MT__BACKEND=local`) > `config.toml` > значения по умолчанию.
 
 ## 2. `~/.config/callsubs/config.toml` (все ключи со значениями по умолчанию)
 
 ```toml
 [session]
-their = "en"                 # язык собеседника; "auto" — определять по речи (DL-33)
+their = "auto"               # язык собеседника; "auto" — определять по речи (DL-33, DL-41)
 their_default = "en"         # при their = "auto": на какой язык переводить мою речь
 mine = "ru"                  # мой язык
 incoming_enabled = true
 outgoing_enabled = true
-save_transcript = false      # JSONL в ~/.local/share/callsubs/transcripts/
+save_transcript = false      # журнал сессии: ~/.local/share/callsubs/sessions/<время>/transcript.jsonl (DL-43)
+save_audio = false           # там же incoming.flac — звук собеседника, как его распознавали
+keep_days = 14               # старые сессии удаляются при старте; 0 — хранить всегда
 
 [audio]
 incoming_source = "default"  # "default" | "app:<application.name>" | "<node.name|serial>"
@@ -70,7 +76,7 @@ reset_min_stream_sec = 60.0
 reset_force_stream_sec = 120.0   # старше — сброс в любой паузе длиннее late_tail (DL-27)
 
 [mt]
-backend = "auto"             # auto | local | claude-cli | claude-api | hybrid | none (без перевода)
+backend = "local"            # local | auto | claude-cli | claude-api | hybrid | none (без перевода); auto может выбрать Claude (DL-45)
 context_turns = 2
 debounce_ms_local = 250
 debounce_ms_local_gpu = 100      # перевод на GPU ~0.15 с: обновлять чаще (DL-29)
@@ -107,6 +113,14 @@ key_file = ""                # альтернатива переменной о�
 partial = "local"
 final = "claude-cli"         # claude-cli | claude-api | local
 
+[mt.refine]                  # вдумчивый перевод: законченные предложения переводятся заново и заменяются (DL-42)
+enabled = true
+backend = "auto"             # auto (= local, если локальный перевод запущен) | local | assist (Qwen3-4B, точнее,
+                             # но медленнее и +2.4 ГБ видеопамяти) | claude-cli | claude-api
+settle_sec = 1.5             # последнее предложение ждёт столько, вдруг его продолжат
+max_chars = 500              # блок предложений на один запрос
+context_blocks = 2           # уточнённых блоков до него — как контекст
+
 [overlay]
 backend = "auto"             # auto | layershell | x11
 x11_bypass_wm = false
@@ -119,15 +133,16 @@ anchor = "bottom"            # bottom | top
 margin_pct = 8
 max_width_pct = 70
 font_px = 30
-color = "#FFE45C"
+color = "#FFE45C"            # быстрый текст (может ещё измениться)
+refined_color = "#B9F5B0"    # текст, уже переписанный вдумчивым переводом (DL-42)
 background = "rgba(0,0,0,0.55)"
 show_source = true
 source_font_px = 18
 max_lines = 2
 show_previous = true
-scope = "turn"               # sentence | utterance (с последней паузы) | turn (вся реплика до ответа; перевод
-                             # всей реплики целиком уточняется после каждой фразы, DL-39)
-turn_max_lines = 5
+scope = "turn"               # line (одна живая строка) | sentence | utterance (с последней паузы) |
+                             # turn (вся реплика до ответа) | all (всё с начала; на экране последние строки)
+turn_max_lines = 5           # строк в режимах turn и all
 turn_gap_sec = 20.0          # тишина, после которой реплика считается законченной
 
 [overlay.outgoing]
@@ -181,6 +196,12 @@ quit = "<Ctrl><Alt>q"
 hide_all = "<Ctrl><Alt>h"
 scope = "<Ctrl><Alt>l"
 assist = "<Ctrl><Alt>a"
+
+[ui]                         # панель управления
+language = "auto"            # auto (по session.mine) | ru | en
+keep_warm_min = 10.0         # после выключения свитчером модели держатся в памяти столько минут (мгновенное включение)
+startup_notice = true        # показывать ход подготовки на экране, там где появятся субтитры (DL-44)
+close_to_tray = true         # закрытие окна не выключает субтитры (значок в трее)
 
 [logging]
 level = "INFO"
