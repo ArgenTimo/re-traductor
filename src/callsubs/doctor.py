@@ -366,6 +366,13 @@ class Doctor:
                      ["plug in the charger for calls"])
         else:
             self.add("system", "power", "ok", "on mains power")
+        from callsubs import hardware as hwm
+
+        hw = hwm.detect()
+        t = hwm.tier(hw)
+        gpu = f"{hw.nvidia} {hw.vram_mb} MB" if hw.nvidia else "no NVIDIA GPU"
+        self.add("system", "hardware", "ok", f"level {t}: {hw.cores} cores, {hw.ram_gb:.0f} GB RAM, {gpu} — "
+                 f"{hwm.TIER_NOTES[t]}", ["panel → System → Apply the recommended settings"])
 
     def misc(self) -> None:
         try:

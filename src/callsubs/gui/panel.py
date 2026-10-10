@@ -1335,6 +1335,7 @@ class Panel(QMainWindow):
     def _page_system(self) -> QWidget:
         t = self.tr_
         w, v = self._page()
+        v.addWidget(self._hardware_card())
         c = Card(t("System"))
         f = self._form(c)
         f.addRow(t("Keep models loaded after switching off, min"), self.spin("ui.keep_warm_min", 0, 600, 1, 1))
@@ -1350,6 +1351,35 @@ class Panel(QMainWindow):
         return w
 
     # ================================================================== actions
+
+    def _hardware_card(self) -> Card:
+        from callsubs import hardware as hwm
+
+        t = self.tr_
+        c = Card(t("This computer"))
+        hw = hwm.detect()
+        tier = hwm.tier(hw)
+        gpu = f"{hw.nvidia} ({hw.vram_mb // 1024} GB)" if hw.nvidia else (", ".join(
+            d for d in hw.vulkan if "llvmpipe" not in d.lower()) or t("no GPU"))
+        c.add(QLabel(f"{t('CPU cores')}: {hw.cores} · {t('memory')}: {hw.ram_gb:.0f} GB · GPU: {gpu}"))
+        c.add(QLabel(f"<b>{t('Level')}: {t(tier)}</b> — {t(hwm.TIER_NOTES[tier])}"))
+        row = QHBoxLayout()
+        btn = QPushButton(t("Apply the recommended settings"))
+
+        def apply() -> None:
+            changed = hwm.apply(self.cfg, hwm.recommend(tier))
+            self._sync_all()
+            self.save_timer.start(100)
+            self.statusBar().showMessage(t("Changed") + ": " + (", ".join(changed) or "—"), 8000)
+
+        btn.clicked.connect(apply)
+        row.addWidget(btn)
+        row.addStretch(1)
+        c.add(row)
+        c.add(self._hint(t("Recognition, translation models, the careful pass, suggestions and the broadcast picture "
+                           "are set for what this computer can do; languages, look and services stay as they are. "
+                           "On a stronger machine the same app uses bigger models (docs/SCALING.md).")))
+        return c
 
     def _swap_langs(self) -> None:
         their, mine = self.cfg.session.their, self.cfg.session.mine

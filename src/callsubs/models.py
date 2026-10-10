@@ -206,6 +206,61 @@ REGISTRY: dict[str, ModelSpec] = {
 }
 
 
+USER_KINDS: tuple[Kind, ...] = ("mt", "llm", "tts")  # these plug in without code: any GGUF / Piper voice
+
+
+def user_catalog_path() -> Path:
+    return paths.config_dir() / "models.toml"
+
+
+def load_user_models(path: Path | None = None) -> list[str]:
+    """``~/.config/callsubs/models.toml``: my own models next to the built-in ones (DL-66), e.g.
+
+        [models.my-translator]
+        kind = "mt"                       # mt / llm: a GGUF for llama-server; tts: a Piper voice (onnx + tokens)
+        repo = "someone/Some-MT-GGUF"
+        revision = "<commit sha>"         # pin it: the files are hashed on the first download (TOFU)
+        files = ["model-Q4_K_M.gguf"]
+        size_mb = 4500
+        license = "Apache-2.0"
+        languages = ["ru", "en"]          # tts: the voice's language
+
+    Then ``[mt.local] model = "my-translator"`` (or the panel's model lists) uses it. Built-in names
+    cannot be replaced. Returns the names added; broken entries are skipped with a warning."""
+    import tomllib
+
+    p = path or user_catalog_path()
+    if not p.is_file():
+        return []
+    try:
+        data = tomllib.loads(p.read_text())
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        log.warning("user model catalogue unreadable", path=str(p), error=str(e))
+        return []
+    added: list[str] = []
+    for name, m in (data.get("models") or {}).items():
+        try:
+            if name in REGISTRY:
+                raise ValueError("a built-in model has this name")
+            kind = m["kind"]
+            if kind not in USER_KINDS:
+                raise ValueError(f"kind must be one of {', '.join(USER_KINDS)}")
+            files = tuple(str(f) for f in m["files"])
+            if not files or any(".." in f or f.startswith("/") for f in files):
+                raise ValueError("files must be relative paths inside the repo")
+            REGISTRY[name] = ModelSpec(
+                name=name, kind=kind, repo=str(m["repo"]), revision=str(m.get("revision", "main")), files=files,
+                size_mb=int(m.get("size_mb", 0)), license=str(m.get("license", "see the model card")),
+                description=str(m.get("description", "user model")),
+                languages=tuple(str(x) for x in m.get("languages", ())))
+            if REGISTRY[name].revision == "main":
+                log.warning("user model is not pinned to a revision", model=name)
+            added.append(name)
+        except (KeyError, TypeError, ValueError) as e:
+            log.warning("user model skipped", model=name, error=str(e))
+    return added
+
+
 def model_dir(name: str, root: Path | None = None) -> Path:
     return (root or paths.models_dir()) / name
 
@@ -454,3 +509,6 @@ def install_llama_server(variant: str | None = None, progress: ProgressCb | None
 
 def default_models() -> list[str]:
     return [n for n, s in REGISTRY.items() if s.default]
+
+
+load_user_models()

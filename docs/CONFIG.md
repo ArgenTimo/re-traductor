@@ -311,6 +311,8 @@ log_text = false             # писать ли распознанный тек
 
 ## 3. Модели (`callsubs models`)
 
+Свои модели — `~/.config/callsubs/models.toml` (DL-66): `[models.<имя>]` с `kind` (`mt`/`llm` — GGUF для llama-server, `tts` — голос Piper: onnx + tokens), `repo`, `revision` (закрепите коммит), `files`, `size_mb`, `license`, `languages`. Встроенные имена заменить нельзя; файлы хешируются при первой загрузке. Затем имя выбирается в `[mt.local] model` / `[assist] model` / голосе озвучки.
+
 Реестр в `models.py`: имя → URL(ы) Hugging Face, файлы, размер, sha256 (заполняется при первой загрузке и фиксируется в `models.lock.json`), лицензия. Минимальный комплект по умолчанию (CPU): Silero VAD (~2 МБ), Nemotron 3.5 INT8 ONNX (~650 МБ), Hy-MT2-1.8B Q4_K_M GGUF (~1.1 ГБ). Загрузка — `huggingface_hub` с докачкой, путь `~/.local/share/callsubs/models/<name>/`.
 
 `llama-server`: если нет в PATH — `doctor` предлагает варианты (пакет дистрибутива, сборка из исходников с Vulkan/CUDA или `callsubs models download llama-server` — релизный бинарник llama.cpp для Linux x64, Vulkan-сборка при наличии Vulkan-устройства, в `~/.local/share/callsubs/bin/llama.cpp/`).

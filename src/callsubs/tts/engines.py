@@ -39,7 +39,7 @@ def decode_wav(data: bytes) -> Speech:
 
 def piper_voices(lang: str) -> list[str]:
     """Registry Piper voices for a language, installed ones first."""
-    names = [n for n, s in models.REGISTRY.items() if s.kind == "tts" and n.startswith("piper-")
+    names = [n for n, s in models.REGISTRY.items() if s.kind == "tts" and n != "espeak-ng-data"
              and lang.split("-")[0] in s.languages]
     return sorted(names, key=lambda n: not models.is_installed(n))
 
