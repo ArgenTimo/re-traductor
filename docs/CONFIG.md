@@ -269,9 +269,27 @@ max_width_pct = 80
 show_source = false
 show_previous = false
 
+[dub]                        # озвучка (DL-55, docs/DUB.md)
+max_lag_sec = 6.0            # предложения, которые начались бы позже, пропускаются
+collect_my_voice = false     # сохранять мои фразы (WAV + текст, LJSpeech) для обучения своего голоса
+
+[dub.incoming]               # их речь → синтез в мои наушники (звук компьютера перехватывается)
+enabled = false
+engine = "auto"              # auto | piper | command | provider:<имя> (kind openai-tts) | plugin:<модуль>:<Класс>
+voice = ""                   # piper: piper-ru_RU-irina-medium …; сервис/плагин: свой идентификатор голоса
+speed = 1.1
+volume = 100                 # % синтезированной речи
+original_volume = 15         # % амплитуды оригинала, который ещё слышен
+command = []                 # engine "command": ["piper", "--model", "/path.onnx", "--output_file", "-"]
+# [dub.incoming.options]     # свободные настройки плагина
+
+[dub.outgoing]               # моя речь → синтез в виртуальный микрофон «CallSubs-Microphone»
+enabled = false
+original_volume = 0          # мой настоящий голос в виртуальном микрофоне (0 — только синтез)
+
 # [providers.<имя>] — сторонние сервисы (DL-49); имя: строчные латинские буквы, цифры, '-', '_'
 # [providers.openrouter]
-# kind = "openai-chat"       # openai-chat (любой OpenAI-совместимый LLM) | deepl | openai-asr (распознавание)
+# kind = "openai-chat"       # openai-chat (LLM) | deepl | openai-asr (распознавание) | openai-tts (синтез речи)
 # base_url = "https://openrouter.ai/api/v1"   # как в OpenAI SDK, с /v1; Ollama: http://127.0.0.1:11434/v1
 # model = "openai/gpt-4o-mini"
 # key_env = "OPENROUTER_API_KEY"   # или файл key_file (по умолчанию ~/.config/callsubs/keys/<имя>, 0600)

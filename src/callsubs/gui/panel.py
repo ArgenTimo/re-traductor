@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import html
 import os
+import shlex
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -300,6 +301,7 @@ class Panel(QMainWindow):
             ("Visibility", "view-reveal", self._page_visibility),
             ("Broadcast", "video-display", self._page_broadcast),
             ("Translation", "accessories-dictionary", self._page_translation),
+            ("Dubbing", "audio-speakers", self._page_dub),
             ("Services (API)", "network-server", self._page_providers),
             ("Recognition", "audio-input-microphone", self._page_asr),
             ("My speech", "audio-input-microphone", self._page_mic),
@@ -852,6 +854,132 @@ class Panel(QMainWindow):
             # the exact window: the broadcast never falls back to another one (privacy, DL-53)
             self._changed("broadcast.window_class", data[0])
             self._changed("broadcast.window_id", int(data[1]))
+
+    def _page_dub(self) -> QWidget:
+        t = self.tr_
+        w, v = self._page()
+        intro = Card(t("Dubbing"))
+        intro.add(self._hint(t(
+            "Subtitles spoken by a synthesiser. Their side: the computer's sound is intercepted (a virtual "
+            "speaker becomes the default output) — I hear the synthesised translation and, quieter, the original. "
+            "My side: my speech is recognised, translated and spoken into the virtual microphone "
+            "«CallSubs-Microphone» — choose it as the microphone in the call app. Everything is put back when "
+            "the subtitles are switched off, and also if CallSubs crashes. Without a translator the transcript "
+            "itself is spoken.")))
+        f = self._form(intro)
+        f.addRow(t("Skip phrases when the speech is behind by, s"), self.spin("dub.max_lag_sec", 1, 30, 0.5, 1))
+        voice = QHBoxLayout()
+        voice.addWidget(self.check("dub.collect_my_voice", "Collect samples of my voice (WAV + text) to train it"))
+        open_btn = QPushButton(t("Open folder"))
+        open_btn.clicked.connect(self._open_voice_samples)
+        voice.addWidget(open_btn)
+        voice.addStretch(1)
+        f.addRow(voice)
+        f.addRow("", self._hint(t("Saved privately, never sent anywhere; the LJSpeech layout most voice trainers "
+                                  "read. A trained voice is then used as a plugin, a program or a voice server.")))
+        v.addWidget(intro)
+        for lane, title in (("incoming", "Lane 1 → my headphones / speakers"),
+                            ("outgoing", "Lane 2 → the virtual microphone")):
+            v.addWidget(self._dub_card(lane, title))
+        v.addStretch(1)
+        return w
+
+    def _dub_card(self, lane: str, title: str) -> Card:
+        from callsubs.tts.engines import piper_voices
+
+        t = self.tr_
+        p = f"dub.{lane}"
+        c = Card(t(title))
+        f = self._form(c)
+        f.addRow(self.check(f"{p}.enabled", "Dub this lane"))
+        eng = QComboBox()
+        self._engine_combos.append((eng, f"{p}.engine", "tts"))
+        for value, text in engine_items(self.cfg, "tts", t):
+            eng.addItem(text, value)
+        plugin = QLineEdit()
+        plugin.setPlaceholderText("my_package.my_voice:MyVoice")
+
+        def sync_engine() -> None:
+            cur = str(get_path(self.cfg, f"{p}.engine"))
+            key = "plugin" if cur.startswith("plugin:") else cur
+            self._quiet(eng, lambda: eng.setCurrentIndex(max(0, eng.findData(key))))
+            self._quiet(plugin, lambda: plugin.setText(cur[7:] if cur.startswith("plugin:") else plugin.text()))
+            plugin.setEnabled(key == "plugin")
+
+        def engine_changed(_i: int) -> None:
+            val = str(eng.currentData())
+            if val == "plugin":
+                val = f"plugin:{plugin.text().strip()}" if plugin.text().strip() else ""
+            if val:
+                self._changed(f"{p}.engine", val)
+            plugin.setEnabled(eng.currentData() == "plugin")
+
+        eng.currentIndexChanged.connect(engine_changed)
+        plugin.editingFinished.connect(lambda: engine_changed(0) if eng.currentData() == "plugin" else None)
+        self._syncers.append(sync_engine)
+        f.addRow(t("Engine"), eng)
+        f.addRow(t("Plugin (module:Class)"), plugin)
+        lang = self.cfg.lane_langs(lane)[1]  # type: ignore[arg-type]
+        voices: list[tuple[Any, str]] = [("", t("Automatic for the language"))]
+        piper = sorted(n for n, sp in models.REGISTRY.items() if sp.kind == "tts" and n.startswith("piper-"))
+        voices += [(n, n + ("" if models.is_installed(n) else f" ({t('not downloaded')})")) for n in piper]
+        vrow = QHBoxLayout()
+        vrow.addWidget(self.combo(f"{p}.voice", voices), 1)
+        dl = QPushButton(t("Download"))
+        dl.clicked.connect(lambda _c=False, pp=p, lg=lang: self._download_voice(pp, lg))
+        vrow.addWidget(dl)
+        f.addRow(t("Voice"), vrow)
+        f.addRow("", self._hint(t("For a service or a plugin: the voice id it understands. Local voices for {lang}: "
+                                  "{voices}", lang=lang, voices=", ".join(piper_voices(lang)) or "—")))
+        f.addRow(t("Speed"), self.spin(f"{p}.speed", 0.5, 2.0, 0.05, 2))
+        f.addRow(t("Voice volume, %"), self.spin(f"{p}.volume", 0, 200, 5))
+        f.addRow(t("Original sound, %"), self.spin(f"{p}.original_volume", 0, 100, 5))
+        cmd = QLineEdit()
+        cmd.setPlaceholderText("piper --model /path/voice.onnx --output_file -")
+
+        def cmd_changed() -> None:
+            with contextlib.suppress(ValueError):
+                self._changed(f"{p}.command", shlex.split(cmd.text()))
+
+        cmd.editingFinished.connect(cmd_changed)
+        self._syncers.append(lambda: self._quiet(cmd, lambda: cmd.setText(
+            " ".join(shlex.quote(x) for x in get_path(self.cfg, f"{p}.command")))))
+        f.addRow(t("Program (text on stdin, WAV on stdout)"), cmd)
+        test = QPushButton(t("Listen"))
+        test.clicked.connect(lambda _c=False, ln=lane: self._dub_test(ln))
+        f.addRow("", test)
+        return c
+
+    def _dub_test(self, lane: str) -> None:
+        r = self.core.send({"cmd": "dub_test", "lane": lane})
+        if r is None:
+            self.statusBar().showMessage(self.tr_("Switch the subtitles on first"), 3000)
+        elif not r.get("ok"):
+            self.statusBar().showMessage(str(r.get("error")), 6000)
+
+    def _download_voice(self, prefix: str, lang: str) -> None:
+        import threading
+
+        from callsubs.tts.engines import piper_voices
+
+        name = str(get_path(self.cfg, f"{prefix}.voice")) or next(iter(piper_voices(lang)), "")
+        if not name:
+            return
+        self.statusBar().showMessage(self.tr_("Downloading {name}…", name=name), 60000)
+
+        def work() -> None:
+            with contextlib.suppress(Exception):
+                models.download("espeak-ng-data")
+                models.download(name)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _open_voice_samples(self) -> None:
+        from callsubs.voice_samples import samples_dir
+
+        d = samples_dir(self.cfg.lane_langs("outgoing")[0]).parent
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(d)))
 
     def _page_providers(self) -> QWidget:
         self.providers_page = ProvidersPage(self.cfg, self.tr_, lambda: self.save_timer.start(350),

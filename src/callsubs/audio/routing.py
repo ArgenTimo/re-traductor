@@ -1,0 +1,257 @@
+"""Audio interception for dubbing (DL-55): temporary PipeWire devices, never config files.
+
+incoming — what I hear:
+  a null sink ``callsubs_in`` ("CallSubs — speaker") becomes the default output and the apps'
+  streams are moved into it, so the original sound no longer reaches my speakers directly; the
+  incoming lane records ``callsubs_in.monitor``; a loopback plays the original into my real output
+  at ``original_volume`` %; the synthesised translation is played into the real output.
+outgoing — what the other side hears:
+  a null sink ``callsubs_out`` + a virtual source ``callsubs_mic`` ("CallSubs Microphone") on its
+  monitor; the synthesised speech (and, at ``original_volume`` %, my real microphone) go into it.
+  The call app has to use "CallSubs Microphone"; my real microphone stays the default source, so
+  the outgoing lane still records my voice.
+
+Everything is runtime state of pipewire-pulse (``pactl load-module`` …), gone after unloading or
+a PipeWire restart. What was changed is written to a state file before it is changed; ``restore()``
+undoes it on exit, and the guard process (``audio/guard.py``) does it if the core dies.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import re
+import shutil
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from callsubs import logs, paths
+
+log = logs.get("routing")
+
+IN_SINK = "callsubs_in"
+OUT_SINK = "callsubs_out"
+MIC = "callsubs_mic"
+OWN_CLIENTS = re.compile(r"^callsubs")
+
+Runner = Callable[..., Awaitable[str]]
+
+
+async def pactl(*args: str) -> str:
+    exe = shutil.which("pactl")
+    if exe is None:
+        raise RuntimeError("pactl not found (install pulseaudio-utils / pipewire-pulse)")
+    p = await asyncio.create_subprocess_exec(exe, *args, stdout=asyncio.subprocess.PIPE,
+                                             stderr=asyncio.subprocess.PIPE)
+    out, err = await asyncio.wait_for(p.communicate(), 10)
+    if p.returncode != 0:
+        raise RuntimeError(f"pactl {' '.join(args)}: {err.decode(errors='replace').strip()[:200]}")
+    return out.decode(errors="replace")
+
+
+def state_file() -> Path:
+    return paths.runtime_dir() / "routing.json"
+
+
+@dataclass
+class RoutingState:
+    real_sink: str = ""  # my real output (headphones/speakers) before interception
+    real_source: str = ""  # my real microphone
+    modules: list[int] = field(default_factory=list)  # loaded by us, in load order
+    moved: dict[str, str] = field(default_factory=dict)  # sink-input id → sink it came from
+    default_sink_changed: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SinkInput:
+    id: int
+    sink: str  # sink name (resolved)
+    app: str
+    owner_module: int | None
+
+
+def parse_sink_inputs(text: str, sink_names: dict[str, str]) -> list[SinkInput]:
+    """``pactl list sink-inputs`` (plain text: robust with non-ASCII names, unlike its JSON)."""
+    out: list[SinkInput] = []
+    for block in re.split(r"\n(?=Sink Input #)", text.strip()):
+        m = re.match(r"Sink Input #(\d+)", block)
+        if not m:
+            continue
+        sink = re.search(r"^\s*Sink:\s*(\S+)", block, re.M)
+        owner = re.search(r"^\s*Owner Module:\s*(\d+)", block, re.M)
+        app = re.search(r'application\.name = "([^"]*)"', block) or re.search(r'node\.name = "([^"]*)"', block)
+        sid = sink.group(1) if sink else ""
+        out.append(SinkInput(int(m.group(1)), sink_names.get(sid, sid), app.group(1) if app else "",
+                             int(owner.group(1)) if owner else None))
+    return out
+
+
+def parse_short_sinks(text: str) -> dict[str, str]:
+    """``pactl list short sinks`` → {index: name}."""
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2:
+            out[parts[0]] = parts[1]
+    return out
+
+
+def volume_arg(percent: int) -> str:
+    """Loudness as an amplitude share: pactl's "%" is a cubic scale (15 % ≈ −49 dB, nearly silent);
+    15 % of the amplitude is −16.5 dB — the original clearly audible under the dubbed voice."""
+    import math
+
+    p = max(0, min(100, percent))
+    return "0%" if p == 0 else f"{20 * math.log10(p / 100):.1f}dB"
+
+
+class AudioRouter:
+    def __init__(self, run: Runner = pactl, state_path: Path | None = None) -> None:
+        self.run = run
+        self.path = state_path or state_file()
+        self.state = RoutingState()
+        self.loopback: dict[str, int] = {}  # direction → module id of the original-sound loopback
+
+    # ---------------------------------------------------------------- state file
+
+    def _save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(asdict(self.state), f)
+        tmp.replace(self.path)
+
+    @staticmethod
+    def load_state(path: Path) -> RoutingState | None:
+        try:
+            data = json.loads(path.read_text())
+            return RoutingState(**data)
+        except (OSError, ValueError, TypeError):
+            return None
+
+    async def _load(self, *args: str) -> int:
+        out = await self.run("load-module", *args)
+        mid = int(out.strip().split()[0])
+        self.state.modules.append(mid)
+        self._save()
+        return mid
+
+    async def _sinks(self) -> dict[str, str]:
+        return parse_short_sinks(await self.run("list", "short", "sinks"))
+
+    async def sink_inputs(self) -> list[SinkInput]:
+        return parse_sink_inputs(await self.run("list", "sink-inputs"), await self._sinks())
+
+    # ---------------------------------------------------------------- set-up
+
+    async def intercept_incoming(self, original_volume: int) -> str:
+        """Returns the real output, where the dubbed speech must be played."""
+        s = self.state
+        s.real_sink = s.real_sink or (await self.run("get-default-sink")).strip()
+        if not s.real_sink or s.real_sink == IN_SINK:
+            raise RuntimeError("cannot find my real audio output (default sink)")
+        self._save()
+        await self._load("module-null-sink", f"sink_name={IN_SINK}",
+                         "sink_properties=device.description='CallSubs-intercepted-sound'")
+        await self.run("set-default-sink", IN_SINK)
+        s.default_sink_changed = True
+        self._save()
+        for si in await self.sink_inputs():
+            if OWN_CLIENTS.match(si.app) or si.sink in (IN_SINK, OUT_SINK) or si.owner_module in s.modules:
+                continue
+            with contextlib.suppress(RuntimeError):  # the stream may have just ended
+                await self.run("move-sink-input", str(si.id), IN_SINK)
+                s.moved[str(si.id)] = si.sink
+                self._save()
+        self.loopback["incoming"] = await self._load(
+            "module-loopback", f"source={IN_SINK}.monitor", f"sink={s.real_sink}", "latency_msec=60",
+            "source_dont_move=true", "sink_dont_move=true")
+        await self.set_original_volume("incoming", original_volume)
+        log.info("incoming sound intercepted", real_sink=s.real_sink, moved=len(s.moved))
+        return s.real_sink
+
+    async def virtual_mic(self, original_volume: int) -> str:
+        """Returns the sink the dubbed speech must be played into (it feeds "CallSubs Microphone")."""
+        s = self.state
+        s.real_source = s.real_source or (await self.run("get-default-source")).strip()
+        self._save()
+        await self._load("module-null-sink", f"sink_name={OUT_SINK}",
+                         "sink_properties=device.description='CallSubs-microphone-feed'")
+        await self._load("module-remap-source", f"master={OUT_SINK}.monitor", f"source_name={MIC}",
+                         "source_properties=device.description='CallSubs-Microphone'")
+        if original_volume > 0 and s.real_source:
+            self.loopback["outgoing"] = await self._load(
+                "module-loopback", f"source={s.real_source}", f"sink={OUT_SINK}", "latency_msec=40",
+                "source_dont_move=true", "sink_dont_move=true")
+            await self.set_original_volume("outgoing", original_volume)
+        log.info("virtual microphone ready", name="CallSubs Microphone", real_source=s.real_source)
+        return OUT_SINK
+
+    async def set_original_volume(self, direction: str, percent: int) -> None:
+        mid = self.loopback.get(direction)
+        if mid is None:
+            return
+        for si in await self.sink_inputs():
+            if si.owner_module == mid:
+                await self.run("set-sink-input-volume", str(si.id), volume_arg(percent))
+
+    async def follow_new_streams(self) -> int:
+        """Streams that started on my real output after the interception (some apps pin their device)."""
+        s = self.state
+        if not s.default_sink_changed:
+            return 0
+        n = 0
+        for si in await self.sink_inputs():
+            if si.sink == s.real_sink and not OWN_CLIENTS.match(si.app) and si.owner_module not in s.modules:
+                with contextlib.suppress(RuntimeError):
+                    await self.run("move-sink-input", str(si.id), IN_SINK)
+                    s.moved[str(si.id)] = si.sink
+                    n += 1
+        if n:
+            self._save()
+        return n
+
+    # ---------------------------------------------------------------- undo
+
+    async def restore(self) -> None:
+        await restore_state(self.state, self.run)
+        self.state = RoutingState()
+        self.loopback.clear()
+        with contextlib.suppress(OSError):
+            self.path.unlink()
+
+
+async def restore_state(s: RoutingState, run: Runner = pactl) -> None:
+    """Undo an interception (also from a stale state file of a crashed session)."""
+    if s.default_sink_changed and s.real_sink:
+        with contextlib.suppress(RuntimeError):
+            await run("set-default-sink", s.real_sink)
+    if s.real_sink:
+        with contextlib.suppress(RuntimeError):
+            names = parse_short_sinks(await run("list", "short", "sinks"))
+            for si in parse_sink_inputs(await run("list", "sink-inputs"), names):
+                if si.sink in (IN_SINK, OUT_SINK) and si.owner_module not in s.modules:
+                    with contextlib.suppress(RuntimeError):
+                        await run("move-sink-input", str(si.id), s.moved.get(str(si.id), s.real_sink))
+    for mid in reversed(s.modules):
+        with contextlib.suppress(RuntimeError):
+            await run("unload-module", str(mid))
+    if s.modules or s.default_sink_changed:
+        log.info("audio routing restored", real_sink=s.real_sink, modules=len(s.modules))
+
+
+async def restore_stale(path: Path | None = None, run: Runner = pactl) -> bool:
+    """At start: a previous session died without restoring (the guard missed it, e.g. a power loss
+    while PipeWire kept running) → restore now."""
+    p = path or state_file()
+    st = AudioRouter.load_state(p)
+    if st is None:
+        return False
+    await restore_state(st, run)
+    with contextlib.suppress(OSError):
+        p.unlink()
+    return True

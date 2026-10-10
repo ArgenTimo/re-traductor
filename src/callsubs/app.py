@@ -31,9 +31,11 @@ from callsubs.assist import Assistant
 from callsubs.assist import available as assist_available
 from callsubs.audio.bleed import BleedFilter
 from callsubs.audio.capture import AudioCapture, DefaultDeviceWatcher, Frame
+from callsubs.audio.routing import IN_SINK, AudioRouter, restore_stale
 from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
 from callsubs.bus import AsrFinal, AsrPartial, Event, MtResult, SpeechEnd, SpeechStart
 from callsubs.config import LANES, Config, Lane
+from callsubs.dub import Dubber, PacatPlayer
 from callsubs.health import Health
 from callsubs.hotkeys import HotkeyManager
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
@@ -47,6 +49,7 @@ from callsubs.sessionlog import SessionLog, prune
 from callsubs.sharewatch import ShareWatcher
 from callsubs.startup import Startup
 from callsubs.subtitles import SubtitleStore
+from callsubs.voice_samples import VoiceCollector
 
 log = logs.get("app")
 
@@ -98,6 +101,7 @@ class LaneRuntime:
     translator: LaneTranslator
     executor: ThreadPoolExecutor
     utt_start_wall: dict[int, float] = field(default_factory=dict)
+    utt_end_wall: dict[int, float] = field(default_factory=dict)
     open_utt: int | None = None
     speech_end_wall: float = 0.0
     speech_start_lag: float | None = None  # lag of the last VAD speech start (session audio log)
@@ -132,6 +136,10 @@ class App:
         self._tasks: list[asyncio.Task[Any]] = []
         self._bg: set[asyncio.Future[Any]] = set()
         self.refiner: Refiner | None = None
+        self.router: AudioRouter | None = None
+        self.dubbers: dict[Lane, Dubber] = {}
+        self.dub_sinks: dict[Lane, str] = {}
+        self.voice: VoiceCollector | None = None
         self.slog: SessionLog | None = None
         self.plan: hybrid.MtPlan | None = None  # of the first enabled lane (status line)
         self.plans: dict[Lane, hybrid.MtPlan] = {}
@@ -173,6 +181,7 @@ class App:
             st.begin("translator", ", ".join(modes))
         await self.factory.start_all()
         self._background(self._warm_up_translation())
+        await self._setup_routing(own)
         st.begin("asr", (choices[own[0]].model or "") if own else "")
         for ln in enabled:
             if ln not in choices:
@@ -202,8 +211,11 @@ class App:
                                 final_timeout_sec=self.cfg.mt.final_timeout_sec,
                                 context_turns=self.cfg.mt.context_turns, partials_enabled=partials)
             tr = LaneTranslator(ln, src, dst, tset, self._on_mt, sched, glossary, self.gate, self.health.backend)
+            src_dev = self.cfg.audio.incoming_source if ln == "incoming" else self.cfg.audio.mic
+            if ln == "incoming" and "incoming" in self.dub_sinks:
+                src_dev = IN_SINK  # dubbing: their sound is recorded from the interception sink
             cap = AudioCapture(
-                ln, self.cfg.audio.incoming_source if ln == "incoming" else self.cfg.audio.mic,
+                ln, src_dev,
                 self.cfg.audio.capture_tool,
                 on_backlog=partial(self._cap_backlog, ln),
                 on_reconnect=partial(self._on_reconnect, ln),
@@ -230,6 +242,67 @@ class App:
                 "asr": {ln: choices[ln].model for ln in choices}, "lanes": enabled,
                 "scope": self.cfg.overlay.incoming.scope, "refine": self.cfg.mt.refine.model_dump()})
 
+    async def _setup_routing(self, own: list[Lane]) -> None:
+        """Dubbing (DL-55): intercept the sound before the captures start; a guard undoes it if we die."""
+        d = self.cfg.dub
+        want = [ln for ln in own if d.lane(ln).enabled]
+        try:
+            if await restore_stale():
+                log.warning("audio routing of a previous session that ended abnormally was restored")
+        except Exception as e:
+            log.warning("cannot check for a stale audio routing", error=str(e))
+        if not want:
+            self.startup.skip("dub")
+            return
+        self.startup.begin("dub", ", ".join(want))
+        self.router = AudioRouter()
+        try:
+            if "incoming" in want:
+                self.dub_sinks["incoming"] = await self.router.intercept_incoming(d.incoming.original_volume)
+            if "outgoing" in want:
+                self.dub_sinks["outgoing"] = await self.router.virtual_mic(d.outgoing.original_volume)
+        except Exception as e:
+            log.warning("audio interception failed: dubbing off", error=str(e))
+            self.startup.fail("dub", str(e))
+            await self.router.restore()
+            self.router, self.dub_sinks = None, {}
+            return
+        await self._spawn_guard()
+        from callsubs.tts.engines import create as create_tts
+
+        for ln, sink in self.dub_sinks.items():
+            try:
+                engine = create_tts(self.cfg, ln, self.cfg.lane_langs(ln)[1])
+            except Exception as e:
+                log.warning("no voice for dubbing", lane=ln, error=str(e))
+                continue
+            self.dubbers[ln] = Dubber(ln, engine, PacatPlayer(sink, ln), d.lane(ln), d.max_lag_sec)
+        if d.collect_my_voice and "outgoing" in own and not self.cfg.mirrored("outgoing"):
+            self.voice = VoiceCollector(self.cfg.lane_langs("outgoing")[0])
+            log.info("collecting my voice samples", path=str(self.voice.dir))
+
+    async def _spawn_guard(self) -> None:
+        """Detached on purpose (no PDEATHSIG): it must outlive a crashed core to restore the sound."""
+        assert self.router is not None
+        with contextlib.suppress(OSError):
+            await asyncio.create_subprocess_exec(
+                sys.executable, "-m", "callsubs.audio.guard", "--pid", str(os.getpid()),
+                "--state", str(self.router.path), stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+
+    async def _start_dubbers(self) -> None:
+        for ln, dub in list(self.dubbers.items()):
+            try:
+                await dub.start()
+            except Exception as e:
+                log.warning("dubbing voice failed to start", lane=ln, error=str(e))
+                self.health.backend(f"dub-{ln}", False, str(e)[:120])
+                del self.dubbers[ln]
+                continue
+            self._tasks.append(asyncio.create_task(dub.run(), name=f"dub-{ln}"))
+        if self.router is not None:
+            self.startup.done("dub")
+
     async def start(self) -> None:
         if assist_available(self.cfg) and "incoming" in self.lanes:
             self.assistant = Assistant(self.cfg, self.store.show_assist, self.health.backend)
@@ -254,6 +327,9 @@ class App:
         self._tasks.append(asyncio.create_task(self._ticker(), name="ticker"))
         if self.refiner is not None:
             self._tasks.append(asyncio.create_task(self.refiner.run(), name="refiner"))
+        if self.dubbers or self.router is not None:
+            self._background(self._start_dubbers())
+            self._tasks.append(asyncio.create_task(self._follow_streams(), name="follow-streams"))
         method = await self.hotkeys.start() if self.want_hotkeys else "off"
         if paths.on_battery():
             log.warning("on battery: CPU/GPU are power-limited, expect slower subtitles — plug in the charger")
@@ -278,6 +354,8 @@ class App:
             t_end = frames[-1].t
             if self.slog is not None:
                 self.slog.pcm(lane.name, pcm)
+            if self.voice is not None and lane.name == "outgoing":
+                self.voice.feed(pcm)
             try:
                 events = await loop.run_in_executor(lane.executor, lane.pipeline.process, pcm, t_end)
             except Exception as e:
@@ -290,6 +368,8 @@ class App:
                 lag = max(0.0, t_end - getattr(ev, "t", t_end))
                 if self.slog is not None:
                     self._log_marks(lane, ev, lag)
+                if self.voice is not None and lane.name == "outgoing":
+                    self._voice_marks(lane, ev, lag)
                 self._dispatch(lane, ev, wall_end - lag)
             self.health.update_load(lane.name, lane.capture.backlog_ms, lane.pipeline.rtf.value,
                                     lane.capture.dropped_frames)
@@ -316,6 +396,8 @@ class App:
             self._mirror(ln, ev)
         elif isinstance(ev, AsrFinal):
             if ev.revision == 0:
+                lane.utt_end_wall[ev.utt_id] = lane.speech_end_wall if lane.speech_end_wall > \
+                    lane.utt_start_wall.get(ev.utt_id, wall) else wall
                 self.health.speech_end(ln, ev.utt_id, lane.speech_end_wall or wall)
                 self.health.asr_final(ln, ev.utt_id)
             if ln == "incoming":
@@ -336,6 +418,26 @@ class App:
         if len(lane.utt_start_wall) > 200:
             for k in sorted(lane.utt_start_wall)[:100]:
                 del lane.utt_start_wall[k]
+                lane.utt_end_wall.pop(k, None)
+
+    def _utt_seconds(self, ln: Lane, utt: int) -> float | None:
+        """How long the original utterance lasted (first words → final), for fitting the dub."""
+        lane = self.lanes.get(ln)
+        if lane is None:
+            return None
+        start = lane.utt_start_wall.get(utt)
+        end = lane.utt_end_wall.get(utt)
+        if start is None or end is None or end <= start:
+            return None
+        return end - start + 0.4  # the first partial appears ~0.4 s after the speech starts
+
+    def _voice_marks(self, lane: LaneRuntime, ev: Event, lag: float) -> None:
+        assert self.voice is not None
+        if isinstance(ev, AsrPartial):
+            self.voice.start(ev.utt_id, lag)
+        elif isinstance(ev, AsrFinal) and ev.revision == 0 and ev.text \
+                and self.voice.finish(ev.utt_id, ev.text, lag) is not None:
+            log.debug("voice sample saved", utt=ev.utt_id)
 
     def _mirror(self, ln: Lane, ev: AsrPartial | AsrFinal) -> None:
         """The first lane's speech also goes to lanes that translate it into another language."""
@@ -370,6 +472,9 @@ class App:
 
     def _on_mt(self, r: MtResult) -> None:
         self.store.on_mt(r)
+        dub = self.dubbers.get(r.lane)
+        if dub is not None and dub.ready and r.final and not self.store.paused:
+            dub.say(r.utt_id, r.text or r.src_text, self._utt_seconds(r.lane, r.utt_id))
         if r.text:
             self.health.text_shown(r.lane, r.utt_id, r.final)
             if self.startup.first_text is None and r.lane == "incoming":
@@ -426,6 +531,14 @@ class App:
                     self.health.mt_times(ln, list(m.first_token_ms), list(m.last_token_ms))
                     m.first_token_ms.clear()
                     m.last_token_ms.clear()
+
+    async def _follow_streams(self) -> None:
+        """Apps that pin their output device bypass the new default: move them into the interception."""
+        while True:
+            await asyncio.sleep(2.0)
+            if self.router is not None:
+                with contextlib.suppress(Exception):
+                    await self.router.follow_new_streams()
 
     def _translators(self) -> dict[Lane, LaneTranslator]:
         return {**{ln: lane.translator for ln, lane in self.lanes.items()}, **self.mirrors}
@@ -537,6 +650,10 @@ class App:
                        "startup": self.startup.state(),
                        "refine": self.refiner.stats() if self.refiner else None,
                        "session_log": str(self.slog.dir) if self.slog else None,
+                       "dub": {ln: d.stats() for ln, d in self.dubbers.items()},
+                       "routing": {"real_sink": self.router.state.real_sink, "mic": "CallSubs-Microphone"
+                                   if "outgoing" in self.dub_sinks else None} if self.router else None,
+                       "voice_samples": self.voice.saved if self.voice else None,
                        "pid": os.getpid(),
                        "levels": {ln: round(lane.pipeline.level_db, 1) for ln, lane in self.lanes.items()},
                        "speaking": {ln: lane.pipeline.speaking for ln, lane in self.lanes.items()}})
@@ -561,6 +678,15 @@ class App:
             if arg not in ("on", "off", "toggle"):
                 return {"ok": False, "error": "move_mode arg must be on|off|toggle"}
             return {"ok": True, "move_mode": self.store.set_move_mode(arg)}
+        if cmd == "dub_test":
+            ln = "outgoing" if lane == "outgoing" else "incoming"
+            dub = self.dubbers.get(ln)
+            if dub is None or not dub.ready:
+                return {"ok": False, "error": f"dubbing of the {ln} lane is off or its voice is still loading"}
+            ru = self.cfg.lane_langs(ln)[1] in ("ru", "uk", "be")
+            dub.say(0, str(req.get("text") or ("Проверка озвучки: так звучит этот голос." if ru
+                                               else "Dubbing test: this is how this voice sounds.")))
+            return {"ok": True}
         if cmd == "preview":
             self.store.preview(str(req.get("lane") or "incoming"))
             return {"ok": True}
@@ -779,6 +905,14 @@ class App:
         await self.control.close()
         for lane in self.lanes.values():
             lane.executor.shutdown(wait=False, cancel_futures=True)
+        for dub in self.dubbers.values():
+            with contextlib.suppress(Exception):
+                await dub.close()
+        if self.router is not None:
+            try:
+                await self.router.restore()
+            except Exception as e:  # the guard / the next start will retry from the state file
+                log.warning("audio routing restore failed", error=str(e))
         if self.slog is not None:
             summary: dict[str, Any] = {"stats": self.health.stats()}
             if self.refiner is not None:

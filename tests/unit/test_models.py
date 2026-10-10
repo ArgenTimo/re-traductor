@@ -16,6 +16,9 @@ def test_registry_default_set_and_lock_pins_everything() -> None:
         if spec.kind == "bin":
             assert len(lock[name]) == 2
             continue
+        if spec.url is not None:  # one archive, pinned by its file name
+            assert len(lock[name][spec.url.rsplit("/", 1)[1]]) == 64, name
+            continue
         for f in spec.files:
             assert len(lock[name][f]) == 64, (name, f)
 

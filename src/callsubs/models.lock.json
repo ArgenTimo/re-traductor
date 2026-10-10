@@ -1,4 +1,7 @@
 {
+ "espeak-ng-data": {
+  "espeak-ng-data.tar.bz2": "4135ccf82e1f40613491c0874d4945ae9e9c7840933d8e25a6f9e003d9ebf533"
+ },
  "hy-mt2-1.8b-2bit": {
   "Hy-MT2-1.8B-2Bit.gguf": "dcc33bbae9b28d923c8c76a64f6157840841d26f8774f3dfd770d5fabeeb1cd7"
  },
@@ -37,6 +40,22 @@
   "encoder.int8.onnx": "f79c3fcc149f268b54b7d5754bdc2ba5c47c16b1fc70d15728a56f6efbf60ca5",
   "joiner.int8.onnx": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
   "tokens.txt": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a"
+ },
+ "piper-en_US-lessac-medium": {
+  "en_US-lessac-medium.onnx": "ea793a648ce0370665f99fbf891eae3b3a973565c72b08534bb5b2c04e8f2332",
+  "tokens.txt": "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"
+ },
+ "piper-es_ES-davefx-medium": {
+  "es_ES-davefx-medium.onnx": "329fc723ef304f8688df9ef819eea169a4181f60a77f53e087b19dbca07b09f8",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-ru_RU-denis-medium": {
+  "ru_RU-denis-medium.onnx": "f0129d8cbd0fef7df16a101d0cd302b25a8fd8bbda7b11af885b1e9f3e974dcf",
+  "tokens.txt": "2619c1a9de1bcf928162f40c583caf39368cfd6b2340c7bcad51dc634411ec36"
+ },
+ "piper-ru_RU-irina-medium": {
+  "ru_RU-irina-medium.onnx": "c88536aaa9d823b20d1225e19759553bff546bc09cbf186d9d40919665be03bc",
+  "tokens.txt": "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"
  },
  "qwen3-4b-instruct-q4": {
   "Qwen3-4B-Instruct-2507-Q4_K_M.gguf": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"

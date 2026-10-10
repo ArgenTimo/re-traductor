@@ -345,7 +345,7 @@ class ProviderConfig(_Section):
     """A third-party service any stage can use (``provider:<name>``, DL-49). Keys are never stored
     here: ``key_env`` or ``key_file`` (default ``~/.config/callsubs/keys/<name>``, 0600)."""
 
-    kind: Literal["openai-chat", "openai-asr", "deepl"]
+    kind: Literal["openai-chat", "openai-asr", "deepl", "openai-tts"]
     base_url: str = ""  # OpenAI-compatible: https://api.openai.com/v1, https://openrouter.ai/api/v1,
     #                     http://127.0.0.1:11434/v1 (Ollama) …; deepl: https://api-free.deepl.com/v2
     model: str = ""
@@ -413,6 +413,48 @@ class BroadcastConfig(_Section):
         return self.incoming if lane == "incoming" else self.outgoing
 
 
+TTS_ENGINES = ("auto", "piper", "command")
+
+
+class DubLane(_Section):
+    """Dubbing of one lane (DL-55): its subtitles spoken by a synthesiser.
+
+    incoming: the call's / computer's sound is intercepted (a virtual speaker becomes the default
+    output), I hear the synthesised translation and, quieter, the original. outgoing: my microphone
+    is recognised and translated, the synthesised speech goes into the virtual microphone
+    "CallSubs Microphone" — choose it as the microphone in the call app."""
+
+    enabled: bool = False
+    # auto (a local Piper voice for the language) | piper | provider:<name> (openai-tts) | command |
+    # plugin:<module>:<Class> — a Python class with the TTSEngine interface (e.g. my own trained voice)
+    engine: str = "auto"
+    voice: str = ""  # piper: model name (piper-ru_RU-irina-medium); openai-tts: voice id; plugin: its own
+    speed: float = Field(1.1, ge=0.5, le=2.0)  # dubbing must keep pace with live speech
+    volume: int = Field(100, ge=0, le=200)  # % of the synthesised speech
+    original_volume: int = Field(15, ge=0, le=100)  # % of the original sound still heard / sent
+    command: list[str] = Field(default_factory=list)  # engine "command": argv; text on stdin, WAV on stdout
+    options: dict[str, str] = Field(default_factory=dict)  # free settings for plugins (paths, speaker id …)
+
+    @field_validator("engine")
+    @classmethod
+    def _engine_name(cls, v: str) -> str:
+        v = v.strip()
+        if v in TTS_ENGINES or provider_ref(v) is not None or re.fullmatch(r"plugin:[\w.]+:\w+", v):
+            return v
+        raise ValueError("dub engine must be auto | piper | command | provider:<name> | plugin:<module>:<Class>")
+
+
+class DubConfig(_Section):
+    incoming: DubLane = DubLane()
+    outgoing: DubLane = Field(default_factory=lambda: DubLane(original_volume=0))
+    max_lag_sec: float = Field(6.0, gt=0)  # speech this far behind → faster, then older phrases are skipped
+    # save my microphone phrases (WAV + text, LJSpeech layout) to train my own voice later; private, opt-in
+    collect_my_voice: bool = False
+
+    def lane(self, lane: Lane) -> DubLane:
+        return self.incoming if lane == "incoming" else self.outgoing
+
+
 class UiConfig(_Section):
     language: Literal["auto", "ru", "en"] = "auto"  # control panel language; auto = by session.mine
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
@@ -449,6 +491,7 @@ class Config(BaseSettings):
     assist: AssistConfig = AssistConfig()
     lanes: LanesConfig = LanesConfig()
     broadcast: BroadcastConfig = BroadcastConfig()
+    dub: DubConfig = DubConfig()
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = UiConfig()
     logging: LoggingConfig = LoggingConfig()
@@ -479,6 +522,10 @@ class Config(BaseSettings):
             raise ValueError("lanes.outgoing.source = incoming needs the incoming lane to be enabled")
         if self.lanes.incoming.source != "own":
             raise ValueError("lanes.incoming.source must be own (only the second lane can share the first one's sound)")
+        for ln in LANES:
+            ref = provider_ref(self.dub.lane(ln).engine)
+            if ref is not None and (ref not in self.providers or self.providers[ref].kind != "openai-tts"):
+                raise ValueError(f"dub.{ln}.engine: provider {ref!r} must be defined with kind = \"openai-tts\"")
         kinds = {"asr": ("openai-asr",), "fast": ("openai-chat", "deepl"), "careful": ("openai-chat", "deepl")}
         for ln in LANES:
             le = self.lanes.lane(ln)

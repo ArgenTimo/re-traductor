@@ -18,6 +18,7 @@ STEPS: tuple[tuple[str, str, str], ...] = (
     ("translator", "Перевод: загрузка модели", "Translator: loading the model"),
     ("asr", "Распознавание речи: загрузка модели", "Speech recognition: loading the model"),
     ("asr_warmup", "Распознавание речи: прогрев", "Speech recognition: warming up"),
+    ("dub", "Озвучка: перехват звука и голос", "Dubbing: sound interception and voice"),
     ("capture", "Захват звука", "Sound capture"),
 )
 WARNINGS = {

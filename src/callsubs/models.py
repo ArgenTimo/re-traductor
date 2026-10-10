@@ -26,7 +26,7 @@ from callsubs import logs, paths
 
 log = logs.get("models")
 
-Kind = Literal["vad", "asr", "mt", "llm", "bin"]
+Kind = Literal["vad", "asr", "mt", "llm", "bin", "tts"]
 PINNED_LOCK = Path(__file__).with_name("models.lock.json")
 LLAMA_TAG = "b11524"
 
@@ -44,6 +44,21 @@ class ModelSpec:
     url: str | None = None  # direct URL (single archive) instead of an HF repo
     default: bool = False
     languages: tuple[str, ...] = ()
+
+
+def _piper(voice: str, rev: str, lang: str, size_mb: int, note: str) -> ModelSpec:
+    """A Piper voice packaged for sherpa-onnx (synthesis for dubbing, DL-55)."""
+    return ModelSpec(
+        name=f"piper-{voice}",
+        kind="tts",
+        repo=f"csukuangfj/vits-piper-{voice}",
+        revision=rev,
+        files=(f"{voice}.onnx", "tokens.txt"),
+        size_mb=size_mb,
+        license="MIT (Piper voice; see MODEL_CARD of the voice)",
+        description=f"Piper voice {voice} — {note}",
+        languages=(lang,),
+    )
 
 
 def _nemotron(chunk: int, rev: str, default: bool) -> ModelSpec:
@@ -158,6 +173,19 @@ REGISTRY: dict[str, ModelSpec] = {
             license="MIT",
             description="faster-whisper large-v3-turbo (CTranslate2) for whisper-chunked fallback",
         ),
+        ModelSpec(
+            name="espeak-ng-data",
+            kind="tts",
+            url="https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/espeak-ng-data.tar.bz2",
+            files=("espeak-ng-data/phontab",),
+            size_mb=7,
+            license="GPL-3.0 (espeak-ng data)",
+            description="espeak-ng phoneme data shared by the Piper voices (sherpa-onnx)",
+        ),
+        _piper("ru_RU-irina-medium", "b095bed45c39813266edf14ffa2bade5ebfc929c", "ru", 63, "Russian, female"),
+        _piper("ru_RU-denis-medium", "1e2f78fc13100abc60bf56264dc2ee254b4c5f8e", "ru", 63, "Russian, male"),
+        _piper("en_US-lessac-medium", "83f7470750b36549037551ef7007fa3b4b8697e0", "en", 63, "English (US), female"),
+        _piper("es_ES-davefx-medium", "d5cddb304d484989611c1684db8878d4ef2fc506", "es", 63, "Spanish, male"),
         ModelSpec(
             name="llama-server",
             kind="bin",
@@ -280,6 +308,8 @@ def download(name: str, root: Path | None = None, progress: ProgressCb | None = 
     if spec.kind == "bin":
         return install_llama_server(progress=progress)
     d = model_dir(name, root)
+    if spec.url is not None:
+        return _download_archive(name, d, progress, force)
     for f in spec.files:
         dest = d / f
         exp = expected_sha256(name, f, root)
@@ -300,6 +330,29 @@ def download(name: str, root: Path | None = None, progress: ProgressCb | None = 
         if exp is None:
             _record_user_sha(name, f, digest, root)
         log.info("downloaded", model=name, file=f, mb=round(dest.stat().st_size / 1e6))
+    return d
+
+
+def _download_archive(name: str, d: Path, progress: ProgressCb | None, force: bool) -> Path:
+    """A model shipped as one .tar.* archive: sha256-checked, unpacked with the safe "data" filter."""
+    spec = REGISTRY[name]
+    assert spec.url is not None
+    if is_installed(name) and not force:
+        return d
+    key = spec.url.rsplit("/", 1)[1]
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = Path(tmp) / key
+        _download_url(spec.url, archive, progress)
+        digest = sha256_file(archive)
+        exp = expected_sha256(name, key)
+        if exp is not None and digest != exp:
+            raise RuntimeError(f"{name}: archive sha256 mismatch (expected {exp}, got {digest})")
+        if exp is None:
+            _record_user_sha(name, key, digest, None)
+        d.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(archive) as tar:
+            tar.extractall(d, filter="data")
+    log.info("downloaded", model=name, archive=key)
     return d
 
 

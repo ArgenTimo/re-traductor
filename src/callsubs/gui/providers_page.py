@@ -45,10 +45,16 @@ PRESETS: list[tuple[str, str, str, str, str, str]] = [
      "whisper-large-v3-turbo", "GROQ_API_KEY"),
     ("faster-whisper-server / speaches (local)", "local-whisper", "openai-asr", "http://127.0.0.1:8000/v1",
      "Systran/faster-whisper-large-v3", ""),
+    ("OpenAI — speech synthesis", "openai-tts", "openai-tts", "https://api.openai.com/v1", "gpt-4o-mini-tts",
+     "OPENAI_API_KEY"),
+    ("Kokoro-FastAPI (local speech synthesis)", "kokoro", "openai-tts", "http://127.0.0.1:8880/v1", "kokoro", ""),
+    ("Own voice server (XTTS / F5 / openedai-speech, OpenAI-compatible)", "my-voice", "openai-tts",
+     "http://127.0.0.1:8000/v1", "tts-1", ""),
     ("Empty", "custom", "openai-chat", "", "", ""),
 ]
 KINDS = [("openai-chat", "LLM (OpenAI-compatible chat)"), ("deepl", "DeepL"),
-         ("openai-asr", "Speech recognition (OpenAI-compatible)")]
+         ("openai-asr", "Speech recognition (OpenAI-compatible)"),
+         ("openai-tts", "Speech synthesis (OpenAI-compatible /audio/speech)")]
 
 
 class _Bridge(QObject):
@@ -249,6 +255,8 @@ class ProvidersPage(QWidget):
             return
         users = [f"{ln}.{st}" for ln in ("incoming", "outgoing") for st in ("asr", "fast", "careful")
                  if provider_ref(getattr(self.cfg.lanes.lane(ln), st)) == name]
+        users += [f"dub.{ln}" for ln in ("incoming", "outgoing")
+                  if provider_ref(self.cfg.dub.lane(ln).engine) == name]
         if users:
             self.result.setText(f"<span style='color:{BAD}'>{self.t('Used by')}: {', '.join(users)}</span>")
             return
@@ -297,12 +305,15 @@ def engine_items(cfg: Config, stage: str, tr: Callable[..., str]) -> list[tuple[
         "fast": [("default", "As in «Translation»"), ("local", "Local (Hy-MT2) — fast, free, private"),
                  ("none", "None — subtitles only"), ("hybrid", "Hybrid: local + Claude for finals"),
                  ("claude-cli", "Claude session (claude CLI)"), ("claude-api", "Claude API (key)"), ("auto", "Auto")],
+        "tts": [("auto", "Local voice for the language (Piper)"), ("piper", "Piper voice chosen below"),
+                ("command", "External program (text in, WAV out)"), ("plugin", "My own Python plugin")],
         "careful": [("default", "As in «Translation»"), ("off", "Off"), ("auto", "Auto"),
                     ("local", "Same local model with more context"),
                     ("assist", "Suggestion model (Qwen3-4B) as editor"),
                     ("claude-cli", "Claude session (subscription)"), ("claude-api", "Claude API (key)")],
     }
-    kinds = {"asr": ("openai-asr",), "fast": ("openai-chat", "deepl"), "careful": ("openai-chat", "deepl")}[stage]
+    kinds = {"asr": ("openai-asr",), "fast": ("openai-chat", "deepl"), "careful": ("openai-chat", "deepl"),
+             "tts": ("openai-tts",)}[stage]
     items: list[tuple[Any, str]] = [(v, tr(text)) for v, text in base[stage]]
     for name, p in sorted(cfg.providers.items()):
         if p.kind in kinds:
