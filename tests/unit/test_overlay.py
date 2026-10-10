@@ -232,6 +232,15 @@ def test_x11_window_is_click_through_and_does_not_steal_focus(tmp_path: Path) ->
             if not wins:  # reparented by the WM: search one level deeper
                 for c in root.query_tree().children:
                     wins += [w for w in c.query_tree().children if w.get_wm_name() == "callsubs-incoming"]
+            pid_atom = d.intern_atom("_NET_WM_PID")
+
+            def pid_of(w: Any) -> int:
+                p = w.get_full_property(pid_atom, X.AnyPropertyType)
+                return int(p.value[0]) if p else 0
+
+            # another CallSubs session may have a window of the same name: take the one of this process
+            wins = [w for w in wins if pid_of(w) in (proc.pid, 0)] or wins
+            wins.sort(key=lambda w: pid_of(w) != proc.pid)
             assert wins, "overlay window not found"
             w = wins[0]
             rects = w.shape_get_rectangles(shape.SK.Input).rectangles
