@@ -259,3 +259,23 @@ def test_claude_console_applies_confirms_and_undoes(panel: Any, monkeypatch: pyt
     assert panel.cfg.speakers.style == "text" and page.undo_btn.isEnabled()
     page.undo()
     assert panel.cfg.speakers.style == before.speakers.style and "Claude" in page.log.toPlainText()
+
+
+@pytest.mark.gui
+def test_appearance_preview_follows_the_settings(panel: Any) -> None:
+    from PySide6.QtGui import QImage
+
+    pv = panel.preview
+    pv.resize(640, 360)
+
+    def frame() -> QImage:
+        return pv.grab().toImage()
+
+    a = frame()
+    assert panel._changed("overlay.incoming.background", "rgba(255,0,0,1.0)")
+    b = frame()
+    assert a != b  # the plate colour shows at once
+    pv.set_lane("assist")
+    assert pv.lane == "assist" and frame() != b
+    panel._changed("overlay.assist.visible", False)
+    assert not frame().isNull()  # "Hidden" is drawn, no crash

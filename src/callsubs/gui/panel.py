@@ -419,6 +419,8 @@ class Panel(QMainWindow):
             self.statusBar().showMessage(self.tr_("Invalid value") + f": {path}", 4000)
             return False
         self.save_timer.start(350)
+        if getattr(self, "preview", None) is not None and path.startswith(("overlay.", "speakers.")):
+            self.preview.update()
         return True
 
     def check(self, path: str, text: str) -> QCheckBox:
@@ -880,6 +882,16 @@ class Panel(QMainWindow):
             pass
         return items
 
+    @staticmethod
+    def _top(card: QWidget) -> QWidget:
+        """A card for a stacked page: kept at its own height at the top instead of stretched to the tallest."""
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(card)
+        lay.addStretch(1)
+        return box
+
     def _page_look(self) -> QWidget:
         t = self.tr_
         w, v = self._page()
@@ -891,13 +903,20 @@ class Panel(QMainWindow):
             lambda font: self._changed("overlay.font_family", f"{font.family()}, Noto Sans, sans-serif"))
         f.addRow(t("Font"), fc)
         v.addWidget(gen)
+        from callsubs.gui.preview import SubtitlePreview
+
+        prev_card = Card(t("Preview"))  # every change is visible here at once (DL-90)
+        self.preview = SubtitlePreview(self.cfg, t)
+        prev_card.add(self.preview)
+        v.addWidget(prev_card)
         lanes = [("incoming", "Their speech (my language)"), ("outgoing", "My speech (their language)"),
                  ("assist", "Reply suggestions")]
         sel = Segmented([(ln, t(title), "") for ln, title in lanes])
+        sel.changed.connect(self.preview.set_lane)
         v.addWidget(sel)
         stack = QStackedWidget()
         for lane, title in lanes:
-            stack.addWidget(self._lane_card(lane, title))
+            stack.addWidget(self._top(self._lane_card(lane, title)))
         sel.changed.connect(lambda ln: stack.setCurrentIndex([x for x, _ in lanes].index(ln)))
         sel.set_value("incoming")
         v.addWidget(stack)
@@ -1083,7 +1102,7 @@ class Panel(QMainWindow):
         v.addWidget(sel)
         stack = QStackedWidget()
         for lane, title in lanes:
-            stack.addWidget(self._lane_card(lane, title, prefix="broadcast"))
+            stack.addWidget(self._top(self._lane_card(lane, title, prefix="broadcast")))
         sel.changed.connect(lambda ln: stack.setCurrentIndex([x for x, _ in lanes].index(ln)))
         sel.set_value("outgoing")
         stack.setCurrentIndex(1)
@@ -1141,33 +1160,29 @@ class Panel(QMainWindow):
     def _page_dub(self) -> QWidget:
         t = self.tr_
         w, v = self._page()
-        intro = Card(t("Dubbing"))
-        intro.add(self._hint(t(
-            "Subtitles spoken by a synthesiser. Their side: the computer's sound is intercepted (a virtual "
-            "speaker becomes the default output) — I hear the synthesised translation and, quieter, the original. "
-            "My side: my speech is recognised, translated and spoken into the virtual microphone "
-            "«CallSubs-Microphone» — choose it as the microphone in the call app. Everything is put back when "
-            "the subtitles are switched off, and also if CallSubs crashes. Without a translator the transcript "
-            "itself is spoken.")))
-        f = self._form(intro)
-        f.addRow(t("Skip phrases when the speech is behind by, s"), self.spin("dub.max_lag_sec", 1, 30, 0.5, 1))
+        v.addWidget(self._hint(t("The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, "
+                                 "the original quieter. Lane 2: the other side hears my translated speech through "
+                                 "the virtual microphone «CallSubs-Microphone» (choose it in the call app). "
+                                 "Everything is put back when the subtitles are off, even after a crash.")))
+        for lane, title in (("incoming", "Lane 1 → my headphones / speakers"),
+                            ("outgoing", "Lane 2 → the virtual microphone")):
+            v.addWidget(self._dub_card(lane, title))
+        fine = Card(t("Fine-tuning"))  # timing and the rest, below the main choices (DL-90)
+        f = self._form(fine)
         f.addRow(self.check("dub.follow_pauses", "Pause where the speaker pauses (and only there)"))
         f.addRow(t("Speaker's pause in the dub, share"), self.spin("dub.pause_scale", 0, 1.5, 0.1, 1))
         f.addRow(t("Longest pause, s"), self.spin("dub.max_pause_sec", 0, 5, 0.1, 1))
         f.addRow(t("Between sentences, s"), self.spin("dub.sentence_pause_sec", 0, 1, 0.05, 2))
+        f.addRow(t("Skip phrases when the speech is behind by, s"), self.spin("dub.max_lag_sec", 1, 30, 0.5, 1))
         voice = QHBoxLayout()
-        voice.addWidget(self.check("dub.collect_my_voice", "Collect samples of my voice (WAV + text) to train it"))
+        voice.addWidget(self.check("dub.collect_my_voice", "Collect samples of my voice (WAV + text) to train it"), 1)
         open_btn = QPushButton(t("Open folder"))
         open_btn.clicked.connect(self._open_voice_samples)
         voice.addWidget(open_btn)
-        voice.addStretch(1)
         f.addRow(voice)
-        f.addRow("", self._hint(t("Saved privately, never sent anywhere; the LJSpeech layout most voice trainers "
-                                  "read. A trained voice is then used as a plugin, a program or a voice server.")))
-        v.addWidget(intro)
-        for lane, title in (("incoming", "Lane 1 → my headphones / speakers"),
-                            ("outgoing", "Lane 2 → the virtual microphone")):
-            v.addWidget(self._dub_card(lane, title))
+        f.addRow(self._hint(t("Saved privately, never sent anywhere; the LJSpeech layout most voice trainers "
+                              "read. A trained voice is then used as a plugin, a program or a voice server.")))
+        v.addWidget(fine)
         v.addStretch(1)
         return w
 
@@ -1186,12 +1201,30 @@ class Panel(QMainWindow):
         plugin = QLineEdit()
         plugin.setPlaceholderText("my_package.my_voice:MyVoice")
 
+        rows: dict[str, list[Any]] = {}  # rows that only make sense for some engines (DL-90)
+
+        def show_rows() -> None:
+            cur = str(eng.currentData() or "")
+            kind = "plugin" if cur == "plugin" else "command" if cur == "command" else \
+                "service" if cur.startswith("provider:") else "clone" if cur.startswith("clone:") else "local"
+            for key, widgets in rows.items():
+                for wdg in widgets:
+                    f.setRowVisible(wdg, kind in key.split("|"))
+            sep_on = bool(self.cfg.dub.incoming.separate_voice)
+            if lane == "outgoing":  # lane 2 gets the separated background only with the film's sound
+                sep_on = sep_on and self.cfg.mirrored("outgoing")
+            for wdg in rows_sep:
+                f.setRowVisible(wdg, sep_on)
+
+        rows_sep: list[Any] = []
+
         def sync_engine() -> None:
             cur = str(get_path(self.cfg, f"{p}.engine"))
             key = "plugin" if cur.startswith("plugin:") else cur
             self._quiet(eng, lambda: eng.setCurrentIndex(max(0, eng.findData(key))))
             self._quiet(plugin, lambda: plugin.setText(cur[7:] if cur.startswith("plugin:") else plugin.text()))
             plugin.setEnabled(key == "plugin")
+            show_rows()
 
         def engine_changed(_i: int) -> None:
             val = str(eng.currentData())
@@ -1200,12 +1233,14 @@ class Panel(QMainWindow):
             if val:
                 self._changed(f"{p}.engine", val)
             plugin.setEnabled(eng.currentData() == "plugin")
+            show_rows()
 
         eng.currentIndexChanged.connect(engine_changed)
         plugin.editingFinished.connect(lambda: engine_changed(0) if eng.currentData() == "plugin" else None)
         self._syncers.append(sync_engine)
         f.addRow(t("Engine"), eng)
         f.addRow(t("Plugin (module:Class)"), plugin)
+        rows["plugin"] = [plugin]
         lang = self.cfg.lane_langs(lane)[1]  # type: ignore[arg-type]
         vrow = QHBoxLayout()
         vrow.addWidget(self.combo(f"{p}.voice", self._voice_items(lang)), 1)
@@ -1217,22 +1252,36 @@ class Panel(QMainWindow):
         hear.clicked.connect(lambda _c=False, pp=p, lg=lang: self._hear_voice(pp, lg))
         vrow.addWidget(hear)
         f.addRow(t("Voice"), vrow)
-        f.addRow("", self._hint(t("For a service or a plugin: the voice id it understands. Local voices for {lang}: "
-                                  "{voices}", lang=lang, voices=", ".join(piper_voices(lang)) or "—")))
+        rows["local|service|plugin"] = [vrow]  # a clone or a program has its own voice
+        hint = self._hint(t("For a service or a plugin: the voice id it understands. Local voices for {lang}: "
+                            "{voices}", lang=lang, voices=", ".join(piper_voices(lang)) or "—"))
+        f.addRow("", hint)
+        rows["service|plugin"] = [hint]
+        dl.setVisible(True)
+        rows_buttons = (dl, hear)
         f.addRow(t("Speed"), self.spin(f"{p}.speed", 0.5, 2.0, 0.05, 2))
         f.addRow(t("Voice volume, %"), self.spin(f"{p}.volume", 0, 200, 5))
         f.addRow(t("Original sound, %"), self.spin(f"{p}.original_volume", 0, 100, 5))
         f.addRow(t("Original's voice quieter by, dB (background as is; 0 = off)"),
                  self.spin(f"{p}.original_voice_cut_db", 0, 30, 1))
         if lane == "incoming":
-            f.addRow(self.check(f"{p}.separate_voice",
-                                "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)"))
-            f.addRow(t("Separation model"), self.combo(f"{p}.separation_model", [
-                ("uvr-mdxnet-9482", "Fast (30 MB)"), ("uvr-mdx-net-voc-ft", "Better quality (67 MB, 2× GPU time)")]))
-        f.addRow(t("Background (music, effects), %"), self.spin(f"{p}.background_volume", 0, 150, 5))
+            sep = self.check(f"{p}.separate_voice",
+                             "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)")
+            sep.toggled.connect(lambda _on: show_rows())
+            f.addRow(sep)
+            model = self.combo(f"{p}.separation_model", [
+                ("uvr-mdxnet-9482", "Fast (30 MB)"), ("uvr-mdx-net-voc-ft", "Better quality (67 MB, 2× GPU time)")])
+            f.addRow(t("Separation model"), model)
+            rows_sep.append(model)
+        bg = self.spin(f"{p}.background_volume", 0, 150, 5)
+        f.addRow(t("Background (music, effects), %"), bg)
+        rows_sep.append(bg)
         if lane == "outgoing":
-            f.addRow("", self._hint(t("When this lane sends the computer's sound and its voice is separated "
-                                      "(lane 1), the other side gets this background too.")))
+            bg_hint = self._hint(t("When this lane sends the computer's sound and its voice is separated "
+                                   "(lane 1), the other side gets this background too."))
+            f.addRow("", bg_hint)
+            rows_sep.append(bg_hint)
+        self._syncers.append(show_rows)
         f.addRow(self.check(f"{p}.voice_per_speaker", "A different voice for each speaker (by sex, installed voices)"))
         cmd = QLineEdit()
         cmd.setPlaceholderText("piper --model /path/voice.onnx --output_file -")
@@ -1245,6 +1294,10 @@ class Panel(QMainWindow):
         self._syncers.append(lambda: self._quiet(cmd, lambda: cmd.setText(
             " ".join(shlex.quote(x) for x in get_path(self.cfg, f"{p}.command")))))
         f.addRow(t("Program (text on stdin, WAV on stdout)"), cmd)
+        rows["command"] = [cmd]
+        for b in rows_buttons:  # download / hear: the built-in voices only
+            eng.currentIndexChanged.connect(
+                lambda _i, b=b: b.setVisible(str(eng.currentData() or "") in ("auto", "piper", "")))
         test = QPushButton(t("Listen"))
         test.clicked.connect(lambda _c=False, ln=lane: self._dub_test(ln))
         f.addRow("", test)

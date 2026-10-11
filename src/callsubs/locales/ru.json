@@ -510,5 +510,11 @@
  "telling voices apart": "различение голосов",
  "translation": "перевод",
  "translation engine (llama.cpp)": "движок перевода (llama.cpp)",
- "voice / background separation": "отделение голоса от фона"
+ "voice / background separation": "отделение голоса от фона",
+ "Preview": "Предпросмотр",
+ "Fine-tuning": "Тонкая настройка",
+ "Is this a question?": "Это вопрос?",
+ "Hidden": "Скрыто",
+ "This is how the subtitles look on a 1920×1080 screen": "Так субтитры выглядят на экране 1920×1080",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Субтитры, произнесённые голосом. Дорожка 1: я слышу перевод в наушниках, оригинал — тише. Дорожка 2: собеседник слышит мою переведённую речь через виртуальный микрофон «CallSubs-Microphone» (выберите его в программе звонка). Когда субтитры выключены, всё возвращается как было — даже после сбоя."
 }
