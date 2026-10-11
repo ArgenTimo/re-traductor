@@ -478,8 +478,11 @@ def _windows_gpus() -> tuple[str, ...]:
     system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
     if not (system / "vulkan-1.dll").is_file():
         return ()
+    shell = system / "WindowsPowerShell" / "v1.0" / "powershell.exe"  # absolute: never one found via PATH/cwd
+    if not shell.is_file():
+        return ()
     try:
-        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+        out = subprocess.run([str(shell), "-NoProfile", "-Command",
                               "Get-CimInstance Win32_VideoController | ForEach-Object Name"],
                              capture_output=True, text=True, timeout=20, **no_console()).stdout
     except (OSError, subprocess.SubprocessError):

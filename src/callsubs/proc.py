@@ -27,6 +27,9 @@ import threading
 import time
 from typing import Any
 
+if sys.platform == "win32":  # programs are never looked up in the current folder (planted nvidia-smi.exe …)
+    os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
+
 _PR_SET_PDEATHSIG = 1
 _libc: Any = None
 

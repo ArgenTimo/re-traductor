@@ -70,7 +70,8 @@ def _ram_gb() -> float:
         return 0.0
     if sys.platform == "darwin":
         try:
-            out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout
+            out = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.memsize"], capture_output=True, text=True,
+                                 timeout=5).stdout
             return round(int(out.strip()) / 1024**3, 1)
         except (OSError, subprocess.SubprocessError, ValueError):
             return 0.0
