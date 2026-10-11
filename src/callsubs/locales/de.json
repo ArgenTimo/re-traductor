@@ -516,5 +516,21 @@
  "Is this a question?": "Ist das eine Frage?",
  "Hidden": "Ausgeblendet",
  "This is how the subtitles look on a 1920×1080 screen": "So sehen die Untertitel auf einem 1920×1080-Bildschirm aus",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Untertitel, von einer Stimme gesprochen. Spur 1: Ich höre die Übersetzung im Kopfhörer, das Original leiser. Spur 2: Mein Gegenüber hört meine übersetzte Sprache über das virtuelle Mikrofon „CallSubs-Microphone“ (in der Anruf-App auswählen). Beim Ausschalten wird alles wiederhergestellt – auch nach einem Absturz."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Untertitel, von einer Stimme gesprochen. Spur 1: Ich höre die Übersetzung im Kopfhörer, das Original leiser. Spur 2: Mein Gegenüber hört meine übersetzte Sprache über das virtuelle Mikrofon „CallSubs-Microphone“ (in der Anruf-App auswählen). Beim Ausschalten wird alles wiederhergestellt – auch nach einem Absturz.",
+ "Click and press the keys": "Hier klicken und Tasten drücken",
+ "Clear": "Leeren",
+ "Use at least Ctrl, Alt or Super": "Mindestens Ctrl, Alt oder Super verwenden",
+ "These keys are already used: {name}": "Diese Tasten sind bereits belegt: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Klicken Sie auf ein Feld und drücken Sie die Tasten. Tastenkürzel gelten nach einem Neustart.",
+ "Help me fix it": "Hilf mir beim Beheben",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude prüft den Fehler, die Sitzung und diesen Computer und behebt dann die Einstellungen oder sagt, was zu tun ist",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "Die Untertitel starten nicht. Das Panel meldet: {error}. Was ist falsch und wie behebe ich es?",
+ "Ask Claude…": "Claude fragen…",
+ "More settings": "Weitere Einstellungen",
+ "higher = only clear speech counts (fewer false starts in noise)": "höher = nur deutliche Sprache zählt (weniger Fehlstarts bei Lärm)",
+ "Copied": "Kopiert",
+ "Copy all": "Alles kopieren",
+ "Find in the text…": "Im Text suchen…",
+ "Subtitles or a transcript of a saved session (Session log)": "Untertitel oder Transkript einer gespeicherten Sitzung (Sitzungsprotokoll)",
+ "{n} found": "{n} gefunden"
 }

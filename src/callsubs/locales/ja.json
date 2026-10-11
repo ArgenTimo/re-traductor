@@ -516,5 +516,21 @@
  "Is this a question?": "これは質問ですか？",
  "Hidden": "非表示",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 の画面での字幕の見え方",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "字幕を音声で読み上げます。トラック 1：ヘッドホンで訳を聞き、原音は小さく。トラック 2：相手は仮想マイク「CallSubs-Microphone」で私の訳された話を聞きます（通話アプリで選択）。字幕を切ると、クラッシュ後でもすべて元に戻ります。"
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "字幕を音声で読み上げます。トラック 1：ヘッドホンで訳を聞き、原音は小さく。トラック 2：相手は仮想マイク「CallSubs-Microphone」で私の訳された話を聞きます（通話アプリで選択）。字幕を切ると、クラッシュ後でもすべて元に戻ります。",
+ "Click and press the keys": "ここをクリックしてキーを押してください",
+ "Clear": "クリア",
+ "Use at least Ctrl, Alt or Super": "Ctrl、Alt、Super のいずれかが必要です",
+ "These keys are already used: {name}": "これらのキーはすでに使われています：{name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "フィールドをクリックしてキーを押してください。ショートカットは再起動後に反映されます。",
+ "Help me fix it": "修正を手伝って",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude がエラー、セッション、このコンピューターを調べ、設定を修正するか、対処法を伝えます",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "字幕が開始しません。パネルには「{error}」と表示されています。何が問題で、どう直せばよいですか？",
+ "Ask Claude…": "Claude に質問…",
+ "More settings": "その他の設定",
+ "higher = only clear speech counts (fewer false starts in noise)": "高いほど、はっきりした音声のみ対象になります（ノイズ時の誤検出が減ります）",
+ "Copied": "コピーしました",
+ "Copy all": "すべてコピー",
+ "Find in the text…": "テキスト内を検索…",
+ "Subtitles or a transcript of a saved session (Session log)": "保存したセッションの字幕または文字起こし（セッションログ）",
+ "{n} found": "{n} 件見つかりました"
 }

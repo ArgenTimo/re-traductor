@@ -516,5 +516,21 @@
  "Is this a question?": "这是问题吗？",
  "Hidden": "已隐藏",
  "This is how the subtitles look on a 1920×1080 screen": "字幕在 1920×1080 屏幕上的样子",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "由语音读出的字幕。轨道 1：我在耳机里听到译文，原声更小。轨道 2：对方通过虚拟麦克风“CallSubs-Microphone”听到我翻译后的话（在通话应用中选择它）。关闭字幕后一切恢复原样，即使程序崩溃也一样。"
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "由语音读出的字幕。轨道 1：我在耳机里听到译文，原声更小。轨道 2：对方通过虚拟麦克风“CallSubs-Microphone”听到我翻译后的话（在通话应用中选择它）。关闭字幕后一切恢复原样，即使程序崩溃也一样。",
+ "Click and press the keys": "点击此处，然后按下组合键",
+ "Clear": "清除",
+ "Use at least Ctrl, Alt or Super": "至少需要 Ctrl、Alt 或 Super 之一",
+ "These keys are already used: {name}": "这些按键已被占用：{name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "点击输入框并按下组合键。快捷键在重启后生效。",
+ "Help me fix it": "帮我修复",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude 会查看错误、会话和这台电脑，然后修复设置或告诉你该怎么做",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "字幕无法启动。面板显示：{error}。是什么问题，该如何解决？",
+ "Ask Claude…": "询问 Claude…",
+ "More settings": "更多设置",
+ "higher = only clear speech counts (fewer false starts in noise)": "越高 = 只有清晰的语音才会被计入（减少噪声中的误触发）",
+ "Copied": "已复制",
+ "Copy all": "全部复制",
+ "Find in the text…": "在文本中查找…",
+ "Subtitles or a transcript of a saved session (Session log)": "保存会话的字幕或文字记录（会话日志）",
+ "{n} found": "找到 {n} 处"
 }

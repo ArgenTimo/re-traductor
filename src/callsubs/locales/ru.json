@@ -516,5 +516,21 @@
  "Is this a question?": "Это вопрос?",
  "Hidden": "Скрыто",
  "This is how the subtitles look on a 1920×1080 screen": "Так субтитры выглядят на экране 1920×1080",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Субтитры, произнесённые голосом. Дорожка 1: я слышу перевод в наушниках, оригинал — тише. Дорожка 2: собеседник слышит мою переведённую речь через виртуальный микрофон «CallSubs-Microphone» (выберите его в программе звонка). Когда субтитры выключены, всё возвращается как было — даже после сбоя."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Субтитры, произнесённые голосом. Дорожка 1: я слышу перевод в наушниках, оригинал — тише. Дорожка 2: собеседник слышит мою переведённую речь через виртуальный микрофон «CallSubs-Microphone» (выберите его в программе звонка). Когда субтитры выключены, всё возвращается как было — даже после сбоя.",
+ "Click and press the keys": "Нажмите сюда и затем сочетание клавиш",
+ "Clear": "Очистить",
+ "Use at least Ctrl, Alt or Super": "Нужна хотя бы клавиша Ctrl, Alt или Super",
+ "These keys are already used: {name}": "Эти клавиши уже заняты: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Нажмите на поле и затем сочетание клавиш. Горячие клавиши применяются после перезапуска.",
+ "Help me fix it": "Помочь исправить",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude посмотрит на ошибку, сессию и этот компьютер, затем исправит настройки или скажет, что сделать",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "Субтитры не запускаются. Панель пишет: {error}. Что не так и как это исправить?",
+ "Ask Claude…": "Спросить Claude…",
+ "More settings": "Дополнительно",
+ "higher = only clear speech counts (fewer false starts in noise)": "выше — учитывается только отчётливая речь (меньше ложных срабатываний в шуме)",
+ "Copied": "Скопировано",
+ "Copy all": "Копировать всё",
+ "Find in the text…": "Найти в тексте…",
+ "Subtitles or a transcript of a saved session (Session log)": "Субтитры или текст сохранённой сессии (Журнал)",
+ "{n} found": "найдено: {n}"
 }

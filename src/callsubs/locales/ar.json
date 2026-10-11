@@ -516,5 +516,21 @@
  "Is this a question?": "هل هذا سؤال؟",
  "Hidden": "مخفي",
  "This is how the subtitles look on a 1920×1080 screen": "هكذا تبدو الترجمة النصية على شاشة 1920×1080",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "ترجمة نصية تقرؤها أصوات. المسار 1: أسمع الترجمة في السماعات والأصل أخفض. المسار 2: يسمع الطرف الآخر كلامي المترجم عبر الميكروفون الافتراضي «CallSubs-Microphone» (اختره في تطبيق المكالمات). عند إيقاف الترجمة يعود كل شيء كما كان، حتى بعد تعطل."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "ترجمة نصية تقرؤها أصوات. المسار 1: أسمع الترجمة في السماعات والأصل أخفض. المسار 2: يسمع الطرف الآخر كلامي المترجم عبر الميكروفون الافتراضي «CallSubs-Microphone» (اختره في تطبيق المكالمات). عند إيقاف الترجمة يعود كل شيء كما كان، حتى بعد تعطل.",
+ "Click and press the keys": "انقر هنا ثم اضغط المفاتيح",
+ "Clear": "مسح",
+ "Use at least Ctrl, Alt or Super": "استخدم Ctrl أو Alt أو Super على الأقل",
+ "These keys are already used: {name}": "هذه المفاتيح مستخدمة بالفعل: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "انقر على حقل ثم اضغط المفاتيح. تُطبَّق الاختصارات بعد إعادة التشغيل.",
+ "Help me fix it": "ساعدني في الإصلاح",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "يفحص Claude الخطأ والجلسة وهذا الحاسوب، ثم يصلح الإعدادات أو يخبرك بما يجب فعله",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "الترجمة النصية لا تبدأ. تعرض اللوحة: {error}. ما المشكلة وكيف أصلحها؟",
+ "Ask Claude…": "اسأل Claude…",
+ "More settings": "المزيد من الإعدادات",
+ "higher = only clear speech counts (fewer false starts in noise)": "أعلى = تُحتسب الكلمات الواضحة فقط (تقل التنبيهات الكاذبة مع الضوضاء)",
+ "Copied": "تم النسخ",
+ "Copy all": "نسخ الكل",
+ "Find in the text…": "البحث في النص…",
+ "Subtitles or a transcript of a saved session (Session log)": "ترجمات أو نص جلسة محفوظة (سجل الجلسة)",
+ "{n} found": "تم العثور على {n}"
 }

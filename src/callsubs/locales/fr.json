@@ -516,5 +516,21 @@
  "Is this a question?": "Est-ce une question ?",
  "Hidden": "Masqué",
  "This is how the subtitles look on a 1920×1080 screen": "Voici les sous-titres sur un écran 1920×1080",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Les sous-titres dits par une voix. Piste 1 : j'entends la traduction au casque, l'original plus bas. Piste 2 : mon interlocuteur entend ma parole traduite via le micro virtuel « CallSubs-Microphone » (à choisir dans l'appli d'appel). Tout est rétabli à l'arrêt des sous-titres, même après un plantage."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Les sous-titres dits par une voix. Piste 1 : j'entends la traduction au casque, l'original plus bas. Piste 2 : mon interlocuteur entend ma parole traduite via le micro virtuel « CallSubs-Microphone » (à choisir dans l'appli d'appel). Tout est rétabli à l'arrêt des sous-titres, même après un plantage.",
+ "Click and press the keys": "Cliquez ici puis appuyez sur les touches",
+ "Clear": "Effacer",
+ "Use at least Ctrl, Alt or Super": "Utilisez au moins Ctrl, Alt ou Super",
+ "These keys are already used: {name}": "Ces touches sont déjà utilisées : {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Cliquez sur un champ et appuyez sur les touches. Les raccourcis s’appliquent après un redémarrage.",
+ "Help me fix it": "Aidez-moi à corriger",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude examine l’erreur, la session et cet ordinateur, puis corrige les réglages ou indique quoi faire",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "Les sous-titres ne démarrent pas. Le panneau indique : {error}. Quel est le problème et comment le résoudre ?",
+ "Ask Claude…": "Demander à Claude…",
+ "More settings": "Plus de réglages",
+ "higher = only clear speech counts (fewer false starts in noise)": "plus élevé = seule la parole claire compte (moins de faux départs dans le bruit)",
+ "Copied": "Copié",
+ "Copy all": "Tout copier",
+ "Find in the text…": "Rechercher dans le texte…",
+ "Subtitles or a transcript of a saved session (Session log)": "Sous-titres ou transcription d’une session enregistrée (Journal de session)",
+ "{n} found": "{n} trouvé(s)"
 }

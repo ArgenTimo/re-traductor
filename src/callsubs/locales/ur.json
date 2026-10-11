@@ -516,5 +516,21 @@
  "Is this a question?": "کیا یہ سوال ہے؟",
  "Hidden": "چھپا ہوا",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 اسکرین پر سب ٹائٹلز ایسے دکھتے ہیں",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "آواز میں پڑھے گئے سب ٹائٹلز۔ ٹریک 1: میں ہیڈفون میں ترجمہ سنتا ہوں، اصل آہستہ۔ ٹریک 2: دوسرا فریق ورچوئل مائیکروفون “CallSubs-Microphone” سے میری ترجمہ شدہ بات سنتا ہے (کال ایپ میں اسے چنیں)۔ سب ٹائٹلز بند ہونے پر سب کچھ پہلے جیسا ہو جاتا ہے — کریش کے بعد بھی۔"
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "آواز میں پڑھے گئے سب ٹائٹلز۔ ٹریک 1: میں ہیڈفون میں ترجمہ سنتا ہوں، اصل آہستہ۔ ٹریک 2: دوسرا فریق ورچوئل مائیکروفون “CallSubs-Microphone” سے میری ترجمہ شدہ بات سنتا ہے (کال ایپ میں اسے چنیں)۔ سب ٹائٹلز بند ہونے پر سب کچھ پہلے جیسا ہو جاتا ہے — کریش کے بعد بھی۔",
+ "Click and press the keys": "یہاں کلک کریں اور کلیدیں دبائیں",
+ "Clear": "صاف کریں",
+ "Use at least Ctrl, Alt or Super": "کم از کم Ctrl، Alt یا Super استعمال کریں",
+ "These keys are already used: {name}": "یہ کلیدیں پہلے سے استعمال میں ہیں: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "کسی خانے پر کلک کریں اور کلیدیں دبائیں۔ شارٹ کٹس دوبارہ شروع کرنے کے بعد لاگو ہوتے ہیں۔",
+ "Help me fix it": "ٹھیک کرنے میں مدد کریں",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude خرابی، سیشن اور اس کمپیوٹر کو دیکھ کر ترتیبات درست کرے گا یا بتائے گا کہ کیا کرنا ہے",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "سب ٹائٹلز شروع نہیں ہو رہے۔ پینل میں لکھا ہے: {error}۔ مسئلہ کیا ہے اور اسے کیسے ٹھیک کروں؟",
+ "Ask Claude…": "Claude سے پوچھیں…",
+ "More settings": "مزید ترتیبات",
+ "higher = only clear speech counts (fewer false starts in noise)": "زیادہ = صرف واضح تقریر شمار ہوتی ہے (شور میں غلط آغاز کم)",
+ "Copied": "کاپی ہو گیا",
+ "Copy all": "سب کاپی کریں",
+ "Find in the text…": "متن میں تلاش کریں…",
+ "Subtitles or a transcript of a saved session (Session log)": "محفوظ کردہ سیشن کے سب ٹائٹلز یا ٹرانسکرپٹ (سیشن لاگ)",
+ "{n} found": "{n} ملے"
 }

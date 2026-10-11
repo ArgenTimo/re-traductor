@@ -192,8 +192,9 @@ class LaneStyle(_Section):
     monitor: str = "focused"
     anchor: Literal["bottom", "top"] = "bottom"
     margin_pct: float = Field(8, ge=0, le=95)
-    max_width_pct: float = Field(70, gt=5, le=100)
-    font_px: int = Field(30, ge=8, le=200)
+    # ~65 characters a line at 1080p: long lines make the eye travel (subtitling guidelines, DL-90)
+    max_width_pct: float = Field(60, gt=5, le=100)
+    font_px: int = Field(34, ge=8, le=200)
     font_family: str = ""  # "" = [overlay] font_family
     bold: bool = True
     color: str = "#FFE45C"  # fast text (live, may still change)
@@ -201,7 +202,7 @@ class LaneStyle(_Section):
     question_color: str = "#8FD3FF"  # questions found by the careful pass (DL-68)
     background: str = "rgba(0,0,0,0.55)"
     show_source: bool = True
-    source_font_px: int = Field(18, ge=6, le=200)
+    source_font_px: int = Field(20, ge=6, le=200)
     source_color: str = "#C8C8C8"
     # the original in its own plate of fixed width and height at the screen edge, left-aligned: the
     # translation grows above it and no longer drags it around (DL-58); false = one line inside the plate
@@ -378,9 +379,9 @@ class ProviderConfig(_Section):
 def _broadcast_style(lane: str) -> LaneStyle:
     # sizes are for a 1080-pixel-high frame and scale with the broadcast picture
     if lane == "incoming":
-        return LaneStyle(visible=False, margin_pct=6, max_width_pct=80, font_px=38, source_font_px=22,
+        return LaneStyle(visible=False, margin_pct=6, max_width_pct=65, font_px=38, source_font_px=22,
                          show_source=False)
-    return LaneStyle(visible=True, margin_pct=6, max_width_pct=80, font_px=38, color="#FFFFFF", show_source=False,
+    return LaneStyle(visible=True, margin_pct=6, max_width_pct=65, font_px=38, color="#FFFFFF", show_source=False,
                      show_previous=False, scope="utterance", max_lines=2)
 
 

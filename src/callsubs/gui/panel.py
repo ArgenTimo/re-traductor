@@ -78,6 +78,9 @@ from callsubs.langdata import native_name
 SESSION_LANGS = ("en", "ru", "uk", "de", "fr", "es", "it", "pt", "pl", "cs", "nl", "tr", "ar", "hi", "ja", "ko", "zh",
                  "vi", "kk", "he")
 LANGS = [(c, native_name(c)) for c in SESSION_LANGS]
+HOTKEY_LABELS = {"toggle_incoming": "Toggle their lane", "toggle_outgoing": "Toggle my lane",
+                 "share_mode": "Sharing preset", "hide_all": "Hide all", "scope": "Next display mode",
+                 "assist": "Suggestions on/off", "move": "Move subtitles", "pause": "Pause", "quit": "Quit"}
 FADES = [0.0, 30.0, 15.0, 6.0, 3.0]
 SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
               "sentence": ("Sentence", "the last sentence"),
@@ -218,6 +221,7 @@ QMainWindow, #page { background: palette(window); }
 #state { font-size: 13px; }
 #card { background: palette(base); border: 1px solid palette(mid); border-radius: 12px; }
 #cardTitle { font-size: 14px; font-weight: 600; }
+QPushButton#cardToggle { font-size: 14px; font-weight: 600; text-align: left; border: none; padding: 0; }
 #hint { color: palette(placeholder-text); }
 #banner { background: #FFF4D6; border: 1px solid #E9C46A; border-radius: 10px; color: #4A3B00; }
 #sidebar::item:disabled { color: palette(placeholder-text); font-size: 11px; font-weight: 600;
@@ -364,12 +368,14 @@ class Panel(QMainWindow):
                         ("System", "preferences-system", self._page_system)]),
         ]
         self._row_page: dict[int, int] = {}  # sidebar row → page (group headings have none, DL-90)
+        self._page_builders: list[Callable[[], QWidget]] = []
         for heading, items in groups:
             if heading:
                 head = QListWidgetItem(t(heading).upper())
                 head.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.nav.addItem(head)
             for name, icon, build in items:
+                self._page_builders.append(build)
                 self._row_page[self.nav.count()] = self.pages.count()
                 self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), t(name)))
                 self.pages.addWidget(self._scroll(build()))
@@ -502,6 +508,25 @@ class Panel(QMainWindow):
         self._syncers.append(lambda: b.set_color(str(get_path(self.cfg, path))))
         return b
 
+    def _hotkey(self, key: str) -> QWidget:
+        from callsubs.gui.widgets import HotkeyEdit
+
+        ed = HotkeyEdit(self.tr_)
+
+        def changed(accel: str) -> None:
+            other = next((k for k in type(self.cfg.hotkeys).model_fields
+                          if k != key and accel and str(getattr(self.cfg.hotkeys, k)) == accel), None)
+            if other is not None:  # the same keys for two actions: say which one
+                self.statusBar().showMessage(self.tr_("These keys are already used: {name}",
+                                                      name=self.tr_(HOTKEY_LABELS.get(other, other))), 6000)
+                ed.set_value(str(get_path(self.cfg, f"hotkeys.{key}")))
+                return
+            self._changed(f"hotkeys.{key}", accel)
+
+        ed.changed.connect(changed)
+        self._syncers.append(lambda: ed.set_value(str(get_path(self.cfg, f"hotkeys.{key}"))))
+        return ed
+
     def line(self, path: str) -> QLineEdit:
         e = QLineEdit()
         e.editingFinished.connect(lambda: self._changed(path, e.text().strip()))
@@ -630,6 +655,12 @@ class Panel(QMainWindow):
         self.error_label.setStyleSheet(f"color: {BAD}")
         self.error_label.hide()
         st.add(self.error_label)
+        self.fix_btn = QPushButton(self.tr_("Help me fix it"))  # → the Claude console with the error (DL-90)
+        self.fix_btn.setToolTip(self.tr_("Claude looks at the error, the session and this computer, then fixes "
+                                         "the settings or says what to do"))
+        self.fix_btn.clicked.connect(self._ask_about_error)
+        self.fix_btn.hide()
+        st.add(self.fix_btn)
         v.addWidget(st)
         # --- languages and mode
         lang = Card(t("Languages"))
@@ -693,6 +724,23 @@ class Panel(QMainWindow):
         legend.setTextFormat(Qt.TextFormat.RichText)
         self._syncers.append(lambda: legend.setText(self._legend()))
         txt.add(legend)
+        tools = QHBoxLayout()  # find, copy, export (DL-90)
+        self.find_box = QLineEdit()
+        self.find_box.setPlaceholderText(t("Find in the text…"))
+        self.find_box.setClearButtonEnabled(True)
+        self.find_box.textChanged.connect(lambda _q: self._render_history())
+        self.find_count = QLabel()
+        self.find_count.setObjectName("hint")
+        copy_btn = QPushButton(t("Copy all"))
+        copy_btn.clicked.connect(self._copy_transcript)
+        export_btn = QPushButton(t("Export…"))
+        export_btn.setToolTip(t("Subtitles or a transcript of a saved session (Session log)"))
+        export_btn.clicked.connect(lambda: self.go(self._page_index("log")))
+        tools.addWidget(self.find_box, 1)
+        tools.addWidget(self.find_count)
+        tools.addWidget(copy_btn)
+        tools.addWidget(export_btn)
+        txt.add(tools)
         self.transcript = QTextBrowser()
         self.transcript.setMinimumHeight(460)
         self.transcript.setOpenLinks(False)
@@ -1453,10 +1501,19 @@ class Panel(QMainWindow):
                                          lambda val: setattr(self, "_last_backend", val) if val != "none" else None))
         local = [(n, n) for n in models.REGISTRY if n.startswith(("hy-mt2", "translategemma"))]
         f.addRow(t("Local model"), self.combo("mt.local.model", local))
-        f.addRow(t("Update partial translations every, ms (GPU)"), self.spin("mt.debounce_ms_local_gpu", 0, 2000, 10))
-        f.addRow(t("Context: previous phrases"), self.spin("mt.context_turns", 0, 10))
         f.addRow(self.check("mt.translate_outgoing_partials", "Translate my partial speech"))
         v.addWidget(c)
+        more_mt = Card(t("More settings"), collapsible=True)  # technical knobs, folded (DL-90)
+        f = self._form(more_mt)
+        f.addRow(t("Update partial translations every, ms (GPU)"), self.spin("mt.debounce_ms_local_gpu", 0, 2000, 10))
+        f.addRow(t("Context: previous phrases"), self.spin("mt.context_turns", 0, 10))
+        f.addRow(t("Wait before refining the newest sentence, s"), self.spin("mt.refine.settle_sec", 0, 30, 0.5, 1))
+        f.addRow(t("Max block size, characters"), self.spin("mt.refine.max_chars", 50, 4000, 50))
+        f.addRow(t("Context: earlier refined blocks"), self.spin("mt.refine.context_blocks", 0, 10))
+        f.addRow(t("Same voice if similarity ≥"), self.spin("speakers.threshold", 0.3, 0.95, 0.01, 2))
+        f.addRow(t("A new voice needs at least, s"), self.spin("speakers.min_new_sec", 0.5, 10, 0.5, 1))
+        more_mt.add(self._hint(t("Lower the similarity if one person gets several colours; raise it if different "
+                                 "people share one.")))
         r = Card(t("Careful pass"))
         f = self._form(r)
         f.addRow(self.check("mt.refine.enabled", "Re-translate finished sentences carefully and replace them"))
@@ -1464,9 +1521,6 @@ class Panel(QMainWindow):
             ("auto", "Auto"), ("local", "Same local model with more context"),
             ("assist", "Suggestion model (Qwen3-4B) as editor"), ("claude-cli", "Claude session (subscription)"),
             ("claude-api", "Claude API (key)")]))
-        f.addRow(t("Wait before refining the newest sentence, s"), self.spin("mt.refine.settle_sec", 0, 30, 0.5, 1))
-        f.addRow(t("Max block size, characters"), self.spin("mt.refine.max_chars", 50, 4000, 50))
-        f.addRow(t("Context: earlier refined blocks"), self.spin("mt.refine.context_blocks", 0, 10))
         f.addRow(self.check("mt.refine.questions",
                             "Find questions (words, «?», intonation): fix the sign and colour them"))
         f.addRow(self.check("mt.refine.questions_fast", "Also on the instant translation, right away"))
@@ -1483,13 +1537,10 @@ class Panel(QMainWindow):
         f.addRow(self.check("speakers.outgoing", "At my microphone"))
         f.addRow(t("Show"), self.combo("speakers.style", [("tag", "A coloured marker where the speaker changes"),
                                                           ("text", "Colour the whole text")]))
-        f.addRow(t("Same voice if similarity ≥"), self.spin("speakers.threshold", 0.3, 0.95, 0.01, 2))
-        f.addRow(t("A new voice needs at least, s"), self.spin("speakers.min_new_sec", 0.5, 10, 0.5, 1))
         f.addRow(self.check("speakers.show_names", "Show names in the subtitles"))
-        r.add(self._hint(t("Lower the similarity if one person gets several colours; raise it if different "
-                           "people share one.")))
         r.add(self._hint(t("To name a speaker, click their name (“Voice N”) in the session text.")))
         v.addWidget(r)
+        v.addWidget(more_mt)
         v.addStretch(1)
         return w
 
@@ -1503,11 +1554,15 @@ class Panel(QMainWindow):
         f.addRow(t("Recognition step on the GPU, ms"), self.combo("asr.gpu_chunk_ms", [
             (80, "80"), (160, "160"), (320, "320")]))
         f.addRow("", self._hint(t("smaller = earlier words, more load")))
+        v.addWidget(c)
+        more = Card(t("More settings"), collapsible=True)  # voice detection knobs, folded (DL-90)
+        f = self._form(more)
         f.addRow(t("Voice detection sensitivity"), self.spin("vad.threshold", 0.05, 0.95, 0.05, 2))
+        f.addRow("", self._hint(t("higher = only clear speech counts (fewer false starts in noise)")))
         f.addRow(t("Pause that ends a phrase, ms"), self.spin("vad.pause_ms", 100, 5000, 50))
         f.addRow(t("Pause after a finished sentence, ms"), self.spin("vad.sentence_pause_ms", 100, 5000, 50))
         f.addRow(t("Longest phrase, s"), self.spin("segment.max_utt_sec", 2, 60, 1, 1))
-        v.addWidget(c)
+        v.addWidget(more)
         v.addStretch(1)
         return w
 
@@ -1550,15 +1605,18 @@ class Panel(QMainWindow):
         v.addWidget(c)
         k = Card(t("Hotkeys"))
         f = self._form(k)
-        for key, label in [("toggle_incoming", "Toggle their lane"), ("toggle_outgoing", "Toggle my lane"),
-                           ("share_mode", "Sharing preset"), ("hide_all", "Hide all"),
-                           ("scope", "Next display mode"), ("assist", "Suggestions on/off"),
-                           ("move", "Move subtitles"), ("pause", "Pause"), ("quit", "Quit")]:
-            f.addRow(t(label), self.line(f"hotkeys.{key}"))
-        k.add(self._hint(t("Hotkeys apply after a restart.")))
+        for key, label in HOTKEY_LABELS.items():
+            f.addRow(t(label), self._hotkey(key))
+        k.add(self._hint(t("Click a field and press the keys. Hotkeys apply after a restart.")))
         v.addWidget(k)
         v.addStretch(1)
         return w
+
+    def _ask_about_error(self) -> None:
+        self.go(1)  # the Claude console
+        self.console.input.setText(self.tr_("The subtitles do not start. The panel says: {error}. What is wrong "
+                                            "and how do I fix it?", error=self.core.error or "—"))
+        self.console.send()
 
     def _page_console(self) -> QWidget:
         from callsubs.gui.console_page import ConsolePage
@@ -1875,6 +1933,7 @@ class Panel(QMainWindow):
         self.state_label.setText(" &nbsp;·&nbsp; ".join(parts))
         self.error_label.setVisible(state == "error")
         self.error_label.setText(self.core.error)
+        self.fix_btn.setVisible(state == "error")
         self._show_banner()
         self._update_tray(state)
 
@@ -1950,7 +2009,30 @@ class Panel(QMainWindow):
             self.core.send({"cmd": "speaker_name", "lane": "incoming", "speaker": int(n), "name": name}, 1.0)
             self._poll_history()
 
+    def _copy_transcript(self) -> None:
+        QApplication.clipboard().setText(self.transcript.toPlainText())
+        self.statusBar().showMessage(self.tr_("Copied"), 3000)
+
+    def _esc(self, text: str) -> str:
+        """Escaped for the session text, with what the find box looks for highlighted."""
+        q = self.find_box.text().strip() if hasattr(self, "find_box") else ""
+        if not q:
+            return html.escape(text)
+        out, pos, low, ql = "", 0, text.lower(), q.lower()
+        while (i := low.find(ql, pos)) >= 0:
+            out += html.escape(text[pos:i]) + ("<span style='background:#806600; color:#FFFFFF'>"
+                                               f"{html.escape(text[i:i + len(q)])}</span>")
+            pos = i + len(q)
+            self._found += 1
+        return out + html.escape(text[pos:])
+
+    def _page_index(self, name: str) -> int:
+        """The page built by ``_page_<name>``."""
+        order = [b.__name__ for b in self._page_builders]
+        return order.index(f"_page_{name}") if f"_page_{name}" in order else 0
+
     def _render_history(self) -> None:
+        self._found = 0
         from callsubs.speakers import split_by_turns
 
         s = self.cfg.overlay.incoming
@@ -1990,10 +2072,10 @@ class Panel(QMainWindow):
                     a, b = max(a - off, 0), min(b - off, len(chunk))
                     if b <= a or a < pos:
                         continue
-                    body += html.escape(chunk[pos:a]) + \
-                        f"<span style='color:{s.question_color}'>{html.escape(chunk[a:b])}</span>"
+                    body += self._esc(chunk[pos:a]) + \
+                        f"<span style='color:{s.question_color}'>{self._esc(chunk[a:b])}</span>"
                     pos = b
-                body += html.escape(chunk[pos:])
+                body += self._esc(chunk[pos:])
             src = html.escape(it.get("src") or "")
             src_html = f"<div style='color:#9AA0A6; font-size:11px'>{src}</div>" \
                 if src and src != html.escape(raw) and self.cfg.mt.backend != "none" else ""
@@ -2007,7 +2089,11 @@ class Panel(QMainWindow):
         bar = self.transcript.verticalScrollBar()
         at_end = bar.value() >= bar.maximum() - 8
         self.transcript.setHtml("".join(rows) or f"<span style='color:{MUTED}'>…</span>")
-        if at_end:
+        query = self.find_box.text().strip()
+        self.find_count.setText(self.tr_("{n} found", n=self._found) if query else "")
+        if query and self._found:
+            self.transcript.find(query)  # the first match in view
+        elif at_end:
             bar.setValue(bar.maximum())
         shown = [(self.questions.item(i).data(Qt.ItemDataRole.UserRole), self.questions.item(i).text())
                  for i in range(self.questions.count())]
@@ -2041,12 +2127,26 @@ class Panel(QMainWindow):
         move = QAction(t("Move subtitles"), menu)
         move.triggered.connect(lambda: self.move_btn.click())
         menu.addAction(move)
+        bc = QAction(t("Broadcast"), menu)
+        bc.triggered.connect(lambda: self.bc_btn.click())
+        menu.addAction(bc)
+        from callsubs.gui.home_cards import SCENARIOS
+
+        quick = menu.addMenu(t("Quick setup"))  # the same one-click setups as on Home (DL-90)
+        for sc in SCENARIOS:
+            qa = QAction(t(sc.title), quick)
+            qa.setToolTip(t(sc.hint))
+            qa.triggered.connect(lambda _c=False, x=sc: self._apply_scenario(x))
+            quick.addAction(qa)
         sub = menu.addMenu(t("Display mode"))
         for s in SCOPES:
             a = QAction(t(SCOPE_TEXT[s][0]), sub)
             a.triggered.connect(lambda _c=False, sc=s: self._scope_from_tray(sc))
             sub.addAction(a)
         menu.addSeparator()
+        ask = QAction(t("Ask Claude…"), menu)
+        ask.triggered.connect(self._open_console)
+        menu.addAction(ask)
         show = QAction(t("Show window"), menu)
         show.triggered.connect(self.bring_up)
         menu.addAction(show)
@@ -2062,6 +2162,11 @@ class Panel(QMainWindow):
         self.tray = tray
         self._tray_menu = menu
 
+    def _open_console(self) -> None:
+        self.bring_up()
+        self.go(1)
+        self.console.input.setFocus()
+
     def _scope_from_tray(self, scope: str) -> None:
         self._set_scope(scope)
         self._sync_all()
@@ -2071,6 +2176,11 @@ class Panel(QMainWindow):
             return
         self.tray.setIcon(tray_icon(STATE_COLORS.get(state, MUTED)))
         self.tray.setToolTip(f"CallSubs — {self.tr_(STATE_TEXT.get(state, state))}")
+        # an error while the window is hidden would go unnoticed: say it in a notification, once (DL-90)
+        if state == "error" and getattr(self, "_tray_state", None) != "error" and not self.isVisible():
+            self.tray.showMessage("CallSubs", self.core.error or self.tr_(STATE_TEXT.get(state, state)),
+                                  QSystemTrayIcon.MessageIcon.Warning, 8000)
+        self._tray_state = state
         self.tray_toggle.setChecked(self.core.switch_checked)
 
     def bring_up(self) -> None:

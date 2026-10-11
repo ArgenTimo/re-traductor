@@ -516,5 +516,21 @@
  "Is this a question?": "Isto é uma pergunta?",
  "Hidden": "Oculto",
  "This is how the subtitles look on a 1920×1080 screen": "Assim ficam as legendas numa tela 1920×1080",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "As legendas faladas por uma voz. Faixa 1: ouço a tradução nos fones, o original mais baixo. Faixa 2: a outra pessoa ouve minha fala traduzida pelo microfone virtual “CallSubs-Microphone” (escolha-o no app de chamadas). Ao desligar as legendas, tudo volta ao normal, mesmo após uma falha."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "As legendas faladas por uma voz. Faixa 1: ouço a tradução nos fones, o original mais baixo. Faixa 2: a outra pessoa ouve minha fala traduzida pelo microfone virtual “CallSubs-Microphone” (escolha-o no app de chamadas). Ao desligar as legendas, tudo volta ao normal, mesmo após uma falha.",
+ "Click and press the keys": "Clique aqui e pressione as teclas",
+ "Clear": "Limpar",
+ "Use at least Ctrl, Alt or Super": "Use pelo menos Ctrl, Alt ou Super",
+ "These keys are already used: {name}": "Estas teclas já estão em uso: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Clique em um campo e pressione as teclas. Os atalhos são aplicados após reiniciar.",
+ "Help me fix it": "Ajude-me a corrigir",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "O Claude analisa o erro, a sessão e este computador e então corrige as configurações ou diz o que fazer",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "As legendas não iniciam. O painel diz: {error}. O que está errado e como corrijo?",
+ "Ask Claude…": "Perguntar ao Claude…",
+ "More settings": "Mais configurações",
+ "higher = only clear speech counts (fewer false starts in noise)": "maior = só a fala nítida conta (menos falsos acionamentos com ruído)",
+ "Copied": "Copiado",
+ "Copy all": "Copiar tudo",
+ "Find in the text…": "Buscar no texto…",
+ "Subtitles or a transcript of a saved session (Session log)": "Legendas ou transcrição de uma sessão salva (Registro da sessão)",
+ "{n} found": "{n} encontrados"
 }

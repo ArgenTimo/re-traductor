@@ -140,8 +140,8 @@ visible = true
 monitor = "focused"          # "focused" | "primary" | имя коннектора "DP-1"
 anchor = "bottom"            # bottom | top
 margin_pct = 8
-max_width_pct = 70
-font_px = 30
+max_width_pct = 60          # ~65 символов в строке при 1080p (DL-90)
+font_px = 34
 font_family = ""             # "" = [overlay] font_family
 bold = true                  # false — обычное начертание
 color = "#FFE45C"            # быстрый текст (может ещё измениться)
@@ -151,7 +151,7 @@ stable = true                # стабильный текст (DL-83): в пр�
 question_color = "#8FD3FF"   # вопросы, найденные вдумчивым переводом (DL-68)
 background = "rgba(0,0,0,0.55)"
 show_source = true
-source_font_px = 18
+source_font_px = 20
 source_color = "#C8C8C8"
 source_scope = "sentence"    # сколько оригинала видно: sentence (последнее предложение) | utterance | same (как у перевода)
 source_separate = true       # оригинал в своей плашке фиксированного размера у края, перевод — над ней (DL-58)
@@ -288,7 +288,7 @@ keep_below = false           # держать окно под остальным
 visible = false              # высотой 1080 px и масштабируются; текст и режим показа — от дорожки,
 font_px = 38                 # число строк — свои max_lines / turn_max_lines
 margin_pct = 6
-max_width_pct = 80
+max_width_pct = 65
 show_source = false
 
 [broadcast.outgoing]         # как дорожка 2 выглядит в трансляции
@@ -296,7 +296,7 @@ visible = true
 font_px = 38
 color = "#FFFFFF"
 margin_pct = 6
-max_width_pct = 80
+max_width_pct = 65
 show_source = false
 show_previous = false
 

@@ -516,5 +516,21 @@
  "Is this a question?": "এটা কি প্রশ্ন?",
  "Hidden": "লুকানো",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 স্ক্রিনে সাবটাইটেল এভাবে দেখায়",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "কণ্ঠে পড়া সাবটাইটেল। ট্র্যাক 1: আমি হেডফোনে অনুবাদ শুনি, মূলটি আস্তে। ট্র্যাক 2: অপর পক্ষ ভার্চুয়াল মাইক্রোফোন “CallSubs-Microphone” দিয়ে আমার অনূদিত কথা শোনে (কল অ্যাপে এটি বেছে নিন)। সাবটাইটেল বন্ধ করলে সব আগের মতো হয়ে যায় — ক্র্যাশের পরেও।"
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "কণ্ঠে পড়া সাবটাইটেল। ট্র্যাক 1: আমি হেডফোনে অনুবাদ শুনি, মূলটি আস্তে। ট্র্যাক 2: অপর পক্ষ ভার্চুয়াল মাইক্রোফোন “CallSubs-Microphone” দিয়ে আমার অনূদিত কথা শোনে (কল অ্যাপে এটি বেছে নিন)। সাবটাইটেল বন্ধ করলে সব আগের মতো হয়ে যায় — ক্র্যাশের পরেও।",
+ "Click and press the keys": "এখানে ক্লিক করে কী চাপুন",
+ "Clear": "মুছুন",
+ "Use at least Ctrl, Alt or Super": "অন্তত Ctrl, Alt বা Super ব্যবহার করুন",
+ "These keys are already used: {name}": "এই কীগুলো আগেই ব্যবহৃত হয়েছে: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "একটি ঘরে ক্লিক করে কী চাপুন। হটকি পুনরায় চালুর পর কার্যকর হয়।",
+ "Help me fix it": "ঠিক করতে সাহায্য করুন",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude ত্রুটি, সেশন ও এই কম্পিউটার দেখে সেটিংস ঠিক করবে বা কী করতে হবে জানাবে",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "সাবটাইটেল শুরু হচ্ছে না। প্যানেলে লেখা: {error}। সমস্যাটা কী এবং কীভাবে ঠিক করব?",
+ "Ask Claude…": "Claude-কে জিজ্ঞাসা করুন…",
+ "More settings": "আরও সেটিংস",
+ "higher = only clear speech counts (fewer false starts in noise)": "বেশি মান = শুধু স্পষ্ট কথা গণ্য হয় (গোলমালে ভুল শুরু কম)",
+ "Copied": "কপি হয়েছে",
+ "Copy all": "সব কপি করুন",
+ "Find in the text…": "টেক্সটে খুঁজুন…",
+ "Subtitles or a transcript of a saved session (Session log)": "সংরক্ষিত সেশনের সাবটাইটেল বা ট্রান্সক্রিপ্ট (সেশন লগ)",
+ "{n} found": "{n}টি পাওয়া গেছে"
 }

@@ -516,5 +516,21 @@
  "Is this a question?": "Bu bir soru mu?",
  "Hidden": "Gizli",
  "This is how the subtitles look on a 1920×1080 screen": "Altyazılar 1920×1080 ekranda böyle görünür",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Altyazıların bir sesle okunması. Parça 1: çeviriyi kulaklıkta duyarım, orijinali daha kısık. Parça 2: karşı taraf çevrilmiş konuşmamı sanal mikrofon “CallSubs-Microphone” üzerinden duyar (arama uygulamasında seçin). Altyazılar kapanınca her şey eski haline döner, çökmeden sonra bile."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Altyazıların bir sesle okunması. Parça 1: çeviriyi kulaklıkta duyarım, orijinali daha kısık. Parça 2: karşı taraf çevrilmiş konuşmamı sanal mikrofon “CallSubs-Microphone” üzerinden duyar (arama uygulamasında seçin). Altyazılar kapanınca her şey eski haline döner, çökmeden sonra bile.",
+ "Click and press the keys": "Buraya tıklayıp tuşlara basın",
+ "Clear": "Temizle",
+ "Use at least Ctrl, Alt or Super": "En az Ctrl, Alt veya Super kullanın",
+ "These keys are already used: {name}": "Bu tuşlar zaten kullanılıyor: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Bir alana tıklayıp tuşlara basın. Kısayollar yeniden başlatmadan sonra geçerli olur.",
+ "Help me fix it": "Düzeltmeme yardım et",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude hatayı, oturumu ve bu bilgisayarı inceler, ardından ayarları düzeltir veya ne yapılacağını söyler",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "Altyazılar başlamıyor. Panelde şu yazıyor: {error}. Sorun ne ve nasıl düzeltirim?",
+ "Ask Claude…": "Claude'a sor…",
+ "More settings": "Diğer ayarlar",
+ "higher = only clear speech counts (fewer false starts in noise)": "yüksek = yalnızca net konuşma sayılır (gürültüde daha az yanlış başlangıç)",
+ "Copied": "Kopyalandı",
+ "Copy all": "Tümünü kopyala",
+ "Find in the text…": "Metinde ara…",
+ "Subtitles or a transcript of a saved session (Session log)": "Kaydedilmiş bir oturumun altyazıları veya dökümü (Oturum günlüğü)",
+ "{n} found": "{n} bulundu"
 }

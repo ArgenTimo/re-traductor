@@ -516,5 +516,21 @@
  "Is this a question?": "இது கேள்வியா?",
  "Hidden": "மறைக்கப்பட்டது",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 திரையில் வசனங்கள் இப்படித் தெரியும்",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "குரலில் படிக்கப்படும் வசனங்கள். தடம் 1: மொழிபெயர்ப்பை ஹெட்ஃபோனில் கேட்கிறேன், மூலம் மெதுவாக. தடம் 2: மறுமுனையில் இருப்பவர் மெய்நிகர் மைக்ரோஃபோன் “CallSubs-Microphone” மூலம் என் மொழிபெயர்த்த பேச்சைக் கேட்கிறார் (அழைப்பு செயலியில் அதைத் தேர்ந்தெடுக்கவும்). வசனங்களை நிறுத்தினால் எல்லாம் முன்பு போல் ஆகும் — செயலிழப்புக்குப் பிறகும்."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "குரலில் படிக்கப்படும் வசனங்கள். தடம் 1: மொழிபெயர்ப்பை ஹெட்ஃபோனில் கேட்கிறேன், மூலம் மெதுவாக. தடம் 2: மறுமுனையில் இருப்பவர் மெய்நிகர் மைக்ரோஃபோன் “CallSubs-Microphone” மூலம் என் மொழிபெயர்த்த பேச்சைக் கேட்கிறார் (அழைப்பு செயலியில் அதைத் தேர்ந்தெடுக்கவும்). வசனங்களை நிறுத்தினால் எல்லாம் முன்பு போல் ஆகும் — செயலிழப்புக்குப் பிறகும்.",
+ "Click and press the keys": "இங்கே கிளிக் செய்து விசைகளை அழுத்தவும்",
+ "Clear": "அழி",
+ "Use at least Ctrl, Alt or Super": "குறைந்தது Ctrl, Alt அல்லது Super பயன்படுத்தவும்",
+ "These keys are already used: {name}": "இந்த விசைகள் ஏற்கெனவே பயன்பாட்டில் உள்ளன: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "ஒரு புலத்தில் கிளிக் செய்து விசைகளை அழுத்தவும். ஹாட்கீகள் மறுதொடக்கத்திற்குப் பிறகு செயல்படும்.",
+ "Help me fix it": "சரிசெய்ய உதவுங்கள்",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude பிழை, அமர்வு மற்றும் இந்தக் கணினியைப் பார்த்து, அமைப்புகளைச் சரிசெய்யும் அல்லது என்ன செய்வது என்று சொல்லும்",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "வசனங்கள் தொடங்கவில்லை. பலகம் கூறுவது: {error}. என்ன தவறு, எப்படி சரிசெய்வது?",
+ "Ask Claude…": "Claude-இடம் கேளுங்கள்…",
+ "More settings": "மேலும் அமைப்புகள்",
+ "higher = only clear speech counts (fewer false starts in noise)": "அதிகம் = தெளிவான பேச்சு மட்டுமே கணக்கிடப்படும் (சத்தத்தில் தவறான தொடக்கங்கள் குறையும்)",
+ "Copied": "நகலெடுக்கப்பட்டது",
+ "Copy all": "அனைத்தையும் நகலெடு",
+ "Find in the text…": "உரையில் தேடு…",
+ "Subtitles or a transcript of a saved session (Session log)": "சேமித்த அமர்வின் வசனங்கள் அல்லது எழுத்துப்படி (அமர்வுப் பதிவு)",
+ "{n} found": "{n} கிடைத்தன"
 }

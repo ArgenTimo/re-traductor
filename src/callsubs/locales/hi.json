@@ -516,5 +516,21 @@
  "Is this a question?": "क्या यह प्रश्न है?",
  "Hidden": "छिपा हुआ",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 स्क्रीन पर उपशीर्षक ऐसे दिखते हैं",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "आवाज़ में बोले गए उपशीर्षक। ट्रैक 1: मैं हेडफ़ोन में अनुवाद सुनता हूँ, मूल धीमा। ट्रैक 2: सामने वाला वर्चुअल माइक्रोफ़ोन “CallSubs-Microphone” से मेरी अनूदित बात सुनता है (कॉल ऐप में इसे चुनें)। उपशीर्षक बंद होने पर सब पहले जैसा हो जाता है — क्रैश के बाद भी।"
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "आवाज़ में बोले गए उपशीर्षक। ट्रैक 1: मैं हेडफ़ोन में अनुवाद सुनता हूँ, मूल धीमा। ट्रैक 2: सामने वाला वर्चुअल माइक्रोफ़ोन “CallSubs-Microphone” से मेरी अनूदित बात सुनता है (कॉल ऐप में इसे चुनें)। उपशीर्षक बंद होने पर सब पहले जैसा हो जाता है — क्रैश के बाद भी।",
+ "Click and press the keys": "यहाँ क्लिक करें और कुंजियाँ दबाएँ",
+ "Clear": "साफ़ करें",
+ "Use at least Ctrl, Alt or Super": "कम से कम Ctrl, Alt या Super चाहिए",
+ "These keys are already used: {name}": "ये कुंजियाँ पहले से उपयोग में हैं: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "किसी फ़ील्ड पर क्लिक करें और कुंजियाँ दबाएँ। हॉटकी पुनः आरंभ करने के बाद लागू होती हैं।",
+ "Help me fix it": "ठीक करने में मदद करें",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude त्रुटि, सत्र और इस कंप्यूटर को देखेगा, फिर सेटिंग्स ठीक करेगा या बताएगा कि क्या करना है",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "सबटाइटल शुरू नहीं हो रहे। पैनल में लिखा है: {error}। क्या गड़बड़ है और इसे कैसे ठीक करूँ?",
+ "Ask Claude…": "Claude से पूछें…",
+ "More settings": "और सेटिंग्स",
+ "higher = only clear speech counts (fewer false starts in noise)": "ज़्यादा मान = केवल स्पष्ट बोली गिनी जाती है (शोर में कम गलत शुरुआतें)",
+ "Copied": "कॉपी किया गया",
+ "Copy all": "सब कॉपी करें",
+ "Find in the text…": "टेक्स्ट में खोजें…",
+ "Subtitles or a transcript of a saved session (Session log)": "सहेजे गए सत्र के उपशीर्षक या ट्रांसक्रिप्ट (सत्र लॉग)",
+ "{n} found": "{n} मिले"
 }

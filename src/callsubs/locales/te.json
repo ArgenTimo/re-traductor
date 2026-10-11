@@ -516,5 +516,21 @@
  "Is this a question?": "ఇది ప్రశ్నా?",
  "Hidden": "దాచబడింది",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 స్క్రీన్‌పై ఉపశీర్షికలు ఇలా కనిపిస్తాయి",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "స్వరంతో చదివే ఉపశీర్షికలు. ట్రాక్ 1: నేను హెడ్‌ఫోన్‌లో అనువాదం వింటాను, అసలు తక్కువ శబ్దంతో. ట్రాక్ 2: అవతలి వారు వర్చువల్ మైక్రోఫోన్ “CallSubs-Microphone” ద్వారా నా అనువదించిన మాటలు వింటారు (కాల్ యాప్‌లో దాన్ని ఎంచుకోండి). ఉపశీర్షికలు ఆపినప్పుడు అంతా మునుపటిలా అవుతుంది — క్రాష్ తర్వాత కూడా."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "స్వరంతో చదివే ఉపశీర్షికలు. ట్రాక్ 1: నేను హెడ్‌ఫోన్‌లో అనువాదం వింటాను, అసలు తక్కువ శబ్దంతో. ట్రాక్ 2: అవతలి వారు వర్చువల్ మైక్రోఫోన్ “CallSubs-Microphone” ద్వారా నా అనువదించిన మాటలు వింటారు (కాల్ యాప్‌లో దాన్ని ఎంచుకోండి). ఉపశీర్షికలు ఆపినప్పుడు అంతా మునుపటిలా అవుతుంది — క్రాష్ తర్వాత కూడా.",
+ "Click and press the keys": "ఇక్కడ క్లిక్ చేసి కీలను నొక్కండి",
+ "Clear": "తొలగించు",
+ "Use at least Ctrl, Alt or Super": "కనీసం Ctrl, Alt లేదా Super వాడండి",
+ "These keys are already used: {name}": "ఈ కీలు ఇప్పటికే వాడుకలో ఉన్నాయి: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "ఒక ఫీల్డ్‌పై క్లిక్ చేసి కీలను నొక్కండి. హాట్‌కీలు రీస్టార్ట్ తర్వాత వర్తిస్తాయి.",
+ "Help me fix it": "సరిచేయడంలో సహాయం చేయండి",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude లోపాన్ని, సెషన్‌ను, ఈ కంప్యూటర్‌ను చూసి, సెట్టింగ్‌లను సరిచేస్తుంది లేదా ఏం చేయాలో చెబుతుంది",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "ఉపశీర్షికలు ప్రారంభం కావడం లేదు. ప్యానెల్ ఇలా చెబుతోంది: {error}. ఏమి తప్పు, దీన్ని ఎలా సరిచేయాలి?",
+ "Ask Claude…": "Claudeని అడగండి…",
+ "More settings": "మరిన్ని సెట్టింగ్‌లు",
+ "higher = only clear speech counts (fewer false starts in noise)": "ఎక్కువ = స్పష్టమైన ప్రసంగం మాత్రమే లెక్కలోకి వస్తుంది (శబ్దంలో తప్పుడు ప్రారంభాలు తక్కువ)",
+ "Copied": "కాపీ అయింది",
+ "Copy all": "అన్నీ కాపీ చేయి",
+ "Find in the text…": "టెక్స్ట్‌లో వెతకండి…",
+ "Subtitles or a transcript of a saved session (Session log)": "సేవ్ చేసిన సెషన్ సబ్‌టైటిల్స్ లేదా ట్రాన్స్క్రిప్ట్ (సెషన్ లాగ్)",
+ "{n} found": "{n} దొరికాయి"
 }

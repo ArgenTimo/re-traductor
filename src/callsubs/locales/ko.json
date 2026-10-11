@@ -516,5 +516,21 @@
  "Is this a question?": "이것은 질문인가요?",
  "Hidden": "숨김",
  "This is how the subtitles look on a 1920×1080 screen": "1920×1080 화면에서 자막이 보이는 모습",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "음성으로 읽어 주는 자막입니다. 트랙 1: 번역을 헤드폰으로 듣고 원음은 작게. 트랙 2: 상대방은 가상 마이크 “CallSubs-Microphone”으로 번역된 내 말을 듣습니다(통화 앱에서 선택). 자막을 끄면 충돌 후에도 모든 것이 원래대로 돌아갑니다."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "음성으로 읽어 주는 자막입니다. 트랙 1: 번역을 헤드폰으로 듣고 원음은 작게. 트랙 2: 상대방은 가상 마이크 “CallSubs-Microphone”으로 번역된 내 말을 듣습니다(통화 앱에서 선택). 자막을 끄면 충돌 후에도 모든 것이 원래대로 돌아갑니다.",
+ "Click and press the keys": "여기를 클릭한 다음 키를 누르세요",
+ "Clear": "지우기",
+ "Use at least Ctrl, Alt or Super": "Ctrl, Alt 또는 Super 중 하나 이상이 필요합니다",
+ "These keys are already used: {name}": "이미 사용 중인 키입니다: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "필드를 클릭한 다음 키를 누르세요. 단축키는 다시 시작한 후에 적용됩니다.",
+ "Help me fix it": "해결 도와주세요",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude가 오류, 세션, 이 컴퓨터를 살펴본 뒤 설정을 고치거나 해야 할 일을 알려 드립니다",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "자막이 시작되지 않습니다. 패널에 다음과 같이 표시됩니다: {error}. 무엇이 문제이고 어떻게 해결하나요?",
+ "Ask Claude…": "Claude에게 질문…",
+ "More settings": "추가 설정",
+ "higher = only clear speech counts (fewer false starts in noise)": "높을수록 또렷한 음성만 인식합니다 (소음에서 오작동 감소)",
+ "Copied": "복사됨",
+ "Copy all": "모두 복사",
+ "Find in the text…": "텍스트에서 찾기…",
+ "Subtitles or a transcript of a saved session (Session log)": "저장된 세션의 자막 또는 대본 (세션 로그)",
+ "{n} found": "{n}개 찾음"
 }

@@ -516,5 +516,21 @@
  "Is this a question?": "آیا این یک پرسش است؟",
  "Hidden": "پنهان",
  "This is how the subtitles look on a 1920×1080 screen": "زیرنویس روی صفحهٔ 1920×1080 این‌گونه دیده می‌شود",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "زیرنویس‌هایی که با صدا خوانده می‌شوند. مسیر ۱: ترجمه را در هدفون می‌شنوم و اصل را آهسته‌تر. مسیر ۲: طرف مقابل گفتار ترجمه‌شدهٔ مرا از میکروفون مجازی «CallSubs-Microphone» می‌شنود (آن را در برنامهٔ تماس انتخاب کنید). با خاموش شدن زیرنویس همه‌چیز به حالت قبل برمی‌گردد — حتی پس از خرابی."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "زیرنویس‌هایی که با صدا خوانده می‌شوند. مسیر ۱: ترجمه را در هدفون می‌شنوم و اصل را آهسته‌تر. مسیر ۲: طرف مقابل گفتار ترجمه‌شدهٔ مرا از میکروفون مجازی «CallSubs-Microphone» می‌شنود (آن را در برنامهٔ تماس انتخاب کنید). با خاموش شدن زیرنویس همه‌چیز به حالت قبل برمی‌گردد — حتی پس از خرابی.",
+ "Click and press the keys": "اینجا کلیک کنید و کلیدها را فشار دهید",
+ "Clear": "پاک کردن",
+ "Use at least Ctrl, Alt or Super": "دست‌کم Ctrl، Alt یا Super را به کار ببرید",
+ "These keys are already used: {name}": "این کلیدها از قبل استفاده شده‌اند: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "روی یک فیلد کلیک کنید و کلیدها را فشار دهید. میان‌برها پس از راه‌اندازی مجدد اعمال می‌شوند.",
+ "Help me fix it": "به رفع مشکل کمک کن",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude خطا، نشست و این رایانه را بررسی می‌کند، سپس تنظیمات را اصلاح می‌کند یا می‌گوید چه باید کرد",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "زیرنویس شروع نمی‌شود. پانل می‌گوید: {error}. مشکل چیست و چگونه آن را حل کنم؟",
+ "Ask Claude…": "از Claude بپرسید…",
+ "More settings": "تنظیمات بیشتر",
+ "higher = only clear speech counts (fewer false starts in noise)": "بالاتر = فقط گفتار واضح محاسبه می‌شود (شروع‌های نادرست کمتر در نویز)",
+ "Copied": "کپی شد",
+ "Copy all": "کپی همه",
+ "Find in the text…": "جست‌وجو در متن…",
+ "Subtitles or a transcript of a saved session (Session log)": "زیرنویس یا متن یک نشست ذخیره‌شده (گزارش نشست)",
+ "{n} found": "{n} مورد یافت شد"
 }

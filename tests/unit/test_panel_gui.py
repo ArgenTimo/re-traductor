@@ -279,3 +279,45 @@ def test_appearance_preview_follows_the_settings(panel: Any) -> None:
     assert pv.lane == "assist" and frame() != b
     panel._changed("overlay.assist.visible", False)
     assert not frame().isNull()  # "Hidden" is drawn, no crash
+
+
+def test_hotkey_conversions() -> None:
+    from callsubs.gui.widgets import accel_to_seq, seq_to_accel
+
+    assert accel_to_seq("<Ctrl><Alt>s") == "Ctrl+Alt+S" and seq_to_accel("Ctrl+Alt+S") == "<Ctrl><Alt>s"
+    assert seq_to_accel(accel_to_seq("<Ctrl><Alt><Shift>1")) == "<Ctrl><Alt><Shift>1"
+    assert seq_to_accel("Meta+F5") == "<Super>F5" and accel_to_seq("<Super>F5") == "Meta+F5"
+    assert seq_to_accel("") == "" and accel_to_seq("") == ""
+
+
+@pytest.mark.gui
+def test_hotkey_field_refuses_plain_keys_and_conflicts(panel: Any) -> None:
+    from PySide6.QtGui import QKeySequence
+
+    from callsubs.gui.widgets import HotkeyEdit
+
+    eds = panel.findChildren(HotkeyEdit)
+    assert len(eds) == 9
+    ed = eds[0]
+    ed.edit.setKeySequence(QKeySequence("A"))  # a plain key: refused
+    ed._finished()
+    assert panel.cfg.hotkeys.toggle_incoming == "<Ctrl><Alt>1"
+    ed.edit.setKeySequence(QKeySequence("Ctrl+Alt+Q"))  # the quit keys: a conflict, refused
+    ed._finished()
+    assert panel.cfg.hotkeys.toggle_incoming == "<Ctrl><Alt>1"
+    ed.edit.setKeySequence(QKeySequence("Ctrl+Alt+9"))
+    ed._finished()
+    assert panel.cfg.hotkeys.toggle_incoming == "<Ctrl><Alt>9"
+
+
+@pytest.mark.gui
+def test_find_in_the_session_text(panel: Any) -> None:
+    panel._hist = {0: {"n": 0, "id": 1, "src": "a", "fast": "The cat sat. A cat ran.", "refined": None,
+                       "questions": []},
+                   1: {"n": 1, "id": 2, "src": "b", "fast": "No dogs.", "refined": None, "questions": []}}
+    panel.find_box.setText("cat")
+    assert panel._found == 2 and "2" in panel.find_count.text()
+    assert panel.transcript.toHtml().count("#806600") == 2
+    panel.find_box.setText("")
+    assert panel.find_count.text() == "" and "#806600" not in panel.transcript.toHtml()
+    assert panel._page_index("log") > 0

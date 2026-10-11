@@ -516,5 +516,21 @@
  "Is this a question?": "Đây có phải câu hỏi không?",
  "Hidden": "Đã ẩn",
  "This is how the subtitles look on a 1920×1080 screen": "Phụ đề trông như thế này trên màn hình 1920×1080",
- "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Phụ đề được đọc bằng giọng nói. Kênh 1: tôi nghe bản dịch qua tai nghe, bản gốc nhỏ hơn. Kênh 2: người bên kia nghe lời tôi đã dịch qua micro ảo “CallSubs-Microphone” (chọn nó trong ứng dụng gọi). Khi tắt phụ đề, mọi thứ trở lại như cũ — kể cả sau sự cố."
+ "The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, the original quieter. Lane 2: the other side hears my translated speech through the virtual microphone «CallSubs-Microphone» (choose it in the call app). Everything is put back when the subtitles are off, even after a crash.": "Phụ đề được đọc bằng giọng nói. Kênh 1: tôi nghe bản dịch qua tai nghe, bản gốc nhỏ hơn. Kênh 2: người bên kia nghe lời tôi đã dịch qua micro ảo “CallSubs-Microphone” (chọn nó trong ứng dụng gọi). Khi tắt phụ đề, mọi thứ trở lại như cũ — kể cả sau sự cố.",
+ "Click and press the keys": "Nhấp vào đây rồi nhấn tổ hợp phím",
+ "Clear": "Xóa",
+ "Use at least Ctrl, Alt or Super": "Cần ít nhất Ctrl, Alt hoặc Super",
+ "These keys are already used: {name}": "Các phím này đã được dùng: {name}",
+ "Click a field and press the keys. Hotkeys apply after a restart.": "Nhấp vào một ô rồi nhấn tổ hợp phím. Phím tắt có hiệu lực sau khi khởi động lại.",
+ "Help me fix it": "Giúp tôi sửa lỗi",
+ "Claude looks at the error, the session and this computer, then fixes the settings or says what to do": "Claude xem lỗi, phiên và máy tính này, rồi sửa cài đặt hoặc cho biết cần làm gì",
+ "The subtitles do not start. The panel says: {error}. What is wrong and how do I fix it?": "Phụ đề không khởi động. Bảng điều khiển báo: {error}. Có vấn đề gì và sửa thế nào?",
+ "Ask Claude…": "Hỏi Claude…",
+ "More settings": "Cài đặt khác",
+ "higher = only clear speech counts (fewer false starts in noise)": "cao hơn = chỉ tính lời nói rõ ràng (ít kích hoạt nhầm hơn khi có tiếng ồn)",
+ "Copied": "Đã sao chép",
+ "Copy all": "Sao chép tất cả",
+ "Find in the text…": "Tìm trong văn bản…",
+ "Subtitles or a transcript of a saved session (Session log)": "Phụ đề hoặc bản ghi của phiên đã lưu (Nhật ký phiên)",
+ "{n} found": "Tìm thấy {n}"
 }

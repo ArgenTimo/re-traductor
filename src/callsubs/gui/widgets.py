@@ -92,16 +92,40 @@ class Switch(QAbstractButton):
 
 
 class Card(QFrame):
-    def __init__(self, title: str = "", parent: QWidget | None = None) -> None:
+    """A settings card. ``collapsible``: the title is a button that shows / hides the content — for the
+    technical knobs most people never need (DL-90: progressive disclosure)."""
+
+    def __init__(self, title: str = "", parent: QWidget | None = None, collapsible: bool = False,
+                 collapsed: bool = True) -> None:
         super().__init__(parent)
         self.setObjectName("card")
-        self.lay = QVBoxLayout(self)
-        self.lay.setContentsMargins(16, 12, 16, 14)
-        self.lay.setSpacing(8)
-        if title:
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(16, 12, 16, 14)
+        outer.setSpacing(8)
+        self.toggle: QPushButton | None = None
+        if title and collapsible:
+            self.toggle = QPushButton(("▸  " if collapsed else "▾  ") + title)
+            self.toggle.setObjectName("cardToggle")
+            self.toggle.setCheckable(True)
+            self.toggle.setChecked(not collapsed)
+            self.toggle.setFlat(True)
+            self.toggle.toggled.connect(lambda on: self._expand(on, title))
+            outer.addWidget(self.toggle)
+        elif title:
             t = QLabel(title)
             t.setObjectName("cardTitle")
-            self.lay.addWidget(t)
+            outer.addWidget(t)
+        self.body = QWidget()
+        self.lay = QVBoxLayout(self.body)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(8)
+        outer.addWidget(self.body)
+        self.body.setVisible(not (collapsible and collapsed))
+
+    def _expand(self, on: bool, title: str) -> None:
+        self.body.setVisible(on)
+        if self.toggle is not None:
+            self.toggle.setText(("▾  " if on else "▸  ") + title)
 
     def add(self, w: QWidget | Any, stretch: int = 0) -> Any:
         if isinstance(w, QWidget):
@@ -154,6 +178,80 @@ class WrapCheckBox(QCheckBox):
 
     def hitButton(self, pos: Any) -> bool:
         return bool(self.rect().contains(pos))  # the whole row, text included, toggles it
+
+
+MOD_ORDER = (("ctrl", "Ctrl"), ("alt", "Alt"), ("shift", "Shift"), ("super", "Meta"))
+
+
+def accel_to_seq(accel: str) -> str:
+    """``"<Ctrl><Alt>s"`` → ``"Ctrl+Alt+S"`` (a QKeySequence string); "" if it cannot be read."""
+    from callsubs.hotkeys import parse_accel
+
+    try:
+        mods, key = parse_accel(accel)
+    except ValueError:
+        return ""
+    names = [qt for m, qt in MOD_ORDER if m in mods]
+    return "+".join([*names, key.upper() if len(key) == 1 else key.capitalize()])
+
+
+def seq_to_accel(seq: str) -> str:
+    """``"Ctrl+Alt+S"`` → ``"<Ctrl><Alt>s"``."""
+    parts = [x for x in seq.split("+") if x] if seq not in ("+", "") else []
+    if seq.endswith("++"):
+        parts.append("plus")
+    if not parts:
+        return ""
+    *mods, key = parts
+    tags = {"Ctrl": "<Ctrl>", "Alt": "<Alt>", "Shift": "<Shift>", "Meta": "<Super>"}
+    return "".join(tags[m] for m in mods if m in tags) + (key.lower() if len(key) == 1 else key)
+
+
+class HotkeyEdit(QWidget):
+    """Click and press the keys (DL-90) instead of typing ``<Ctrl><Alt>1``; a clear button next to it."""
+
+    changed = Signal(str)  # the accelerator ("" = none)
+
+    def __init__(self, tr: Callable[..., str], parent: QWidget | None = None) -> None:
+        from PySide6.QtWidgets import QKeySequenceEdit
+
+        super().__init__(parent)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.edit = QKeySequenceEdit()
+        self.edit.setMaximumSequenceLength(1)
+        self.edit.setToolTip(tr("Click and press the keys"))
+        self.clear = QPushButton(tr("Clear"))
+        self.clear.clicked.connect(lambda: self.set_value("", emit=True))
+        self.note = QLabel()
+        self.note.setObjectName("hint")
+        h.addWidget(self.edit, 1)
+        h.addWidget(self.clear)
+        self.tr_ = tr
+        self.edit.editingFinished.connect(self._finished)
+        self.value = ""
+
+    def set_value(self, accel: str, emit: bool = False) -> None:
+        from PySide6.QtGui import QKeySequence
+
+        self.value = accel
+        self.edit.blockSignals(True)
+        self.edit.setKeySequence(QKeySequence(accel_to_seq(accel)) if accel else QKeySequence())
+        self.edit.blockSignals(False)
+        if emit:
+            self.changed.emit(accel)
+
+    def _finished(self) -> None:
+        from PySide6.QtGui import QKeySequence
+
+        seq = self.edit.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+        accel = seq_to_accel(seq)
+        if accel and not any(t in accel for t in ("<Ctrl>", "<Alt>", "<Super>")):
+            self.set_value(self.value)  # a plain key would steal normal typing: refused
+            self.setToolTip(self.tr_("Use at least Ctrl, Alt or Super"))
+            return
+        if accel != self.value:
+            self.set_value(accel, emit=True)
 
 
 class Segmented(QWidget):
