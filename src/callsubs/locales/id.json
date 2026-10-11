@@ -539,5 +539,12 @@
  "Find a setting…": "Cari pengaturan…",
  "Nothing found": "Tidak ada yang ditemukan",
  "Conversation": "Percakapan",
- "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Beri tahu Claude apa yang perlu diatur — misalnya: subtitle lebih besar, film bersama teman dalam bahasa Spanyol…"
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Beri tahu Claude apa yang perlu diatur — misalnya: subtitle lebih besar, film bersama teman dalam bahasa Spanyol…",
+ "In screen sharing": "Dalam berbagi layar",
+ "Virtual cable": "Kabel virtual",
+ "Open the download page": "Buka halaman unduhan",
+ "Dubbing needs a free virtual cable: {name}. Install it, restart the computer if asked, then switch the subtitles on again.": "Sulih suara memerlukan kabel virtual gratis: {name}. Pasang, mulai ulang komputer jika diminta, lalu nyalakan subtitel lagi.",
+ "macOS needs the free {name} to hear the computer's sound: install it, then switch the subtitles on again.": "macOS memerlukan {name} gratis untuk mendengar suara komputer: pasang, lalu nyalakan subtitel lagi.",
+ "Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick a lane to show it in the shared picture — for example the viewer's language when watching together.": "Windows dan macOS tidak menyertakan jendela subtitel dalam berbagi layar dan tangkapan layar. Centang sebuah jalur agar tampil di gambar yang dibagikan — misalnya bahasa penonton saat menonton bersama.",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation, the original quieter. Lane 2: the other side hears my translated speech through a virtual cable — choose its other end («{mic}») as the microphone in the call app. Everything is put back when the subtitles are off, even after a crash.": "Subtitel yang dibacakan dengan suara. Jalur 1: saya mendengar terjemahan, suara asli lebih pelan. Jalur 2: lawan bicara mendengar ucapan saya yang diterjemahkan lewat kabel virtual — pilih ujung lainnya («{mic}») sebagai mikrofon di aplikasi panggilan. Semuanya dikembalikan saat subtitel dimatikan, bahkan setelah crash."
 }

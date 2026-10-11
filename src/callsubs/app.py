@@ -452,6 +452,9 @@ class App:
             self._background(self._start_dubbers())
             self._tasks.append(asyncio.create_task(self._follow_streams(), name="follow-streams"))
         method = await self.hotkeys.start() if self.want_hotkeys else "off"
+        if method == "overlay":  # macOS: the overlay process registers them and reports presses
+            self.store.hotkeys = self.hotkeys.bindings()
+            self.overlay_server.broadcast(self.store.snapshot()[0])
         if paths.on_battery():
             log.warning("on battery: CPU/GPU are power-limited, expect slower subtitles — plug in the charger")
             self.startup.warn("battery")
@@ -823,6 +826,10 @@ class App:
         elif m.get("t") == "broadcast_lost":
             log.warning("broadcast source window closed: choose it again in the panel")
             self.store.broadcast_lost = True
+        elif m.get("t") == "hotkey" and self.store.hotkeys:
+            action = str(m.get("action") or "")
+            if action in self.store.hotkeys:
+                self._on_hotkey(action)
         elif m.get("t") == "moved":
             lane, mon = str(m.get("lane") or ""), str(m.get("monitor") or "")
             try:

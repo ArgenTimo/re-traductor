@@ -59,6 +59,8 @@ def gi_available() -> bool:
 
 def choose_backend(requested: str = "auto") -> tuple[str, str]:
     """(backend, reason)."""
+    if not sys.platform.startswith("linux"):
+        return "x11", f"{sys.platform}: Qt windows, left out of screen sharing"  # one Qt backend everywhere
     if requested in ("x11", "layershell"):
         return requested, "configured"
     session = os.environ.get("XDG_SESSION_TYPE", "")
@@ -100,7 +102,10 @@ def main() -> int:
             print("gtk4-layer-shell reports the compositor is unsupported; falling back to x11", file=sys.stderr)
         else:
             return layershell_gtk.run(sock)
-    os.environ["QT_QPA_PLATFORM"] = os.environ.get("CALLSUBS_QT_PLATFORM", "xcb")
+    if sys.platform.startswith("linux"):
+        os.environ["QT_QPA_PLATFORM"] = os.environ.get("CALLSUBS_QT_PLATFORM", "xcb")
+    elif os.environ.get("CALLSUBS_QT_PLATFORM"):
+        os.environ["QT_QPA_PLATFORM"] = os.environ["CALLSUBS_QT_PLATFORM"]
     from callsubs.overlay import x11_qt
 
     return x11_qt.run(sock)

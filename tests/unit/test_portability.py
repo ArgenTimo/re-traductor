@@ -155,3 +155,48 @@ def test_windows_children_have_no_console(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(sys, "platform", "win32")
     assert proc.no_console() == {"creationflags": 0x08000000}
     assert proc.popen_flags(5)["creationflags"] == 0x08000000 | 0x00004000
+
+
+def test_hotkey_keys_for_windows_and_macos() -> None:
+    from callsubs.hotkeys import mac_keycode, win_vk
+
+    assert win_vk("s") == ord("S") and win_vk("1") == ord("1") and win_vk("F5") == 0x74
+    assert win_vk("space") == 0x20 and win_vk("nonsense") is None
+    assert mac_keycode("s") == 0x01 and mac_keycode("1") == 0x12 and mac_keycode("F12") == 0x6F
+    assert mac_keycode("nonsense") is None
+
+
+async def test_macos_hotkeys_go_through_the_overlay(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.config import HotkeysConfig
+    from callsubs.hotkeys import HotkeyManager
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    hk = HotkeyManager(HotkeysConfig(), lambda a: None)
+    assert await hk.start() == "overlay"
+
+
+def test_overlay_native_flags_are_a_no_op_on_linux() -> None:
+    from callsubs.overlay import native
+
+    assert native.prepare(12345) is False
+
+
+def test_together_scenario_uses_screen_share_flags_off_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.config import Config
+    from callsubs.gui.home_cards import SCENARIOS
+
+    together = next(s for s in SCENARIOS if s.id == "together")
+    monkeypatch.setattr(sys, "platform", "win32")
+    n = together.apply(Config(), "es")
+    assert n.overlay.outgoing.visible and n.overlay.outgoing.in_screen_share
+    assert not n.overlay.incoming.in_screen_share and not n.broadcast.enabled
+    monkeypatch.setattr(sys, "platform", "linux")
+    n = together.apply(Config(), "es")
+    assert n.broadcast.enabled and not n.overlay.outgoing.visible
+
+
+def test_choose_backend_off_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.overlay.__main__ import choose_backend
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert choose_backend("layershell")[0] == "x11"

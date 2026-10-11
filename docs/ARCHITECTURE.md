@@ -104,6 +104,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 {"t":"ready","backend":"layershell","monitors":[{"name":"DP-1","w":2560,"h":1440,"scale":1.0}]}
 {"t":"error","msg":"..."}
 {"t":"moved","lane":"incoming","monitor":"eDP","x_pct":37.1,"y_pct":29.4}   // окно отпустили после перетаскивания
+{"t":"hotkey","action":"toggle_incoming"}                                   // macOS: горячая клавиша (их регистрирует оверлей по hello.hotkeys, DL-95)
 {"t":"broadcast_closed"}              // пользователь закрыл окно трансляции
 ```
 

@@ -230,6 +230,15 @@ class Doctor:
     def hotkeys(self) -> None:
         from callsubs.hotkeys import ACTIONS, CTL_COMMANDS
 
+        if sys.platform == "win32":
+            self.add("hotkeys", "global shortcuts", "ok", "Windows RegisterHotKey: " + ", ".join(
+                getattr(self.cfg.hotkeys, a) for a in ACTIONS))
+            return
+        if sys.platform == "darwin":
+            self.add("hotkeys", "global shortcuts", "ok", "macOS hot keys (registered by the subtitle windows; "
+                     "Ctrl is the Control key, Alt is Option, Super is Command)")
+            return
+
         code, out = _run(["busctl", "--user", "introspect", "org.freedesktop.portal.Desktop",
                           "/org/freedesktop/portal/desktop"])
         portal = code == 0 and "org.freedesktop.portal.GlobalShortcuts" in out

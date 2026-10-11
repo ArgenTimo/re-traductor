@@ -216,11 +216,19 @@ def _video(c: Config, _v: str) -> Config:
 
 
 def _together(c: Config, viewer: str) -> Config:
+    import sys
+
     n = c.model_copy(deep=True)
     n.session.incoming_enabled = n.session.outgoing_enabled = True
     n.lanes.outgoing.source = "incoming"  # the same sound, a second language
     n.lanes.outgoing.dst = viewer
     n.mt.backend = "local" if n.mt.backend == "none" else n.mt.backend
+    if not sys.platform.startswith("linux"):
+        # Windows / macOS (DL-95): my subtitles are left out of the shared picture, the viewer's are in it
+        n.overlay.incoming.in_screen_share = False
+        n.overlay.outgoing.visible = n.overlay.outgoing.in_screen_share = True
+        n.broadcast.enabled = False
+        return n
     n.overlay.outgoing.visible = False  # the viewer's subtitles are not on my screen …
     n.broadcast.enabled = True  # … but in the broadcast window, which I share
     n.broadcast.incoming.visible = False

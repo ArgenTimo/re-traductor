@@ -137,6 +137,8 @@ font_family = "Inter, Noto Sans, sans-serif"
 
 [overlay.incoming]
 visible = true
+in_screen_share = false      # Windows/macOS: окна субтитров не попадают в демонстрацию экрана; true — эта дорожка видна
+                             # в демонстрации (язык зрителя при совместном просмотре, DL-95); на Linux не действует
 monitor = "focused"          # "focused" | "primary" | имя коннектора "DP-1"
 anchor = "bottom"            # bottom | top
 margin_pct = 8

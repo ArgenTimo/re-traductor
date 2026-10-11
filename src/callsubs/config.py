@@ -187,6 +187,9 @@ class MtConfig(_Section):
 
 class LaneStyle(_Section):
     visible: bool = True
+    # Windows / macOS (DL-95): the subtitle windows are left out of screen sharing; True shows this lane in
+    # the shared picture (the viewer's language when watching together). Linux cannot exclude windows.
+    in_screen_share: bool = False
     # steady live text (DL-83): within a turn the box only grows, wrapped text is left-aligned
     stable: bool = True
     monitor: str = "focused"

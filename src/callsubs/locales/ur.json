@@ -539,5 +539,12 @@
  "Find a setting…": "ترتیب تلاش کریں…",
  "Nothing found": "کچھ نہیں ملا",
  "Conversation": "گفتگو",
- "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude کو بتائیں کیا ترتیب دینا ہے — مثلاً: بڑے سب ٹائٹل، دوست کے ساتھ ہسپانوی میں فلم…"
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude کو بتائیں کیا ترتیب دینا ہے — مثلاً: بڑے سب ٹائٹل، دوست کے ساتھ ہسپانوی میں فلم…",
+ "In screen sharing": "اسکرین شیئرنگ میں",
+ "Virtual cable": "ورچوئل کیبل",
+ "Open the download page": "ڈاؤن لوڈ صفحہ کھولیں",
+ "Dubbing needs a free virtual cable: {name}. Install it, restart the computer if asked, then switch the subtitles on again.": "ڈبنگ کے لیے ایک مفت ورچوئل آڈیو کیبل درکار ہے: {name}۔ اسے انسٹال کریں، کہا جائے تو کمپیوٹر دوبارہ شروع کریں، پھر سب ٹائٹل دوبارہ آن کریں۔",
+ "macOS needs the free {name} to hear the computer's sound: install it, then switch the subtitles on again.": "macOS کو کمپیوٹر کی آواز سننے کے لیے مفت {name} درکار ہے: اسے انسٹال کریں، پھر سب ٹائٹل دوبارہ آن کریں۔",
+ "Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick a lane to show it in the shared picture — for example the viewer's language when watching together.": "Windows اور macOS سب ٹائٹل کی کھڑکیوں کو اسکرین شیئرنگ اور اسکرین شاٹس سے باہر رکھتے ہیں۔ کسی ٹریک کو شیئر کی گئی تصویر میں دکھانے کے لیے اسے نشان زد کریں — مثلاً ساتھ دیکھتے وقت ناظر کی زبان۔",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation, the original quieter. Lane 2: the other side hears my translated speech through a virtual cable — choose its other end («{mic}») as the microphone in the call app. Everything is put back when the subtitles are off, even after a crash.": "آواز میں پڑھے جانے والے سب ٹائٹل۔ ٹریک 1: مجھے ترجمہ سنائی دیتا ہے، اصل آواز دھیمی۔ ٹریک 2: دوسری طرف والا میری ترجمہ شدہ بات ورچوئل کیبل کے ذریعے سنتا ہے — کال ایپ میں اس کا دوسرا سرا («{mic}») مائیکروفون کے طور پر منتخب کریں۔ سب ٹائٹل بند ہونے پر سب کچھ واپس ہو جاتا ہے، کریش کے بعد بھی۔"
 }

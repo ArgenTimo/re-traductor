@@ -87,6 +87,7 @@ SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
               "utterance": ("Phrase", "everything since the last pause"),
               "turn": ("Turn", "everything until I answer"),
               "all": ("Everything", "everything from the start")}
+LINUX = sys.platform.startswith("linux")  # Windows / macOS hide what needs PipeWire or X11 (DL-94, DL-95)
 PANEL_KEY = f"callsubs-panel-{os.getuid() if hasattr(os, 'getuid') else os.environ.get('USERNAME', 'me')}"
 
 
@@ -326,6 +327,7 @@ class Panel(QMainWindow):
         self.bc_btn.setToolTip(t("The window to share: a copy of the film window with the viewers' subtitles"))
         self.bc_btn.clicked.connect(self._toggle_broadcast)
         hl.addWidget(self.bc_btn)
+        self.bc_btn.setVisible(LINUX)  # elsewhere a lane is simply shown in screen sharing (DL-95)
         self.hide_btn = QPushButton(t("Hide everything"))
         self.hide_btn.setCheckable(True)
         self.hide_btn.setObjectName("headerToggle")
@@ -396,7 +398,7 @@ class Panel(QMainWindow):
                   ("Session text", self._page_text)]),
             ("Subtitles", [("Appearance", self._page_look),
                            ("Visibility", self._page_visibility),
-                           ("Broadcast", self._page_broadcast)]),
+                           *([("Broadcast", self._page_broadcast)] if LINUX else [])]),
             ("Speech and translation", [("Input & output", self._page_lanes),
                                         ("Recognition", self._page_asr),
                                         ("My speech", self._page_mic),
@@ -742,6 +744,10 @@ class Panel(QMainWindow):
         self.setup_card = SetupCard(self.cfg, t)
         self._syncers.append(self.setup_card.refresh)
         v.addWidget(self.setup_card)
+        if sys.platform == "darwin":  # without BlackHole macOS cannot hear the computer's sound (DL-94)
+            note = self._cable_note(only_missing=True)
+            if not note.property("ok"):
+                v.addWidget(note)
         # --- status
         st = Card(t("Status"))
         self.summary_label = QLabel()
@@ -1316,13 +1322,48 @@ class Panel(QMainWindow):
 
         return CalibrationPage(self.cfg, self.tr_, use)
 
+    def _cable_note(self, only_missing: bool = False) -> QWidget:
+        """Windows / macOS: is the virtual cable there, and where to get it (DL-94)."""
+        from callsubs.audio import portio, portroute
+
+        t = self.tr_
+        try:
+            pair = portio.virtual_pair(portio.backend().devices())
+        except Exception:
+            pair = None
+        name = "VB-Audio Virtual Cable" if sys.platform == "win32" else "BlackHole 2ch"
+        url = portroute.WINDOWS_CABLE if sys.platform == "win32" else portroute.MAC_BLACKHOLE
+        c = Card(t("Virtual cable"))
+        c.setProperty("ok", pair is not None)
+        if pair is not None:
+            c.add(self._hint(t("The subtitles spoken by a voice. Lane 1: I hear the translation, the original "
+                               "quieter. Lane 2: the other side hears my translated speech through a virtual cable "
+                               "— choose its other end («{mic}») as the microphone in the call app. Everything is "
+                               "put back when the subtitles are off, even after a crash.", mic=pair[1].name)))
+            c.setVisible(not only_missing)
+            return c
+        if sys.platform == "darwin":
+            c.add(self._hint(t("macOS needs the free {name} to hear the computer's sound: install it, then switch "
+                               "the subtitles on again.", name=name)))
+        else:
+            c.add(self._hint(t("Dubbing needs a free virtual cable: {name}. Install it, restart the computer if "
+                               "asked, then switch the subtitles on again.", name=name)))
+        btn = QPushButton(t("Open the download page"))
+        btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(url)))
+        c.add(btn)
+        return c
+
     def _page_dub(self) -> QWidget:
         t = self.tr_
         w, v = self._page()
-        v.addWidget(self._hint(t("The subtitles spoken by a voice. Lane 1: I hear the translation in my headphones, "
-                                 "the original quieter. Lane 2: the other side hears my translated speech through "
-                                 "the virtual microphone «CallSubs-Microphone» (choose it in the call app). "
-                                 "Everything is put back when the subtitles are off, even after a crash.")))
+        if LINUX:
+            v.addWidget(self._hint(t("The subtitles spoken by a voice. Lane 1: I hear the translation in my "
+                                     "headphones, the original quieter. Lane 2: the other side hears my translated "
+                                     "speech through the virtual microphone «CallSubs-Microphone» (choose it in the "
+                                     "call app). Everything is put back when the subtitles are off, even after a "
+                                     "crash.")))
+        else:
+            v.addWidget(self._cable_note())
         for lane, title in (("incoming", "Lane 1 → my headphones / speakers"),
                             ("outgoing", "Lane 2 → the virtual microphone")):
             v.addWidget(self._dub_card(lane, title))
@@ -1369,7 +1410,7 @@ class Panel(QMainWindow):
             for key, widgets in rows.items():
                 for wdg in widgets:
                     f.setRowVisible(wdg, kind in key.split("|"))
-            sep_on = bool(self.cfg.dub.incoming.separate_voice)
+            sep_on = bool(self.cfg.dub.incoming.separate_voice) and LINUX
             if lane == "outgoing":  # lane 2 gets the separated background only with the film's sound
                 sep_on = sep_on and self.cfg.mirrored("outgoing")
             for wdg in rows_sep:
@@ -1421,9 +1462,10 @@ class Panel(QMainWindow):
         f.addRow(t("Speed"), self.spin(f"{p}.speed", 0.5, 2.0, 0.05, 2))
         f.addRow(t("Voice volume, %"), self.spin(f"{p}.volume", 0, 200, 5))
         f.addRow(t("Original sound, %"), self.spin(f"{p}.original_volume", 0, 100, 5))
-        f.addRow(t("Original's voice quieter by, dB (background as is; 0 = off)"),
-                 self.spin(f"{p}.original_voice_cut_db", 0, 30, 1))
-        if lane == "incoming":
+        if LINUX:  # the voice filter and the separation need PipeWire (DL-75, DL-76)
+            f.addRow(t("Original's voice quieter by, dB (background as is; 0 = off)"),
+                     self.spin(f"{p}.original_voice_cut_db", 0, 30, 1))
+        if lane == "incoming" and LINUX:
             sep = self.check(f"{p}.separate_voice",
                              "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)")
             sep.toggled.connect(lambda _on: show_rows())
@@ -1435,7 +1477,7 @@ class Panel(QMainWindow):
         bg = self.spin(f"{p}.background_volume", 0, 150, 5)
         f.addRow(t("Background (music, effects), %"), bg)
         rows_sep.append(bg)
-        if lane == "outgoing":
+        if lane == "outgoing" and LINUX:
             bg_hint = self._hint(t("When this lane sends the computer's sound and its voice is separated "
                                    "(lane 1), the other side gets this background too."))
             f.addRow("", bg_hint)
@@ -1557,7 +1599,8 @@ class Panel(QMainWindow):
         grid = QGridLayout()
         grid.setHorizontalSpacing(18)
         grid.setVerticalSpacing(10)
-        for col, head in enumerate(("", "For me", "While sharing the screen", "In the broadcast window")):
+        last = "In the broadcast window" if LINUX else "In screen sharing"
+        for col, head in enumerate(("", "For me", "While sharing the screen", last)):
             grid.addWidget(QLabel(f"<b>{t(head)}</b>" if head else ""), 0, col)
         share_lane: list[tuple[Any, str]] = [("auto", "Automatic (another monitor or hide)"), ("hide", "Hide"),
                                              ("keep", "Keep")]
@@ -1565,9 +1608,11 @@ class Panel(QMainWindow):
         keep_hide: list[tuple[Any, str]] = [("hide", "Hide"), ("keep", "Keep")]
         rows: list[tuple[str, QWidget, QWidget, QWidget | None]] = [
             ("Lane 1 subtitles", self.check("overlay.incoming.visible", "Show"),
-             self.combo("share_mode.incoming", share_lane), self.check("broadcast.incoming.visible", "Show")),
+             self.combo("share_mode.incoming", share_lane),
+             self.check("broadcast.incoming.visible" if LINUX else "overlay.incoming.in_screen_share", "Show")),
             ("Lane 2 subtitles", self.check("overlay.outgoing.visible", "Show"),
-             self.combo("share_mode.outgoing", share_lane), self.check("broadcast.outgoing.visible", "Show")),
+             self.combo("share_mode.outgoing", share_lane),
+             self.check("broadcast.outgoing.visible" if LINUX else "overlay.outgoing.in_screen_share", "Show")),
             ("Reply suggestions", self.check("overlay.assist.visible", "Show"),
              self.combo("share_mode.assist", keep_hide), None),
             ("Start-up progress", self.check("ui.startup_notice", "Show"), self.combo("share_mode.notice", keep_hide),
@@ -1588,7 +1633,10 @@ class Panel(QMainWindow):
                            "«Screen sharing» button / Ctrl+Alt+S. A hidden window comes back from the menu icon "
                            "or the tray.")))
         c.add(self._hint(t("The broadcast window is shared as a window: what is on my screen does not get into it "
-                           "(section «Broadcast»).")))
+                           "(section «Broadcast»).") if LINUX else
+                         t("Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick "
+                           "a lane to show it in the shared picture — for example the viewer's language when "
+                           "watching together.")))
         v.addWidget(c)
         v.addStretch(1)
         return w
@@ -1704,9 +1752,14 @@ class Panel(QMainWindow):
         w, v = self._page()
         c = Card(t("Sharing & keys"))
         f = self._form(c)
-        f.addRow(self.check("share_mode.auto_detect", "Detect screen sharing automatically"))
-        f.addRow(t("While sharing"), self.combo("share_mode.auto_action", [("share", "Apply the sharing preset"),
-                                                                            ("hide_all", "Hide everything")]))
+        if LINUX:
+            f.addRow(self.check("share_mode.auto_detect", "Detect screen sharing automatically"))
+            f.addRow(t("While sharing"), self.combo("share_mode.auto_action", [("share", "Apply the sharing preset"),
+                                                                                ("hide_all", "Hide everything")]))
+        else:
+            f.addRow(self._hint(t("Windows and macOS leave the subtitle windows out of screen sharing and "
+                                  "screenshots. Tick a lane to show it in the shared picture — for example the "
+                                  "viewer's language when watching together.")))
         v.addWidget(c)
         k = Card(t("Hotkeys"))
         f = self._form(k)
@@ -2256,9 +2309,10 @@ class Panel(QMainWindow):
         move = QAction(t("Move subtitles"), menu)
         move.triggered.connect(lambda: self.move_btn.click())
         menu.addAction(move)
-        bc = QAction(t("Broadcast"), menu)
-        bc.triggered.connect(lambda: self.bc_btn.click())
-        menu.addAction(bc)
+        if LINUX:
+            bc = QAction(t("Broadcast"), menu)
+            bc.triggered.connect(lambda: self.bc_btn.click())
+            menu.addAction(bc)
         from callsubs.gui.home_cards import SCENARIOS
 
         quick = menu.addMenu(t("Quick setup"))  # the same one-click setups as on Home (DL-90)

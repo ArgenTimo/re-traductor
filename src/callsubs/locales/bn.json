@@ -539,5 +539,12 @@
  "Find a setting…": "সেটিং খুঁজুন…",
  "Nothing found": "কিছু পাওয়া যায়নি",
  "Conversation": "কথোপকথন",
- "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude-কে বলুন কী সেট করতে হবে — যেমন: সাবটাইটেল বড়, বন্ধুর সাথে স্প্যানিশে সিনেমা…"
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude-কে বলুন কী সেট করতে হবে — যেমন: সাবটাইটেল বড়, বন্ধুর সাথে স্প্যানিশে সিনেমা…",
+ "In screen sharing": "স্ক্রিন শেয়ারিংয়ে",
+ "Virtual cable": "ভার্চুয়াল কেবল",
+ "Open the download page": "ডাউনলোড পাতা খুলুন",
+ "Dubbing needs a free virtual cable: {name}. Install it, restart the computer if asked, then switch the subtitles on again.": "ডাবিংয়ের জন্য একটি বিনামূল্যের ভার্চুয়াল অডিও কেবল লাগবে: {name}। এটি ইনস্টল করুন, বললে কম্পিউটার রিস্টার্ট করুন, তারপর আবার সাবটাইটেল চালু করুন।",
+ "macOS needs the free {name} to hear the computer's sound: install it, then switch the subtitles on again.": "কম্পিউটারের শব্দ শুনতে macOS-এর বিনামূল্যের {name} লাগবে: এটি ইনস্টল করুন, তারপর আবার সাবটাইটেল চালু করুন।",
+ "Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick a lane to show it in the shared picture — for example the viewer's language when watching together.": "Windows ও macOS সাবটাইটেলের উইন্ডোকে স্ক্রিন শেয়ারিং ও স্ক্রিনশটের বাইরে রাখে। শেয়ার করা ছবিতে দেখাতে একটি ট্র্যাকে টিক দিন — যেমন একসাথে দেখার সময় দর্শকের ভাষা।",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation, the original quieter. Lane 2: the other side hears my translated speech through a virtual cable — choose its other end («{mic}») as the microphone in the call app. Everything is put back when the subtitles are off, even after a crash.": "কণ্ঠে পড়া সাবটাইটেল। ট্র্যাক ১: আমি অনুবাদ শুনি, মূল শব্দ কম। ট্র্যাক ২: অন্য পক্ষ ভার্চুয়াল কেবলের মাধ্যমে আমার অনূদিত কথা শোনে — কল অ্যাপে এর অন্য প্রান্ত («{mic}») মাইক্রোফোন হিসেবে বেছে নিন। সাবটাইটেল বন্ধ হলে সবকিছু আগের মতো হয়ে যায়, ক্র্যাশের পরেও।"
 }

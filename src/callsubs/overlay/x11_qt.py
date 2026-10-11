@@ -42,6 +42,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QWidget
 
 from callsubs.i18n import Tr
+from callsubs.overlay import native
 from callsubs.overlay.layout import (
     LINE_GAP,
     MOVE_HINT,
@@ -201,6 +202,9 @@ class SourceWindow(QWidget):
             self.show()
             if not self._ready and is_xcb:
                 QTimer.singleShot(50, lambda: x11_after_map(int(self.winId())))
+                self._ready = True
+            elif not self._ready and not sys.platform.startswith("linux"):
+                native.prepare(int(self.winId()), not style.get("in_screen_share"))  # out of sharing (DL-95)
                 self._ready = True
 
     def paintEvent(self, _e: object) -> None:
@@ -367,6 +371,9 @@ class LaneWindow(QWidget):
         if not self._x11_ready and self.owner.is_xcb:
             QTimer.singleShot(50, lambda: x11_after_map(int(self.winId()), clickable=self.movable))
             self._x11_ready = True
+        elif not self._x11_ready and not sys.platform.startswith("linux"):
+            native.prepare(int(self.winId()), not self.style_.get("in_screen_share"))  # out of sharing (DL-95)
+            self._x11_ready = True
 
     def _hide_source(self) -> None:
         self._src_h = 0
@@ -419,6 +426,8 @@ class LaneWindow(QWidget):
             return
         self.movable = on
         self.setWindowFlag(Qt.WindowType.WindowTransparentForInput, not on)
+        if not self.owner.is_xcb:
+            self._x11_ready = False  # Qt made a new native window: its flags again on the next show
         self.setCursor(Qt.CursorShape.SizeAllCursor if on else Qt.CursorShape.ArrowCursor)
         if self.owner.is_xcb and self._x11_ready:
             x11_input(int(self.winId()), on)
@@ -818,6 +827,21 @@ class QtOverlay(QObject):
             self.broadcast = BroadcastWindow(self)
         self.broadcast.configure(cfg)
 
+    def _hotkeys(self, bindings: dict[str, str]) -> None:
+        """macOS (DL-95): global hotkeys need an app event loop — this process has one, the core has not."""
+        if sys.platform != "darwin" or not bindings or bindings == getattr(self, "_hk_bindings", None):
+            return
+        old = getattr(self, "_hk", None)
+        if old is not None:
+            old.close()
+        from callsubs.hotkeys import MacHotkeys
+
+        try:
+            self._hk = MacHotkeys(bindings, lambda a: self.client.send({"t": "hotkey", "action": a}))
+            self._hk_bindings = bindings
+        except Exception as e:
+            self.client.send({"t": "error", "msg": f"hotkeys: {e}"})
+
     def win(self, lane: str) -> LaneWindow:
         if lane not in self.windows:
             self.windows[lane] = LaneWindow(lane, self)
@@ -839,6 +863,7 @@ class QtOverlay(QObject):
                 w = self.win(ln)
                 w.style_ = dict(st)
             self._broadcast(m.get("broadcast") or {})
+            self._hotkeys(dict(m.get("hotkeys") or {}))
             return
         if t == "broadcast":
             self._broadcast(m.get("config") or {})
@@ -870,12 +895,20 @@ class QtOverlay(QObject):
             w._screen_name = None
             w.relayout(animate=False)
         elif t == "style":
+            shared = w.style_.get("in_screen_share")
             w.style_ = dict(m.get("style") or {})
+            if w.style_.get("in_screen_share") != shared and not self.is_xcb:
+                w._x11_ready = False  # the capture flag again (DL-95)
+                if w.src_win is not None:
+                    w.src_win._ready = False
+                if w.isVisible():
+                    w._show_native()
             w.relayout()
 
 
 def run(socket_path: Path) -> int:
-    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    if sys.platform.startswith("linux"):
+        os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
     app = QApplication.instance() or QApplication(sys.argv[:1])
     assert isinstance(app, QApplication)
     app.setQuitOnLastWindowClosed(False)

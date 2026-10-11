@@ -349,3 +349,34 @@ def test_settings_search_finds_and_opens_a_setting(panel: Any) -> None:
     assert panel.search_results.count() == 1 and panel.search_results.item(0).flags() == Qt.ItemFlag.NoItemFlags
     panel.search.setText("")
     assert panel.nav.isVisibleTo(panel)
+
+
+def test_macos_panel_without_linux_only_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Windows / macOS (DL-94, DL-95): no broadcast page or button, the cable note says what to install."""
+    import sys
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+    from callsubs.audio import portio
+    from callsubs.config import Config
+    from callsubs.gui import panel as panel_mod
+
+    monkeypatch.setattr(panel_mod, "LINUX", False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(portio, "backend", lambda: (_ for _ in ()).throw(OSError("no PortAudio")))
+    monkeypatch.setattr(panel_mod.Panel, "_sources", lambda self: [("default", "Default output")])
+    monkeypatch.setattr(panel_mod.Panel, "_mics", lambda self: [("default", "Default microphone")])
+    app = QApplication.instance() or QApplication(["test"])
+    w = panel_mod.Panel(Config(), None)
+    try:
+        assert len(w._row_page) == 15  # no «Broadcast»
+        assert not w.bc_btn.isVisibleTo(w)
+        texts = " ".join(lb.text() for lb in w.findChildren(QLabel))
+        assert "BlackHole 2ch" in texts
+        assert any(b.text() == w.tr_("Open the download page") for b in w.findChildren(QPushButton))
+    finally:
+        w.poll_timer.stop()
+        w._quitting = True
+        w.close()
+        app.processEvents()

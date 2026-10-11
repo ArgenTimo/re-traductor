@@ -539,5 +539,12 @@
  "Find a setting…": "設定を検索…",
  "Nothing found": "見つかりません",
  "Conversation": "会話",
- "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude に設定内容を伝えてください — 例: 字幕を大きく、友達とスペイン語で映画…"
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude に設定内容を伝えてください — 例: 字幕を大きく、友達とスペイン語で映画…",
+ "In screen sharing": "画面共有に表示",
+ "Virtual cable": "仮想オーディオケーブル",
+ "Open the download page": "ダウンロードページを開く",
+ "Dubbing needs a free virtual cable: {name}. Install it, restart the computer if asked, then switch the subtitles on again.": "吹き替えには無料の仮想オーディオケーブルが必要です：{name}。インストールし、求められたらコンピューターを再起動してから、字幕をもう一度オンにしてください。",
+ "macOS needs the free {name} to hear the computer's sound: install it, then switch the subtitles on again.": "macOS でコンピューターの音を聞くには無料の {name} が必要です。インストールしてから、字幕をもう一度オンにしてください。",
+ "Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick a lane to show it in the shared picture — for example the viewer's language when watching together.": "Windows と macOS では、字幕ウィンドウは画面共有やスクリーンショットに映りません。共有画面に表示したいトラックにチェックを入れてください（一緒に見るときの視聴者の言語など）。",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation, the original quieter. Lane 2: the other side hears my translated speech through a virtual cable — choose its other end («{mic}») as the microphone in the call app. Everything is put back when the subtitles are off, even after a crash.": "音声で読み上げる字幕。トラック 1：翻訳が聞こえ、原音は小さくなります。トラック 2：相手には仮想オーディオケーブルを通して翻訳された私の声が届きます。通話アプリのマイクにケーブルのもう一方（「{mic}」）を選んでください。字幕をオフにすると、クラッシュ後でもすべて元に戻ります。"
 }

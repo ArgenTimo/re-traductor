@@ -189,6 +189,7 @@ class SubtitleStore:
         self.mirror_lanes: set[Lane] = set()  # lanes translating the same speech: no turn-taking between them
         self.preview_until: float | None = None
         self.move_mode = False  # overlays take the mouse and can be dragged (DL-47)
+        self.hotkeys: dict[str, str] = {}  # macOS: global hotkeys registered by the overlay (DL-95)
         self.broadcast_lost = False  # the broadcast source window closed (the panel asks to choose again)
         self.placement_ver = 0  # bumped when a drag changed a saved position (the panel re-reads it)
 
@@ -250,6 +251,7 @@ class SubtitleStore:
             "lanes": {**{ln: style_dict(self.cfg.overlay.lane(ln)) for ln in LANES},
                       "assist": style_dict(self.cfg.overlay.assist), "notice": self._notice_style()},
             "broadcast": self.broadcast_config(),
+            "hotkeys": self.hotkeys,  # macOS: the overlay registers them (DL-95)
         }]
         for ln in LANES:
             msgs.append(self._placement(ln))

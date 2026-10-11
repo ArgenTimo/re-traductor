@@ -539,5 +539,12 @@
  "Find a setting…": "Encontrar uma configuração…",
  "Nothing found": "Nada encontrado",
  "Conversation": "Conversa",
- "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Diga ao Claude o que configurar — por exemplo: legendas maiores, filme com um amigo em espanhol…"
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Diga ao Claude o que configurar — por exemplo: legendas maiores, filme com um amigo em espanhol…",
+ "In screen sharing": "No compartilhamento de tela",
+ "Virtual cable": "Cabo virtual",
+ "Open the download page": "Abrir a página de download",
+ "Dubbing needs a free virtual cable: {name}. Install it, restart the computer if asked, then switch the subtitles on again.": "A dublagem precisa de um cabo virtual gratuito: {name}. Instale-o, reinicie o computador se pedir e ligue as legendas de novo.",
+ "macOS needs the free {name} to hear the computer's sound: install it, then switch the subtitles on again.": "O macOS precisa do {name} gratuito para ouvir o som do computador: instale-o e ligue as legendas de novo.",
+ "Windows and macOS leave the subtitle windows out of screen sharing and screenshots. Tick a lane to show it in the shared picture — for example the viewer's language when watching together.": "O Windows e o macOS deixam as janelas de legendas fora do compartilhamento de tela e das capturas. Marque uma faixa para mostrá-la na imagem compartilhada — por exemplo, o idioma do espectador ao assistirem juntos.",
+ "The subtitles spoken by a voice. Lane 1: I hear the translation, the original quieter. Lane 2: the other side hears my translated speech through a virtual cable — choose its other end («{mic}») as the microphone in the call app. Everything is put back when the subtitles are off, even after a crash.": "As legendas faladas por uma voz. Faixa 1: ouço a tradução, o original mais baixo. Faixa 2: o outro lado ouve minha fala traduzida por um cabo virtual — escolha a outra ponta («{mic}») como microfone no app de chamadas. Tudo volta ao normal quando as legendas são desligadas, mesmo após uma falha."
 }
