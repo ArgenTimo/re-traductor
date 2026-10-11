@@ -58,7 +58,20 @@ from callsubs.gui.core import CoreController, core_log_path
 from callsubs.gui.i18n import Tr, ui_lang
 from callsubs.gui.icons import refresh_icon, swap_icon
 from callsubs.gui.providers_page import ProvidersPage, engine_items
-from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch, dot
+from callsubs.gui.widgets import (
+    BAD,
+    MUTED,
+    OK,
+    WARN,
+    Card,
+    ColorButton,
+    LevelMeter,
+    Segmented,
+    StepList,
+    Switch,
+    WrapCheckBox,
+    dot,
+)
 from callsubs.langdata import native_name
 
 # session languages; their own names come from the language data
@@ -207,6 +220,11 @@ QMainWindow, #page { background: palette(window); }
 #cardTitle { font-size: 14px; font-weight: 600; }
 #hint { color: palette(placeholder-text); }
 #banner { background: #FFF4D6; border: 1px solid #E9C46A; border-radius: 10px; color: #4A3B00; }
+#sidebar::item:disabled { color: palette(placeholder-text); font-size: 11px; font-weight: 600;
+  padding: 14px 14px 3px 14px; margin: 0 8px; background: transparent; }
+#tile { border: 1px solid palette(mid); border-radius: 10px; background: palette(button); }
+#tile:hover, #tile:focus { border-color: palette(highlight); }
+#tileTitle { font-weight: 600; }
 QPushButton#segFirst, QPushButton#segMid, QPushButton#segLast {
   padding: 7px 10px; border: 1px solid palette(mid); background: palette(button); }
 QPushButton#segFirst { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
@@ -326,31 +344,50 @@ class Panel(QMainWindow):
         body.addWidget(self.pages, 1)
         outer.addLayout(body, 1)
         self.setCentralWidget(root)
-        for name, icon, build in [
-            ("Home", "go-home", self._page_home),
-            ("Claude console", "utilities-terminal", self._page_console),
-            ("Session text", "text-x-generic", self._page_text),
-            ("Input & output", "media-playlist-shuffle", self._page_lanes),
-            ("Appearance", "preferences-desktop-theme", self._page_look),
-            ("Visibility", "view-reveal", self._page_visibility),
-            ("Broadcast", "video-display", self._page_broadcast),
-            ("Translation", "accessories-dictionary", self._page_translation),
-            ("Dubbing", "audio-speakers", self._page_dub),
-            ("Voice calibration", "audio-input-microphone", self._page_calibration),
-            ("Services (API)", "network-server", self._page_providers),
-            ("Recognition", "audio-input-microphone", self._page_asr),
-            ("My speech", "audio-input-microphone", self._page_mic),
-            ("Suggestions", "dialog-information", self._page_assist),
-            ("Sharing & keys", "video-display", self._page_share),
-            ("Session log", "document-save", self._page_log),
-            ("System", "preferences-system", self._page_system),
-        ]:
-            it = QListWidgetItem(QIcon.fromTheme(icon), t(name))
-            self.nav.addItem(it)
-            self.pages.addWidget(self._scroll(build()))
-        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        groups: list[tuple[str, list[tuple[str, str, Callable[[], QWidget]]]]] = [
+            ("", [("Home", "go-home", self._page_home),
+                  ("Claude console", "utilities-terminal", self._page_console),
+                  ("Session text", "text-x-generic", self._page_text)]),
+            ("Subtitles", [("Appearance", "preferences-desktop-theme", self._page_look),
+                           ("Visibility", "view-reveal", self._page_visibility),
+                           ("Broadcast", "video-display", self._page_broadcast)]),
+            ("Speech and translation", [("Input & output", "media-playlist-shuffle", self._page_lanes),
+                                        ("Recognition", "audio-input-microphone", self._page_asr),
+                                        ("My speech", "audio-input-microphone", self._page_mic),
+                                        ("Translation", "accessories-dictionary", self._page_translation),
+                                        ("Suggestions", "dialog-information", self._page_assist)]),
+            ("Voice", [("Dubbing", "audio-speakers", self._page_dub),
+                       ("Voice calibration", "audio-input-microphone", self._page_calibration)]),
+            ("System", [("Services (API)", "network-server", self._page_providers),
+                        ("Sharing & keys", "video-display", self._page_share),
+                        ("Session log", "document-save", self._page_log),
+                        ("System", "preferences-system", self._page_system)]),
+        ]
+        self._row_page: dict[int, int] = {}  # sidebar row → page (group headings have none, DL-90)
+        for heading, items in groups:
+            if heading:
+                head = QListWidgetItem(t(heading).upper())
+                head.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.nav.addItem(head)
+            for name, icon, build in items:
+                self._row_page[self.nav.count()] = self.pages.count()
+                self.nav.addItem(QListWidgetItem(QIcon.fromTheme(icon), t(name)))
+                self.pages.addWidget(self._scroll(build()))
+        self.nav.currentRowChanged.connect(self._nav_changed)
+        for combo in self.findChildren(QComboBox):  # long entries must not widen the page (DL-90)
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(10)
         self.nav.setCurrentRow(0)
         self._sync_all()
+
+    def _nav_changed(self, row: int) -> None:
+        if row in self._row_page:
+            self.pages.setCurrentIndex(self._row_page[row])
+
+    def go(self, page: int) -> None:
+        """Show page number ``page`` (as built, without the headings)."""
+        row = next((r for r, p in self._row_page.items() if p == page), 0)
+        self.nav.setCurrentRow(row)
 
     def _scroll(self, w: QWidget) -> QScrollArea:
         sa = QScrollArea()
@@ -385,7 +422,7 @@ class Panel(QMainWindow):
         return True
 
     def check(self, path: str, text: str) -> QCheckBox:
-        cb = QCheckBox(self.tr_(text))
+        cb = WrapCheckBox(self.tr_(text))
         cb.toggled.connect(lambda on: self._changed(path, on))
         self._syncers.append(lambda: self._quiet(cb, lambda: cb.setChecked(bool(get_path(self.cfg, path)))))
         return cb
@@ -393,6 +430,8 @@ class Panel(QMainWindow):
     def combo(self, path: str, items: list[tuple[Any, str]],
               on_change: Callable[[Any], None] | None = None) -> QComboBox:
         c = QComboBox()
+        c.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)  # before the items
+        c.setMinimumContentsLength(10)
         for value, text in items:
             c.addItem(self.tr_(text), value)
 
@@ -550,16 +589,29 @@ class Panel(QMainWindow):
         f.setHorizontalSpacing(18)
         f.setVerticalSpacing(10)
         f.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        # a long label goes above its field when the row does not fit, instead of widening the page (DL-90)
+        f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         card.add(f)
         return f
 
     # ================================================================== pages
 
     def _page_home(self) -> QWidget:
+        from callsubs.gui.home_cards import SetupCard
+
         t = self.tr_
         w, v = self._page()
+        # --- before the first start: what has to be downloaded (DL-90)
+        self.setup_card = SetupCard(self.cfg, t)
+        self._syncers.append(self.setup_card.refresh)
+        v.addWidget(self.setup_card)
         # --- status
         st = Card(t("Status"))
+        self.summary_label = QLabel()
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setTextFormat(Qt.TextFormat.RichText)
+        st.add(self.summary_label)
         self.steps = StepList(t)
         st.add(self.steps)
         row = QHBoxLayout()
@@ -601,8 +653,8 @@ class Panel(QMainWindow):
         self._syncers.append(lambda: self.mode.set_value("none" if self.cfg.mt.backend == "none" else "translate"))
         f.addRow(t("Mode"), self.mode)
         v.addWidget(lang)
-        # --- profiles
-        v.addWidget(self._profiles_card())
+        # --- one-click scenarios (DL-90)
+        v.addWidget(self._scenarios_card())
         # --- display
         disp = Card(t("Show on screen"))
         self.scope_seg = Segmented([(s, t(SCOPE_TEXT[s][0]), t(SCOPE_TEXT[s][1])) for s in SCOPES])
@@ -657,6 +709,42 @@ class Panel(QMainWindow):
         v.addWidget(qc)
         return w
 
+    def _scenarios_card(self) -> Card:
+        """A call, a video, a film together, subtitles only — on top of my languages and look (DL-90)."""
+        from PySide6.QtWidgets import QGridLayout
+
+        from callsubs.gui.home_cards import SCENARIOS, Tile
+
+        t = self.tr_
+        c = Card(t("Quick setup"))
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        for i, sc in enumerate(SCENARIOS):
+            tile = Tile(t(sc.title), t(sc.hint))
+            tile.clicked.connect(lambda s=sc: self._apply_scenario(s))
+            grid.addWidget(tile, i // 2, i % 2)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        c.add(grid)
+        c.add(self._hint(t("Your languages, look and services stay as they are; the previous settings are kept "
+                           "as a profile (System → Profiles).")))
+        return c
+
+    def _apply_scenario(self, sc: Any) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        t = self.tr_
+        viewer = ""
+        if sc.needs_viewer_language:
+            names = [n for _c, n in LANGS]
+            cur = next((i for i, (c, _n) in enumerate(LANGS) if c == (self.cfg.lanes.outgoing.dst or "es")), 0)
+            name, ok = QInputDialog.getItem(self, t(sc.title), t("The viewer's language"), names, cur, False)
+            if not ok:
+                return
+            viewer = next(c for c, n in LANGS if n == name)
+        self._switch_settings(sc.apply(self.cfg, viewer))
+        self.statusBar().showMessage(t("Set up: {name}", name=t(sc.title)), 6000)
+
     def _profiles_card(self) -> Card:
         t = self.tr_
         c = Card(t("Profiles"))
@@ -674,7 +762,9 @@ class Panel(QMainWindow):
         row.addWidget(del_btn)
         c.add(row)
         demo = QHBoxLayout()
-        demo.addWidget(QLabel(t("Feature demo while sharing the screen — dub:")))
+        demo_label = QLabel(t("Feature demo while sharing the screen — dub:"))
+        demo_label.setWordWrap(True)
+        demo.addWidget(demo_label, 1)
         self.demo_dub = QComboBox()
         for value, text in (("incoming", "the computer's sound (lane 1)"), ("outgoing", "my speech (lane 2)"),
                             ("none", "nothing")):
@@ -1512,6 +1602,7 @@ class Panel(QMainWindow):
         t = self.tr_
         w, v = self._page()
         v.addWidget(self._hardware_card())
+        v.addWidget(self._profiles_card())
         c = Card(t("System"))
         f = self._form(c)
         f.addRow(t("Keep models loaded after switching off, min"), self.spin("ui.keep_warm_min", 0, 600, 1, 1))
@@ -1536,8 +1627,11 @@ class Panel(QMainWindow):
         tier = hwm.tier(hw)
         gpu = f"{hw.nvidia} ({hw.vram_mb // 1024} GB)" if hw.nvidia else (", ".join(
             d for d in hw.vulkan if "llvmpipe" not in d.lower()) or t("no GPU"))
-        c.add(QLabel(f"{t('CPU cores')}: {hw.cores} · {t('memory')}: {hw.ram_gb:.0f} GB · GPU: {gpu}"))
-        c.add(QLabel(f"<b>{t('Level')}: {t(tier)}</b> — {t(hwm.TIER_NOTES[tier])}"))
+        for text in (f"{t('CPU cores')}: {hw.cores} · {t('memory')}: {hw.ram_gb:.0f} GB · GPU: {gpu}",
+                     f"<b>{t('Level')}: {t(tier)}</b> — {t(hwm.TIER_NOTES[tier])}"):
+            lab = QLabel(text)
+            lab.setWordWrap(True)
+            c.add(lab)
         row = QHBoxLayout()
         btn = QPushButton(t("Apply the recommended settings"))
 
@@ -1601,6 +1695,22 @@ class Panel(QMainWindow):
         self.poll()
 
     def _on_switch(self, on: bool) -> None:
+        if on and self.setup_card.needs():
+            # models are missing: download them first (with the user's consent), then switch on (DL-90)
+            self._quiet(self.switch, lambda: self.switch.setChecked(False))
+            from callsubs import prepare
+
+            needs = self.setup_card.needs()
+            box = QMessageBox(self)
+            box.setWindowTitle(self.tr_("Get ready for the first start"))
+            box.setText(self.tr_("CallSubs needs to download {size} once before it can start. Download now? The "
+                                 "subtitles switch on by themselves when it is done.",
+                                 size=prepare.size_text(prepare.total_mb(needs))))
+            box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            if box.exec() == QMessageBox.StandardButton.Yes:
+                self.go(0)
+                self.setup_card.start(after=lambda: self.switch.setChecked(True))
+            return
         if on:
             self.restart_needed = []
             self._hist.clear()
@@ -1659,6 +1769,12 @@ class Panel(QMainWindow):
         color = STATE_COLORS.get(state, MUTED)
         parts = [f"{dot(color, 9)}&nbsp;<span style='color:{color}; font-weight:600'>{t(STATE_TEXT.get(state, state))}"
                  "</span>"]
+        from callsubs.gui.home_cards import summary
+        from callsubs.langdata import native_name
+
+        self.summary_label.setText(
+            (f"<span style='color:{MUTED}'>{t('Switch the subtitles on at the top left. Then:')}</span><br>"
+             if state == "off" else "") + html.escape(summary(self.cfg, t, native_name)))
         if st is not None:
             langs = st.get("langs") or {}
             arrows = [f"{a.upper()} → {b.upper()}" for a, b in langs.values()] if langs else \

@@ -34,7 +34,7 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_builds_all_pages_in_a_translated_interface(panel: Any) -> None:
-    assert panel.pages.count() == panel.nav.count() == 17
+    assert panel.pages.count() == len(panel._row_page) == 17  # + the group headings in the sidebar
     assert panel.nav.item(0).text() == Tr("ru")("Home")
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()

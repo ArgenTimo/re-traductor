@@ -11,6 +11,7 @@ from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
+    QCheckBox,
     QColorDialog,
     QFrame,
     QHBoxLayout,
@@ -108,6 +109,51 @@ class Card(QFrame):
         else:
             self.lay.addLayout(w, stretch)
         return w
+
+
+class WrapCheckBox(QCheckBox):
+    """A checkbox whose text wraps onto more lines instead of widening the page (DL-90). The text is a child
+    label that lets clicks through to the checkbox, so it behaves exactly like a normal one."""
+
+    def __init__(self, text: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._label = QLabel(text, self)
+        self._label.setWordWrap(True)
+        self._label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._indent = self.style().pixelMetric(self.style().PixelMetric.PM_IndicatorWidth) + \
+            self.style().pixelMetric(self.style().PixelMetric.PM_CheckBoxLabelSpacing) + 2
+        sp = self.sizePolicy()
+        sp.setHeightForWidth(True)
+        sp.setHorizontalPolicy(sp.Policy.Preferred)
+        self.setSizePolicy(sp)
+
+    def text(self) -> str:
+        return self._label.text()
+
+    def setText(self, text: str) -> None:
+        self._label.setText(text)
+        self.updateGeometry()
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, w: int) -> int:
+        return max(self.style().pixelMetric(self.style().PixelMetric.PM_IndicatorHeight) + 4,
+                   self._label.heightForWidth(max(40, w - self._indent)))
+
+    def sizeHint(self) -> QSize:
+        hint = self._label.sizeHint()
+        return QSize(hint.width() + self._indent, self.heightForWidth(hint.width() + self._indent))
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(min(220, self.sizeHint().width()), self.heightForWidth(220))
+
+    def resizeEvent(self, e: Any) -> None:
+        self._label.setGeometry(self._indent, 1, max(40, self.width() - self._indent), self.height() - 2)
+        super().resizeEvent(e)
+
+    def hitButton(self, pos: Any) -> bool:
+        return bool(self.rect().contains(pos))  # the whole row, text included, toggles it
 
 
 class Segmented(QWidget):
