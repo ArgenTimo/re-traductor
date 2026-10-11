@@ -294,7 +294,8 @@ class ProvidersPage(QWidget):
         import html
 
         color = OK if ok else BAD
-        self.result.setText(f"<span style='color:{color}'>{'✓' if ok else '✕'} {html.escape(msg)}</span>")
+        word = self.t("Connected") if ok else self.t("Failed")
+        self.result.setText(f"<span style='color:{color}; font-weight:600'>{word}:</span> {html.escape(msg)}")
 
 
 def _clone_voices() -> list[Any]:

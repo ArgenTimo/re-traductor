@@ -225,3 +225,16 @@ def test_export_a_session_from_the_panel(panel: Any, tmp_path: Path, monkeypatch
     assert panel.export_session.count() == 1 and panel.export_session.itemText(0) == "2026-10-10 12:00:00"
     panel._export_session()
     assert out.read_text().startswith("1\n00:00:00,000 --> 00:00:01,000\nHallo")
+
+
+@pytest.mark.gui
+def test_status_icons_are_drawn_not_characters(panel: Any) -> None:
+    from callsubs.gui.widgets import StepList
+
+    sl = StepList(lambda s, **k: s)
+    sl.set_steps([{"label": "A", "state": "done", "ms": 1000}, {"label": "B", "state": "error", "detail": "x"}],
+                 ["warn"])
+    kinds = [icon.property("kind") for _row, icon, _text in sl.rows[:3]]
+    assert kinds == ["done", "error", "warning"] and all(not icon.pixmap().isNull() for _r, icon, _t in sl.rows[:3])
+    assert all(ch not in text.text() for _r, _i, text in sl.rows for ch in "✓✕⚠●")
+    assert "■" not in panel._legend()

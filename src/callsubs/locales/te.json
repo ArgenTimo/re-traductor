@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "ప్రతి వక్తకు వేరే స్వరం (లింగం ఆధారంగా, ఇన్‌స్టాల్ చేసిన స్వరాల నుండి)",
  "Name of voice {n} (empty: the number)": "స్వరం {n} పేరు (ఖాళీ: సంఖ్య)",
  "Show names in the subtitles": "ఉపశీర్షికలలో పేర్లు చూపించు",
- "To name a speaker, click “● Voice N” in the session text.": "వక్తకు పేరు పెట్టడానికి సెషన్ పాఠ్యంలో “● స్వరం N” పై క్లిక్ చేయండి.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "మూల స్వరం ఇంత తక్కువగా, dB (నేపథ్యం యథాతథంగా; 0 = ఆఫ్)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "మూల స్వరాన్ని సంగీతం, శబ్దం నుండి వేరు చేయి (NVIDIA GPU, ≈2 s ఆలస్యం)",
  "Background (music, effects), %": "నేపథ్యం (సంగీతం, ప్రభావాలు), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "స్వరాలను వేరుగా గుర్తించి, ప్రతిదానికి ప్రత్యేక రంగు ఇవ్వు",
  "In what I hear": "నేను వినేదానిలో",
  "At my microphone": "నా మైక్రోఫోన్ వద్ద",
- "A coloured ● where the speaker changes": "వక్త మారినప్పుడు రంగు ●",
  "Colour the whole text": "మొత్తం పాఠ్యాన్ని రంగు వేయి",
  "Same voice if similarity ≥": "సారూప్యత ఇంత ఉంటే అదే స్వరం ≥",
  "A new voice needs at least, s": "కొత్త స్వరం కనీసం, s",
@@ -457,5 +455,9 @@
  "Export…": "ఎగుమతి…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“పాఠ్యాన్ని సేవ్ చేయి”తో సేవ్ చేసిన సెషన్లను మాత్రమే ఎగుమతి చేయవచ్చు; ఫైల్ మీరు ఎంచుకున్న చోటికి వెళ్తుంది.",
  "No saved sessions yet": "ఇంకా సేవ్ చేసిన సెషన్లు లేవు",
- "Original": "అసలు"
+ "Original": "అసలు",
+ "A coloured marker where the speaker changes": "మాట్లాడేవారు మారిన చోట రంగు గుర్తు",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "మాట్లాడేవారికి పేరు పెట్టడానికి సెషన్ పాఠ్యంలో వారి పేరుపై (“స్వరం N”) క్లిక్ చేయండి.",
+ "Connected": "అనుసంధానమైంది",
+ "Failed": "విఫలమైంది"
 }

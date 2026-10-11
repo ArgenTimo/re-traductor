@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "화자마다 다른 목소리 사용(성별 기준, 설치된 목소리 중에서)",
  "Name of voice {n} (empty: the number)": "목소리 {n}의 이름(비워 두면 번호)",
  "Show names in the subtitles": "자막에 이름 표시",
- "To name a speaker, click “● Voice N” in the session text.": "화자에게 이름을 지정하려면 세션 텍스트에서 “● 목소리 N”을 클릭하세요.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "원본 목소리를 낮추는 정도, dB(배경은 그대로, 0 = 끔)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "원본 목소리를 음악과 소음에서 분리(NVIDIA GPU, 지연 약 2초)",
  "Background (music, effects), %": "배경(음악, 효과음), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "목소리를 구분하고 각각 고유한 색으로 표시",
  "In what I hear": "내가 듣는 소리에서",
  "At my microphone": "내 마이크에서",
- "A coloured ● where the speaker changes": "화자가 바뀐 곳에 색깔 있는 ●",
  "Colour the whole text": "전체 텍스트에 색 입히기",
  "Same voice if similarity ≥": "유사도가 다음 이상이면 같은 목소리",
  "A new voice needs at least, s": "새 목소리의 최소 길이, 초",
@@ -457,5 +455,9 @@
  "Export…": "내보내기…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“텍스트 저장”으로 저장된 세션만 내보낼 수 있으며, 파일은 선택한 위치에 저장됩니다.",
  "No saved sessions yet": "저장된 세션이 아직 없습니다",
- "Original": "원문"
+ "Original": "원문",
+ "A coloured marker where the speaker changes": "화자가 바뀌는 곳에 색 표시",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "화자 이름을 지정하려면 세션 텍스트에서 이름(“음성 N”)을 클릭하세요.",
+ "Connected": "연결됨",
+ "Failed": "실패"
 }

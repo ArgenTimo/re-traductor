@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "प्रत्येक वक्त्यासाठी वेगळा आवाज (लिंगानुसार, स्थापित आवाजांतून)",
  "Name of voice {n} (empty: the number)": "आवाज {n} चे नाव (रिकामे: क्रमांक)",
  "Show names in the subtitles": "उपशीर्षकांत नावे दाखवा",
- "To name a speaker, click “● Voice N” in the session text.": "वक्त्याला नाव देण्यासाठी सत्राच्या मजकुरात “● आवाज N” वर क्लिक करा.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "मूळ आवाज इतका कमी, dB (पार्श्वभूमी जशी आहे तशी; 0 = बंद)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "मूळ आवाज संगीत आणि आवाजापासून वेगळा करा (NVIDIA GPU, ≈2 s विलंब)",
  "Background (music, effects), %": "पार्श्वभूमी (संगीत, इफेक्ट), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "आवाज वेगळे ओळखा आणि प्रत्येकाला स्वतःचा रंग द्या",
  "In what I hear": "मी जे ऐकतो त्यात",
  "At my microphone": "माझ्या मायक्रोफोनवर",
- "A coloured ● where the speaker changes": "वक्ता बदलला की रंगीत ●",
  "Colour the whole text": "संपूर्ण मजकूर रंगवा",
  "Same voice if similarity ≥": "समान आवाज जर साम्य ≥",
  "A new voice needs at least, s": "नवा आवाज किमान, s",
@@ -457,5 +455,9 @@
  "Export…": "निर्यात…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "फक्त “मजकूर जतन करा” सह जतन केलेले सत्र निर्यात करता येतात; फाइल तुम्ही निवडलेल्या ठिकाणी जाते.",
  "No saved sessions yet": "अद्याप जतन केलेले सत्र नाही",
- "Original": "मूळ"
+ "Original": "मूळ",
+ "A coloured marker where the speaker changes": "जिथे वक्ता बदलतो तिथे रंगीत खूण",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "वक्त्याला नाव देण्यासाठी सत्र मजकुरातील त्याच्या नावावर (“आवाज N”) क्लिक करा.",
+ "Connected": "जोडले",
+ "Failed": "अयशस्वी"
 }

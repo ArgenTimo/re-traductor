@@ -167,11 +167,15 @@ class ColorButton(QPushButton):
 
 
 def dot(color: str, size: int = 10) -> str:
-    return (f"<span style='color:{color}; font-size:{size + 4}px'>●</span>")
+    """A colour mark for rich text — a swatch, not a glyph (DL-88)."""
+    from callsubs.gui.icons import swatch_html
+
+    return swatch_html(color, size)
 
 
 class StepList(QWidget):
-    """Start-up steps from ``ctl status`` → rows "✓ Speech recognition: loading the model   1.9 s"."""
+    """Start-up steps from ``ctl status``: a drawn status icon + "Speech recognition: loading the model   1.9 s"
+    (DL-88: icons are drawn, not emoji / pictographic characters)."""
 
     def __init__(self, tr: Callable[..., str], parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -179,14 +183,16 @@ class StepList(QWidget):
         self.v = QVBoxLayout(self)
         self.v.setContentsMargins(0, 0, 0, 0)
         self.v.setSpacing(3)
-        self.rows: list[QLabel] = []
+        self.rows: list[tuple[QWidget, QLabel, QLabel]] = []
 
     def set_steps(self, steps: list[dict[str, Any]], warnings: list[str]) -> None:
-        items = []
+        from callsubs.gui.icons import status
+
+        items: list[tuple[str, str, str]] = []  # (icon kind, colour, rich text)
         for s in steps:
-            state = s.get("state")
-            icon, color = {"done": ("✓", OK), "running": ("●", WARN), "error": ("✕", BAD),
-                           "skipped": ("–", MUTED)}.get(str(state), ("·", MUTED))
+            state = str(s.get("state"))
+            kind, color = {"done": ("done", OK), "running": ("running", WARN), "error": ("error", BAD),
+                           "skipped": ("skipped", MUTED)}.get(state, ("pending", MUTED))
             right = ""
             if state == "done" and s.get("ms") is not None:
                 right = f"{float(s['ms']) / 1000:.1f} s"
@@ -198,19 +204,26 @@ class StepList(QWidget):
                 right = self.tr_("waiting")
             detail = f" <span style='color:{MUTED}'>· {s['detail']}</span>" \
                 if s.get("detail") and state in ("running", "done") else ""
-            items.append(f"<span style='color:{color}; font-weight:600'>{icon}</span>&nbsp; {s['label']}{detail}"
-                         f"<span style='color:{MUTED}'>&nbsp;&nbsp;{right}</span>")
-        for w in warnings:
-            items.append(f"<span style='color:{WARN}'>⚠</span>&nbsp; {w}")
+            items.append((kind, color, f"{s['label']}{detail}<span style='color:{MUTED}'>&nbsp;&nbsp;{right}</span>"))
+        items += [("warning", WARN, w) for w in warnings]
         while len(self.rows) < len(items):
-            lab = QLabel()
-            lab.setTextFormat(Qt.TextFormat.RichText)
-            self.v.addWidget(lab)
-            self.rows.append(lab)
-        for i, lab in enumerate(self.rows):
-            lab.setVisible(i < len(items))
+            row = QWidget()
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.setSpacing(8)
+            icon, text = QLabel(), QLabel()
+            text.setTextFormat(Qt.TextFormat.RichText)
+            h.addWidget(icon)
+            h.addWidget(text, 1)
+            self.v.addWidget(row)
+            self.rows.append((row, icon, text))
+        for i, (row, icon, text) in enumerate(self.rows):
+            row.setVisible(i < len(items))
             if i < len(items):
-                lab.setText(items[i])
+                kind, color, html = items[i]
+                icon.setPixmap(status(kind, color, 14))
+                icon.setProperty("kind", kind)
+                text.setText(html)
 
 
 class LevelMeter(QWidget):

@@ -10,6 +10,7 @@ Status: written against the gtk4-layer-shell 1.x API; NOT run on the development
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from pathlib import Path
@@ -27,7 +28,9 @@ from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 from callsubs.i18n import Tr  # noqa: E402
 from callsubs.overlay.layout import (  # noqa: E402
     MOVE_HINT,
+    PAD_X,
     PAD_Y,
+    SPEAKER_MARK,
     LaneState,
     Layout,
     Stabilizer,
@@ -264,14 +267,24 @@ class LaneWindow:
         y: float = o + PAD_Y
         for block in lay.blocks:
             for line in block.lines:
-                x = o + (lay.width - line.width) / 2
+                x = o + (PAD_X if block.align == "left" else (lay.width - line.width) / 2)  # steady text: left
                 cr.save()
                 cr.push_group()
                 cx = x
                 seg_paths: list[tuple[Any, str]] = []
                 for seg in line.segments:
                     pl = self.pango(block.px, block.bold, seg.italic)
-                    pl.set_text(seg.text, -1)
+                    text = seg.text
+                    if text.lstrip().startswith(SPEAKER_MARK):  # drawn as a circle, not a font glyph (DL-88)
+                        pl.set_text(text[:len(text) - len(text.lstrip())] + SPEAKER_MARK, -1)
+                        w = pl.get_pixel_size()[0]
+                        r = block.px * 0.23
+                        cr.new_path()
+                        cr.arc(cx + w - r - block.px * 0.1, y + block.px * 0.62, r, 0, 2 * math.pi)
+                        seg_paths.append((cr.copy_path(), seg.color or block.color))
+                        cx += w
+                        text = text.lstrip()[len(SPEAKER_MARK):]
+                    pl.set_text(text, -1)
                     cr.new_path()
                     cr.move_to(cx, y)
                     PangoCairo.layout_path(cr, pl)

@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Suara berbeda untuk setiap pembicara (menurut jenis kelamin, suara terpasang)",
  "Name of voice {n} (empty: the number)": "Nama suara {n} (kosong: nomornya)",
  "Show names in the subtitles": "Tampilkan nama di subtitel",
- "To name a speaker, click “● Voice N” in the session text.": "Untuk menamai pembicara, klik “● Suara N” di teks sesi.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Suara asli lebih pelan sebesar, dB (latar apa adanya; 0 = mati)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Pisahkan suara asli dari musik dan bising (GPU NVIDIA, tunda ≈2 dtk)",
  "Background (music, effects), %": "Latar (musik, efek), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Bedakan suara dan beri setiap suara warnanya sendiri",
  "In what I hear": "Pada yang saya dengar",
  "At my microphone": "Pada mikrofon saya",
- "A coloured ● where the speaker changes": "● berwarna saat pembicara berganti",
  "Colour the whole text": "Warnai seluruh teks",
  "Same voice if similarity ≥": "Suara sama jika kemiripan ≥",
  "A new voice needs at least, s": "Suara baru memerlukan minimal, dtk",
@@ -457,5 +455,9 @@
  "Export…": "Ekspor…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Hanya sesi yang disimpan dengan “Simpan teks” yang bisa diekspor; berkas disimpan di tempat pilihan Anda.",
  "No saved sessions yet": "Belum ada sesi tersimpan",
- "Original": "Asli"
+ "Original": "Asli",
+ "A coloured marker where the speaker changes": "Penanda berwarna saat pembicara berganti",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Untuk memberi nama pembicara, klik namanya (“Suara N”) di teks sesi.",
+ "Connected": "Terhubung",
+ "Failed": "Gagal"
 }

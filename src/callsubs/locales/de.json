@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Eine eigene Stimme für jede sprechende Person (nach Geschlecht, aus den installierten)",
  "Name of voice {n} (empty: the number)": "Name der Stimme {n} (leer: die Nummer)",
  "Show names in the subtitles": "Namen in den Untertiteln anzeigen",
- "To name a speaker, click “● Voice N” in the session text.": "Zum Benennen auf „● Stimme N“ im Sitzungstext klicken.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Stimme des Originals leiser um, dB (Hintergrund unverändert; 0 = aus)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Stimme des Originals von Musik und Geräuschen trennen (NVIDIA-GPU, Verzögerung ≈2 s)",
  "Background (music, effects), %": "Hintergrund (Musik, Effekte), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Stimmen unterscheiden und jeder eine eigene Farbe geben",
  "In what I hear": "In dem, was ich höre",
  "At my microphone": "An meinem Mikrofon",
- "A coloured ● where the speaker changes": "Ein farbiges ● dort, wo die sprechende Person wechselt",
  "Colour the whole text": "Gesamten Text einfärben",
  "Same voice if similarity ≥": "Gleiche Stimme ab Ähnlichkeit ≥",
  "A new voice needs at least, s": "Eine neue Stimme dauert mindestens, s",
@@ -457,5 +455,9 @@
  "Export…": "Exportieren…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Nur mit „Text speichern“ gespeicherte Sitzungen lassen sich exportieren; die Datei landet dort, wo Sie wählen.",
  "No saved sessions yet": "Noch keine gespeicherten Sitzungen",
- "Original": "Original"
+ "Original": "Original",
+ "A coloured marker where the speaker changes": "Eine farbige Markierung beim Sprecherwechsel",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Um einen Sprecher zu benennen, klicken Sie im Sitzungstext auf seinen Namen („Stimme N“).",
+ "Connected": "Verbunden",
+ "Failed": "Fehlgeschlagen"
 }

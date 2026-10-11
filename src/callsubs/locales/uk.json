@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Кожному мовцю свій голос (за статтю, зі встановлених)",
  "Name of voice {n} (empty: the number)": "Назва голосу {n} (порожньо — номер)",
  "Show names in the subtitles": "Показувати імена в субтитрах",
- "To name a speaker, click “● Voice N” in the session text.": "Щоб дати ім’я, натисніть «● Голос N» у тексті сесії.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Голос оригіналу тихіше на, дБ (тло без змін; 0 — вимк.)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Відокремлювати голос оригіналу від музики й шуму (відеокарта NVIDIA, затримка ≈2 с)",
  "Background (music, effects), %": "Тло (музика, ефекти), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Розрізняти голоси й виділяти кожен своїм кольором",
  "In what I hear": "У тому, що я чую",
  "At my microphone": "Біля мого мікрофона",
- "A coloured ● where the speaker changes": "Кольорова ● там, де змінився мовець",
  "Colour the whole text": "Фарбувати весь текст",
  "Same voice if similarity ≥": "Той самий голос за схожості ≥",
  "A new voice needs at least, s": "Новий голос — не коротше, с",
@@ -457,5 +455,9 @@
  "Export…": "Експорт…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Експортувати можна лише сесії, збережені з «Зберігати текст»; файл зберігається туди, куди ви оберете.",
  "No saved sessions yet": "Збережених сесій поки немає",
- "Original": "Оригінал"
+ "Original": "Оригінал",
+ "A coloured marker where the speaker changes": "Кольорова позначка там, де змінився мовець",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Щоб дати ім'я, натисніть на ім'я мовця («Голос N») у тексті сесії.",
+ "Connected": "Підключено",
+ "Failed": "Не вдалося"
 }

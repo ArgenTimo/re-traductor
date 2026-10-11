@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "প্রতিটি বক্তার জন্য আলাদা কণ্ঠ (লিঙ্গ অনুযায়ী, ইনস্টল করা কণ্ঠ থেকে)",
  "Name of voice {n} (empty: the number)": "কণ্ঠ {n}-এর নাম (খালি: নম্বর)",
  "Show names in the subtitles": "সাবটাইটেলে নাম দেখান",
- "To name a speaker, click “● Voice N” in the session text.": "বক্তার নাম দিতে সেশনের লেখায় “● কণ্ঠ N”-এ ক্লিক করুন।",
  "Original's voice quieter by, dB (background as is; 0 = off)": "মূল কণ্ঠ এত কম, dB (পটভূমি যেমন আছে; 0 = বন্ধ)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "মূল কণ্ঠ সংগীত ও শব্দ থেকে আলাদা করুন (NVIDIA GPU, ≈2 s বিলম্ব)",
  "Background (music, effects), %": "পটভূমি (সংগীত, ইফেক্ট), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "কণ্ঠ আলাদা চিনুন এবং প্রতিটিকে নিজস্ব রং দিন",
  "In what I hear": "আমি যা শুনি তাতে",
  "At my microphone": "আমার মাইক্রোফোনে",
- "A coloured ● where the speaker changes": "বক্তা বদলালে রঙিন ●",
  "Colour the whole text": "পুরো লেখা রঙিন করুন",
  "Same voice if similarity ≥": "একই কণ্ঠ যদি সাদৃশ্য ≥",
  "A new voice needs at least, s": "নতুন কণ্ঠ কমপক্ষে, s",
@@ -457,5 +455,9 @@
  "Export…": "রপ্তানি…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "শুধু “লেখা সংরক্ষণ” দিয়ে সংরক্ষিত সেশন রপ্তানি করা যায়; ফাইল আপনার বেছে নেওয়া জায়গায় যায়।",
  "No saved sessions yet": "এখনও কোনো সংরক্ষিত সেশন নেই",
- "Original": "মূল"
+ "Original": "মূল",
+ "A coloured marker where the speaker changes": "যেখানে বক্তা বদলায় সেখানে রঙিন চিহ্ন",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "বক্তার নাম দিতে সেশনের লেখায় তাঁর নামে (“কণ্ঠ N”) ক্লিক করুন।",
+ "Connected": "সংযুক্ত",
+ "Failed": "ব্যর্থ"
 }

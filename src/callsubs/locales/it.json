@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Una voce diversa per ogni persona che parla (per sesso, voci installate)",
  "Name of voice {n} (empty: the number)": "Nome della voce {n} (vuoto: il numero)",
  "Show names in the subtitles": "Mostra i nomi nei sottotitoli",
- "To name a speaker, click “● Voice N” in the session text.": "Per dare un nome a chi parla, fai clic su «● Voce N» nel testo della sessione.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Voce dell'originale più bassa di, dB (sottofondo invariato; 0 = disattivato)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Separa la voce dell'originale da musica e rumori (GPU NVIDIA, ritardo ≈2 s)",
  "Background (music, effects), %": "Sottofondo (musica, effetti), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Distingui le voci e dai a ciascuna il suo colore",
  "In what I hear": "In ciò che sento",
  "At my microphone": "Sul mio microfono",
- "A coloured ● where the speaker changes": "Un ● colorato dove cambia chi parla",
  "Colour the whole text": "Colora tutto il testo",
  "Same voice if similarity ≥": "Stessa voce se la somiglianza ≥",
  "A new voice needs at least, s": "Una nuova voce deve durare almeno, s",
@@ -457,5 +455,9 @@
  "Export…": "Esporta…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Si possono esportare solo le sessioni salvate con «Salva il testo»; il file va dove scegli.",
  "No saved sessions yet": "Nessuna sessione salvata",
- "Original": "Originale"
+ "Original": "Originale",
+ "A coloured marker where the speaker changes": "Un segno colorato dove cambia chi parla",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Per dare un nome a chi parla, fai clic sul suo nome («Voce N») nel testo della sessione.",
+ "Connected": "Connesso",
+ "Failed": "Non riuscito"
 }

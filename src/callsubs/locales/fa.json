@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "صدای متفاوت برای هر گوینده (بر اساس جنسیت، از صداهای نصب‌شده)",
  "Name of voice {n} (empty: the number)": "نام صدای {n} (خالی: شماره)",
  "Show names in the subtitles": "نمایش نام‌ها در زیرنویس",
- "To name a speaker, click “● Voice N” in the session text.": "برای نام‌گذاری گوینده، در متن نشست روی «● صدا N» کلیک کنید.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "کاهش صدای اصلی به اندازه، dB (پس‌زمینه بدون تغییر؛ 0 = خاموش)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "جداسازی صدای اصلی از موسیقی و نویز (NVIDIA GPU، تأخیر ≈2 ثانیه)",
  "Background (music, effects), %": "پس‌زمینه (موسیقی، جلوه‌ها)، %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "تشخیص صداها و اختصاص رنگ جدا به هر کدام",
  "In what I hear": "در آنچه می‌شنوم",
  "At my microphone": "در میکروفون من",
- "A coloured ● where the speaker changes": "● رنگی جایی که گوینده عوض می‌شود",
  "Colour the whole text": "رنگی کردن کل متن",
  "Same voice if similarity ≥": "اگر شباهت ≥ باشد، همان صدا",
  "A new voice needs at least, s": "صدای جدید دست‌کم نیاز دارد، ثانیه",
@@ -457,5 +455,9 @@
  "Export…": "خروجی…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "فقط جلسه‌هایی که با «ذخیرهٔ متن» ذخیره شده‌اند قابل خروجی‌اند؛ پرونده جایی می‌رود که شما انتخاب کنید.",
  "No saved sessions yet": "هنوز جلسهٔ ذخیره‌شده‌ای نیست",
- "Original": "اصل"
+ "Original": "اصل",
+ "A coloured marker where the speaker changes": "نشانهٔ رنگی جایی که گوینده عوض می‌شود",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "برای نام‌گذاری گوینده، روی نام او («صدای N») در متن جلسه کلیک کنید.",
+ "Connected": "متصل شد",
+ "Failed": "ناموفق"
 }

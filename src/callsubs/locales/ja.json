@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "話者ごとに別の声を使う（性別別、インストール済みの声から）",
  "Name of voice {n} (empty: the number)": "声 {n} の名前（空欄：番号）",
  "Show names in the subtitles": "字幕に名前を表示",
- "To name a speaker, click “● Voice N” in the session text.": "話者に名前を付けるには、セッションのテキストで「● 声 N」をクリックしてください。",
  "Original's voice quieter by, dB (background as is; 0 = off)": "原音の声を下げる量（dB）（背景はそのまま、0＝オフ）",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "原音の声を音楽やノイズから分離（NVIDIA GPU、遅延 ≈2 秒）",
  "Background (music, effects), %": "背景（音楽・効果音）（%）",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "声を区別し、それぞれに専用の色を付ける",
  "In what I hear": "聞こえる音声で",
  "At my microphone": "自分のマイクで",
- "A coloured ● where the speaker changes": "話者が変わる位置に色付きの ●",
  "Colour the whole text": "テキスト全体に色を付ける",
  "Same voice if similarity ≥": "類似度がこの値以上なら同じ声",
  "A new voice needs at least, s": "新しい声の最短の長さ（秒）",
@@ -457,5 +455,9 @@
  "Export…": "書き出す…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "「テキストを保存」で保存したセッションだけを書き出せます。ファイルは選んだ場所に保存されます。",
  "No saved sessions yet": "保存されたセッションはまだありません",
- "Original": "原文"
+ "Original": "原文",
+ "A coloured marker where the speaker changes": "話者が替わる所に色付きの印",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "話者に名前を付けるには、セッションのテキストでその名前（「声 N」）をクリックします。",
+ "Connected": "接続済み",
+ "Failed": "失敗"
 }

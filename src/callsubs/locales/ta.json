@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "ஒவ்வொரு பேசுபவருக்கும் வேறு குரல் (பாலினப்படி, நிறுவிய குரல்களிலிருந்து)",
  "Name of voice {n} (empty: the number)": "குரல் {n}-இன் பெயர் (காலி: எண்)",
  "Show names in the subtitles": "வசனங்களில் பெயர்களைக் காட்டு",
- "To name a speaker, click “● Voice N” in the session text.": "பேசுபவருக்குப் பெயரிட, அமர்வு உரையில் “● குரல் N” ஐச் சொடுக்கவும்.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "மூலக் குரல் குறைவு, dB (பின்னணி அப்படியே; 0 = முடக்கம்)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "மூலக் குரலை இசை, இரைச்சலிலிருந்து பிரி (NVIDIA GPU, ≈2 வி தாமதம்)",
  "Background (music, effects), %": "பின்னணி (இசை, ஒலி விளைவுகள்), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "குரல்களைப் பிரித்தறிந்து ஒவ்வொன்றுக்கும் தனி நிறம் கொடு",
  "In what I hear": "நான் கேட்பதில்",
  "At my microphone": "என் ஒலிவாங்கியில்",
- "A coloured ● where the speaker changes": "பேசுபவர் மாறும் இடத்தில் வண்ண ●",
  "Colour the whole text": "முழு உரைக்கும் வண்ணமிடு",
  "Same voice if similarity ≥": "ஒற்றுமை ≥ இருந்தால் அதே குரல்",
  "A new voice needs at least, s": "புதிய குரலுக்குக் குறைந்தது, வி",
@@ -457,5 +455,9 @@
  "Export…": "ஏற்றுமதி…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“உரையைச் சேமி” மூலம் சேமித்த அமர்வுகளை மட்டுமே ஏற்றுமதி செய்யலாம்; கோப்பு நீங்கள் தேர்ந்தெடுக்கும் இடத்துக்குச் செல்லும்.",
  "No saved sessions yet": "இன்னும் சேமித்த அமர்வுகள் இல்லை",
- "Original": "மூலம்"
+ "Original": "மூலம்",
+ "A coloured marker where the speaker changes": "பேசுபவர் மாறும் இடத்தில் வண்ணக் குறி",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "பேசுபவருக்குப் பெயரிட, அமர்வு உரையில் அவரது பெயரை (“குரல் N”) கிளிக் செய்யவும்.",
+ "Connected": "இணைக்கப்பட்டது",
+ "Failed": "தோல்வி"
 }

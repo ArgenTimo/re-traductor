@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "ہر بولنے والے کے لیے الگ آواز (جنس کے مطابق، نصب شدہ آوازوں میں سے)",
  "Name of voice {n} (empty: the number)": "آواز {n} کا نام (خالی: نمبر)",
  "Show names in the subtitles": "سب ٹائٹلز میں نام دکھائیں",
- "To name a speaker, click “● Voice N” in the session text.": "کسی بولنے والے کا نام رکھنے کے لیے سیشن کے متن میں “● آواز N” پر کلک کریں۔",
  "Original's voice quieter by, dB (background as is; 0 = off)": "اصل آواز اتنی دھیمی، dB (پس منظر جوں کا توں؛ 0 = بند)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "اصل آواز کو موسیقی اور شور سے الگ کریں (NVIDIA GPU، تاخیر ≈2 سیکنڈ)",
  "Background (music, effects), %": "پس منظر (موسیقی، اثرات)، %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "آوازوں میں فرق کریں اور ہر ایک کو اپنا رنگ دیں",
  "In what I hear": "جو میں سنتا ہوں اس میں",
  "At my microphone": "میرے مائیکروفون پر",
- "A coloured ● where the speaker changes": "بولنے والا بدلنے پر رنگین ●",
  "Colour the whole text": "پورے متن کو رنگیں",
  "Same voice if similarity ≥": "اگر مشابہت ≥ ہو تو وہی آواز",
  "A new voice needs at least, s": "نئی آواز کے لیے کم از کم، سیکنڈ",
@@ -457,5 +455,9 @@
  "Export…": "برآمد…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "صرف “متن محفوظ کریں” کے ساتھ محفوظ سیشن برآمد ہو سکتے ہیں؛ فائل وہیں جاتی ہے جہاں آپ چنیں۔",
  "No saved sessions yet": "ابھی کوئی محفوظ سیشن نہیں",
- "Original": "اصل"
+ "Original": "اصل",
+ "A coloured marker where the speaker changes": "جہاں بولنے والا بدلے وہاں رنگین نشان",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "بولنے والے کو نام دینے کے لیے سیشن کے متن میں اس کے نام (“آواز N”) پر کلک کریں۔",
+ "Connected": "منسلک",
+ "Failed": "ناکام"
 }

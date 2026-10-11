@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Her konuşmacıya farklı bir ses (cinsiyete göre, yüklü seslerden)",
  "Name of voice {n} (empty: the number)": "{n}. sesin adı (boşsa: numarası)",
  "Show names in the subtitles": "Altyazılarda adları göster",
- "To name a speaker, click “● Voice N” in the session text.": "Bir konuşmacıyı adlandırmak için oturum metninde “● Ses N” öğesine tıklayın.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Orijinalin sesi şu kadar kısık, dB (arka plan olduğu gibi; 0 = kapalı)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Orijinalin sesini müzik ve gürültüden ayır (NVIDIA GPU, ≈2 sn gecikme)",
  "Background (music, effects), %": "Arka plan (müzik, efektler), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Sesleri ayırt et ve her birine ayrı renk ver",
  "In what I hear": "Duyduklarımda",
  "At my microphone": "Mikrofonumda",
- "A coloured ● where the speaker changes": "Konuşmacı değiştiğinde renkli bir ●",
  "Colour the whole text": "Metnin tamamını renklendir",
  "Same voice if similarity ≥": "Benzerlik ≥ ise aynı ses",
  "A new voice needs at least, s": "Yeni ses en az şu kadar sürmeli, sn",
@@ -457,5 +455,9 @@
  "Export…": "Dışa aktar…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Yalnızca “Metni kaydet” ile kaydedilen oturumlar dışa aktarılabilir; dosya seçtiğiniz yere gider.",
  "No saved sessions yet": "Henüz kayıtlı oturum yok",
- "Original": "Orijinal"
+ "Original": "Orijinal",
+ "A coloured marker where the speaker changes": "Konuşan değiştiğinde renkli bir işaret",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Konuşana ad vermek için oturum metnindeki adına (“Ses N”) tıklayın.",
+ "Connected": "Bağlandı",
+ "Failed": "Başarısız"
 }

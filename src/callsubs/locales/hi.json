@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "हर वक्ता के लिए अलग आवाज़ (लिंग के अनुसार, इंस्टॉल की गई आवाज़ों से)",
  "Name of voice {n} (empty: the number)": "आवाज़ {n} का नाम (खाली: संख्या)",
  "Show names in the subtitles": "उपशीर्षक में नाम दिखाएँ",
- "To name a speaker, click “● Voice N” in the session text.": "किसी वक्ता को नाम देने के लिए सत्र के पाठ में “● आवाज़ N” पर क्लिक करें।",
  "Original's voice quieter by, dB (background as is; 0 = off)": "मूल आवाज़ इतनी धीमी, dB (पृष्ठभूमि जैसी है; 0 = बंद)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "मूल आवाज़ को संगीत और शोर से अलग करें (NVIDIA GPU, ≈2 s देरी)",
  "Background (music, effects), %": "पृष्ठभूमि (संगीत, प्रभाव), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "आवाज़ों में फ़र्क़ करें और हर एक को अपना रंग दें",
  "In what I hear": "मैं जो सुनता हूँ उसमें",
  "At my microphone": "मेरे माइक्रोफ़ोन पर",
- "A coloured ● where the speaker changes": "वक्ता बदलने पर रंगीन ●",
  "Colour the whole text": "पूरे पाठ को रंगें",
  "Same voice if similarity ≥": "समान आवाज़ यदि समानता ≥",
  "A new voice needs at least, s": "नई आवाज़ कम से कम इतनी लंबी, s",
@@ -457,5 +455,9 @@
  "Export…": "निर्यात…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "केवल “पाठ सहेजें” से सहेजे गए सत्र निर्यात हो सकते हैं; फ़ाइल वहीं जाती है जहाँ आप चुनें।",
  "No saved sessions yet": "अभी कोई सहेजा सत्र नहीं",
- "Original": "मूल"
+ "Original": "मूल",
+ "A coloured marker where the speaker changes": "जहाँ वक्ता बदले वहाँ रंगीन निशान",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "वक्ता का नाम रखने के लिए सत्र पाठ में उसके नाम (“आवाज़ N”) पर क्लिक करें।",
+ "Connected": "जुड़ गया",
+ "Failed": "विफल"
 }

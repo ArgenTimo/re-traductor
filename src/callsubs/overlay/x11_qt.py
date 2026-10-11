@@ -48,6 +48,7 @@ from callsubs.overlay.layout import (
     PAD_X,
     PAD_Y,
     SOURCE_GAP,
+    SPEAKER_MARK,
     LaneState,
     Layout,
     Stabilizer,
@@ -110,11 +111,30 @@ def paint_layout(p: QPainter, lay: Layout, style: dict[str, Any], font: Callable
             baseline = y + block.px * 0.95
             p.setOpacity(block.opacity)
             runs: list[tuple[QFont, float, str, str]] = []
+            dots: list[tuple[float, float, str]] = []  # (centre x, radius, colour): speaker markers (DL-88)
             cx = x
             for seg in line.segments:
                 f = font(block.px, block.bold, seg.italic)
-                runs.append((f, cx, seg.text, seg.color or block.color))
-                cx += QFontMetricsF(f).horizontalAdvance(seg.text)
+                fm = QFontMetricsF(f)
+                text = seg.text
+                lead = text[:len(text) - len(text.lstrip())]
+                if text.lstrip().startswith(SPEAKER_MARK):
+                    # the speaker marker is drawn as a circle, not taken from a font (it would render
+                    # differently everywhere, sometimes as a colour emoji)
+                    cx += fm.horizontalAdvance(lead)
+                    w = fm.horizontalAdvance(SPEAKER_MARK)
+                    dots.append((cx + w / 2, block.px * 0.23, seg.color or block.color))
+                    cx += w
+                    text = text.lstrip()[len(SPEAKER_MARK):]
+                runs.append((f, cx, text, seg.color or block.color))
+                cx += fm.horizontalAdvance(text)
+            mid = baseline - block.px * 0.33
+            for dcx, r, c in dots:
+                cr, cg, cb, ca = parse_rgba(c)
+                p.setPen(QPen(outline, 2.0) if ring else Qt.PenStyle.NoPen)  # the same outline as the text
+                p.setBrush(QColor.fromRgbF(cr, cg, cb, ca))
+                p.drawEllipse(QPointF(dcx, mid), r, r)
+            p.setBrush(Qt.BrushStyle.NoBrush)
             if ring:
                 p.setPen(outline)
                 for f, sx, text, _c in runs:

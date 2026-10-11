@@ -21,7 +21,8 @@ PAD_X = 12
 PAD_Y = 8
 LINE_GAP = 1.22
 BOLD_FINAL_SEC = 0.4
-UNTRANSLATED_MARK = "⚠ "
+UNTRANSLATED_MARK = ""  # untranslated text is told apart by its muted colour, not by a symbol (DL-88)
+SPEAKER_MARK = "●"  # where the speaker changes; painted as a circle by the overlay, never as a font glyph
 
 
 @dataclass(slots=True)

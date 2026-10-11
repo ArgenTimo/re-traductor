@@ -56,8 +56,9 @@ from callsubs import models
 from callsubs.config import SCOPES, Config, load_config, save_config
 from callsubs.gui.core import CoreController, core_log_path
 from callsubs.gui.i18n import Tr, ui_lang
+from callsubs.gui.icons import refresh_icon, swap_icon
 from callsubs.gui.providers_page import ProvidersPage, engine_items
-from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch
+from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch, dot
 from callsubs.langdata import native_name
 
 # session languages; their own names come from the language data
@@ -582,7 +583,8 @@ class Panel(QMainWindow):
         mine_items: list[tuple[Any, str]] = [(c, f"{n} ({c})") for c, n in LANGS]
         self.their_combo = self.combo("session.their", their_items)
         self.mine_combo = self.combo("session.mine", mine_items)
-        swap = QPushButton("⇄")
+        swap = QPushButton()
+        swap.setIcon(swap_icon())
         swap.setFixedWidth(44)
         swap.setToolTip(t("swap languages"))
         swap.clicked.connect(self._swap_langs)
@@ -756,12 +758,12 @@ class Panel(QMainWindow):
     def _legend(self) -> str:
         t = self.tr_
         s = self.cfg.overlay.incoming
-        return (f"<span style='background:#202020; padding:2px 6px; color:{s.question_color}'>■ {t('question')}"
-                f"</span>&nbsp;&nbsp;"
-                f"<span style='background:#202020; padding:2px 6px; color:{s.refined_color}'>■ {t('refined text')}"
-                f"</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; color:{s.color}'>■ "
-                f"{t('fast text')}</span>&nbsp;&nbsp;<span style='background:#202020; padding:2px 6px; "
-                f"color:{s.color}'><i>{t('still changing')}</i></span>")
+        def item(color: str, label: str, italic: bool = False) -> str:
+            text = f"<i>{label}</i>" if italic else label
+            return (f"<span style='background:#202020; padding:2px 6px; color:{color}'>{text}</span>")
+
+        return "&nbsp;&nbsp;".join((item(s.question_color, t("question")), item(s.refined_color, t("refined text")),
+                                    item(s.color, t("fast text")), item(s.color, t("still changing"), True)))
 
     def _sources(self) -> list[tuple[Any, str]]:
         t = self.tr_
@@ -1335,14 +1337,14 @@ class Panel(QMainWindow):
         f.addRow(self.check("speakers.enabled", "Tell voices apart and give each its own colour"))
         f.addRow(self.check("speakers.incoming", "In what I hear"))
         f.addRow(self.check("speakers.outgoing", "At my microphone"))
-        f.addRow(t("Show"), self.combo("speakers.style", [("tag", "A coloured ● where the speaker changes"),
+        f.addRow(t("Show"), self.combo("speakers.style", [("tag", "A coloured marker where the speaker changes"),
                                                           ("text", "Colour the whole text")]))
         f.addRow(t("Same voice if similarity ≥"), self.spin("speakers.threshold", 0.3, 0.95, 0.01, 2))
         f.addRow(t("A new voice needs at least, s"), self.spin("speakers.min_new_sec", 0.5, 10, 0.5, 1))
         f.addRow(self.check("speakers.show_names", "Show names in the subtitles"))
         r.add(self._hint(t("Lower the similarity if one person gets several colours; raise it if different "
                            "people share one.")))
-        r.add(self._hint(t("To name a speaker, click “● Voice N” in the session text.")))
+        r.add(self._hint(t("To name a speaker, click their name (“Voice N”) in the session text.")))
         v.addWidget(r)
         v.addStretch(1)
         return w
@@ -1439,7 +1441,8 @@ class Panel(QMainWindow):
         e = Card(t("Export a session"))  # subtitles or a transcript (DL-87)
         ef = self._form(e)
         self.export_session = QComboBox()
-        refresh = QPushButton("↻")
+        refresh = QPushButton()
+        refresh.setIcon(refresh_icon())
         refresh.setToolTip(t("Refresh the list"))
         refresh.clicked.connect(self._fill_sessions)
         srow = QHBoxLayout()
@@ -1647,7 +1650,8 @@ class Panel(QMainWindow):
         self.poll_timer.setInterval(400 if state in ("starting", "stopping") else 1000)
         t = self.tr_
         color = STATE_COLORS.get(state, MUTED)
-        parts = [f"<span style='color:{color}; font-weight:600'>● {t(STATE_TEXT.get(state, state))}</span>"]
+        parts = [f"{dot(color, 9)}&nbsp;<span style='color:{color}; font-weight:600'>{t(STATE_TEXT.get(state, state))}"
+                 "</span>"]
         if st is not None:
             langs = st.get("langs") or {}
             arrows = [f"{a.upper()} → {b.upper()}" for a, b in langs.values()] if langs else \
@@ -1754,7 +1758,7 @@ class Panel(QMainWindow):
             self._render_history()
 
     def _rename_speaker(self, url: Any) -> None:
-        """A click on "● Voice N" in the session text: name that speaker for this session (DL-73)."""
+        """A click on "Voice N" in the session text: name that speaker for this session (DL-73)."""
         from PySide6.QtWidgets import QInputDialog
 
         s = url.toString()
@@ -1796,8 +1800,8 @@ class Panel(QMainWindow):
                 if self.cfg.speakers.enabled and isinstance(who, int) and who != last_speaker:
                     label = self._speaker_names.get(str(who)) or f"{self.tr_('Voice')} {who}"
                     c = pal[(who - 1) % len(pal)]
-                    head = (f"<div style='font-size:11px; margin-top:6px'><a href='speaker:{who}' "
-                            f"style='color:{c}; text-decoration:none'>● {html.escape(label)}</a></div>")
+                    head = (f"<div style='font-size:11px; margin-top:6px'>{dot(c, 8)}&nbsp;<a href='speaker:{who}' "
+                            f"style='color:{c}; text-decoration:none'>{html.escape(label)}</a></div>")
                     if k == 0:
                         rows.append(head)
                     else:

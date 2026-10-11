@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "为每位说话人使用不同的声音（按性别，从已安装的声音中选择）",
  "Name of voice {n} (empty: the number)": "声音 {n} 的名称（留空则显示编号）",
  "Show names in the subtitles": "在字幕中显示名称",
- "To name a speaker, click “● Voice N” in the session text.": "要为说话人命名，请点击会话文本中的“● 声音 N”。",
  "Original's voice quieter by, dB (background as is; 0 = off)": "原声人声降低的分贝数，dB（背景保持不变；0 = 关闭）",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "将原声人声与音乐和噪声分离（NVIDIA GPU，延迟约 2 s）",
  "Background (music, effects), %": "背景（音乐、音效），%",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "区分不同声音并为每个声音分配专属颜色",
  "In what I hear": "在我听到的内容中",
  "At my microphone": "在我的麦克风处",
- "A coloured ● where the speaker changes": "说话人切换处显示彩色 ●",
  "Colour the whole text": "为整段文字着色",
  "Same voice if similarity ≥": "相似度 ≥ 时视为同一声音",
  "A new voice needs at least, s": "新声音至少持续，s",
@@ -457,5 +455,9 @@
  "Export…": "导出…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "只有启用“保存文本”时保存的会话才能导出；文件保存到您选择的位置。",
  "No saved sessions yet": "尚无已保存的会话",
- "Original": "原文"
+ "Original": "原文",
+ "A coloured marker where the speaker changes": "在说话人变化处显示彩色标记",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "要为说话人命名，请在会话文本中点击其名称（“声音 N”）。",
+ "Connected": "已连接",
+ "Failed": "失败"
 }

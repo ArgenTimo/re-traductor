@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "صوت مختلف لكل متحدث (حسب الجنس، من الأصوات المثبّتة)",
  "Name of voice {n} (empty: the number)": "اسم الصوت {n} (فارغ: الرقم)",
  "Show names in the subtitles": "إظهار الأسماء في الترجمة النصية",
- "To name a speaker, click “● Voice N” in the session text.": "لتسمية متحدث، انقر على «● صوت N» في نص الجلسة.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "خفض صوت الأصل بمقدار، dB (الخلفية كما هي؛ 0 = إيقاف)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "فصل صوت الأصل عن الموسيقى والضجيج (NVIDIA GPU، تأخير ≈2 ث)",
  "Background (music, effects), %": "الخلفية (موسيقى، مؤثرات)، %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "تمييز الأصوات وإعطاء كل صوت لونه الخاص",
  "In what I hear": "فيما أسمعه",
  "At my microphone": "عند الميكروفون",
- "A coloured ● where the speaker changes": "● ملوّنة حيث يتغيّر المتحدث",
  "Colour the whole text": "تلوين النص كله",
  "Same voice if similarity ≥": "الصوت نفسه إذا كان التشابه ≥",
  "A new voice needs at least, s": "يحتاج الصوت الجديد إلى ما لا يقل عن، ث",
@@ -457,5 +455,9 @@
  "Export…": "تصدير…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "يمكن تصدير الجلسات المحفوظة بخيار «حفظ النص» فقط؛ ويُحفظ الملف حيث تختار.",
  "No saved sessions yet": "لا توجد جلسات محفوظة بعد",
- "Original": "الأصل"
+ "Original": "الأصل",
+ "A coloured marker where the speaker changes": "علامة ملوّنة حيث يتغير المتحدث",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "لتسمية متحدث، انقر على اسمه («الصوت N») في نص الجلسة.",
+ "Connected": "متصل",
+ "Failed": "فشل"
 }

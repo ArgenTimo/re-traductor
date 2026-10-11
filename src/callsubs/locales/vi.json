@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Mỗi người nói một giọng riêng (theo giới tính, từ các giọng đã cài)",
  "Name of voice {n} (empty: the number)": "Tên giọng {n} (để trống: dùng số)",
  "Show names in the subtitles": "Hiện tên trong phụ đề",
- "To name a speaker, click “● Voice N” in the session text.": "Để đặt tên cho người nói, hãy bấm “● Giọng N” trong văn bản phiên.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Giọng gốc nhỏ hơn, dB (nền giữ nguyên; 0 = tắt)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Tách giọng gốc khỏi nhạc và tiếng ồn (GPU NVIDIA, trễ ≈2 giây)",
  "Background (music, effects), %": "Nền (nhạc, hiệu ứng), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Phân biệt các giọng và gán mỗi giọng một màu riêng",
  "In what I hear": "Trong âm thanh tôi nghe",
  "At my microphone": "Ở micro của tôi",
- "A coloured ● where the speaker changes": "Dấu ● có màu ở chỗ người nói đổi",
  "Colour the whole text": "Tô màu toàn bộ văn bản",
  "Same voice if similarity ≥": "Cùng một giọng nếu độ giống ≥",
  "A new voice needs at least, s": "Giọng mới phải dài ít nhất, giây",
@@ -457,5 +455,9 @@
  "Export…": "Xuất…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Chỉ có thể xuất các phiên được lưu với “Lưu văn bản”; tệp được lưu ở nơi bạn chọn.",
  "No saved sessions yet": "Chưa có phiên nào được lưu",
- "Original": "Bản gốc"
+ "Original": "Bản gốc",
+ "A coloured marker where the speaker changes": "Dấu màu tại chỗ người nói thay đổi",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Để đặt tên người nói, hãy nhấp vào tên của họ (“Giọng N”) trong văn bản phiên.",
+ "Connected": "Đã kết nối",
+ "Failed": "Thất bại"
 }

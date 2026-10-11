@@ -118,7 +118,6 @@
  "A different voice for each speaker (by sex, installed voices)": "Каждому говорящему свой голос (по полу, из установленных)",
  "Name of voice {n} (empty: the number)": "Имя голоса {n} (пусто — номер)",
  "Show names in the subtitles": "Показывать имена в субтитрах",
- "To name a speaker, click “● Voice N” in the session text.": "Чтобы дать имя, нажмите «● Голос N» в тексте сессии.",
  "Original's voice quieter by, dB (background as is; 0 = off)": "Голос оригинала тише на, дБ (фон как есть; 0 — выкл.)",
  "Separate the original's voice from music and noise (NVIDIA GPU, ≈2 s delay)": "Отделять голос оригинала от музыки и шумов (видеокарта NVIDIA, задержка ≈2 с)",
  "Background (music, effects), %": "Фон (музыка, эффекты), %",
@@ -127,7 +126,6 @@
  "Tell voices apart and give each its own colour": "Различать голоса и выделять каждый своим цветом",
  "In what I hear": "В том, что я слышу",
  "At my microphone": "У моего микрофона",
- "A coloured ● where the speaker changes": "Цветная ● там, где сменился говорящий",
  "Colour the whole text": "Окрашивать весь текст",
  "Same voice if similarity ≥": "Тот же голос при сходстве ≥",
  "A new voice needs at least, s": "Новый голос — не короче, с",
@@ -457,5 +455,9 @@
  "Export…": "Экспорт…",
  "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Экспортировать можно только сессии, сохранённые с «Сохранять текст»; файл сохраняется туда, куда вы выберете.",
  "No saved sessions yet": "Сохранённых сессий пока нет",
- "Original": "Оригинал"
+ "Original": "Оригинал",
+ "A coloured marker where the speaker changes": "Цветная метка там, где сменился говорящий",
+ "To name a speaker, click their name (“Voice N”) in the session text.": "Чтобы дать имя, нажмите на имя говорящего («Голос N») в тексте сессии.",
+ "Connected": "Подключено",
+ "Failed": "Не удалось"
 }
