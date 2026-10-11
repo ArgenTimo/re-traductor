@@ -498,8 +498,10 @@ def ask(
     from callsubs.config import save_config
 
     cfg = load_config(config)
+    status = _ctl_quiet({"cmd": "status"})
+    diag = agent.diagnostics(cfg, status, _ctl_quiet({"cmd": "stats"}) if status else None, agent.system_check(cfg))
     try:
-        res = asyncio.run(agent.ask(request, cfg))
+        res = asyncio.run(agent.ask(request, cfg, diag=diag))
     except agent.AgentError as e:
         print(f"Claude console: {e}", file=sys.stderr)
         raise typer.Exit(1) from e

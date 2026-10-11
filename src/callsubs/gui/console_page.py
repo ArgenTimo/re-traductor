@@ -99,12 +99,15 @@ class ConsolePage(QWidget):
         self.status.setText(self.t("Claude is thinking…"))
         cfg = self.panel.cfg.model_copy(deep=True)
         history = list(self.history)
+        status = self.panel.core.status if self.panel.core.running else None
+        stats = self.panel.core.send({"cmd": "stats"}, 0.5) if status else None
 
         def work() -> None:
             from callsubs import agent
 
             try:
-                res = asyncio.run(agent.ask(text, cfg, history))
+                diag = agent.diagnostics(cfg, status, stats, agent.system_check(cfg))
+                res = asyncio.run(agent.ask(text, cfg, history, diag=diag))
             except Exception as e:  # shown in the chat, never crashes the panel
                 self.b.failed.emit(str(e)[:400])
                 return

@@ -134,3 +134,21 @@ def test_the_check_is_on_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Config, "model_validate", sneaky)
     with pytest.raises(agent.AgentError, match="server_bin"):
         agent.apply_plan(Config(), agent.Plan(set={"speakers.style": "text"}))
+
+
+def test_diagnostics_give_state_and_problems_without_speech() -> None:
+    from callsubs.doctor import Check
+
+    status = {"ok": True, "translator": "local", "startup": {"phase": "ready"}, "levels": {"incoming": -30.0},
+              "session_log": "/home/me/.local/share/callsubs/sessions/x", "pid": 42}
+    stats = {"errors": {"translator": "llama-server crashed " + "x" * 400}, "state": "error"}
+    d = agent.diagnostics(Config(), status, stats, [Check("models", "asr", "fail", "not downloaded", ["callsubs "
+                                                                                                       "models download"]),
+                                                    Check("gpu", "nvidia", "ok", "RTX")])
+    assert d["session"]["translator"] == "local" and "session_log" not in d["session"] and "pid" not in d["session"]
+    assert len(d["errors"]["translator"]) == 160 and d["health"] == "error"
+    assert d["system_check"] == [{"area": "models", "name": "asr", "status": "fail", "detail": "not downloaded",
+                                  "fix": ["callsubs models download"]}]
+    msg = agent.build_message("why no translation?", Config(), diag=d)
+    assert "<status>" in msg and "<system_check>" in msg and "not downloaded" in msg
+    assert agent.diagnostics(Config(), None)["session"] == "not running"

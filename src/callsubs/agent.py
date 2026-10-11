@@ -63,6 +63,9 @@ if the request needs a new service, tell the user to add it on the Services (API
 - Do not switch on, unless the user clearly asks for it: saving speech to disk (session.save_transcript, \
 session.save_audio), dubbing (it intercepts the computer's sound), cloud translation or recognition \
 (claude-*, provider:*), large downloads. If the request needs one of these, do it and say so in "reply".
+- If the user asks why something does not work, look at <status> (the running session) and <system_check> \
+(problems found on this computer); fix it with settings and actions if you can, otherwise say exactly what to \
+do (a command to run, a page of the panel) in "reply".
 - If the request is unclear or impossible, change nothing and ask or explain in "reply".
 - "reply": one to three sentences, plain text, no markdown, no emoji; say what you changed."""
 
@@ -171,11 +174,48 @@ def current(cfg: Config) -> dict[str, Any]:
     return data
 
 
+def diagnostics(cfg: Config, status: dict[str, Any] | None = None, stats: dict[str, Any] | None = None,
+                checks: list[Any] | None = None) -> dict[str, Any]:
+    """What is going on, without speech: the session's state and errors, and the system check's problems."""
+    out: dict[str, Any] = {}
+    if status:
+        keep = ("translator", "translators", "langs", "uptime_sec", "overlay_clients", "sharing_detected",
+                "startup", "refine", "dub", "routing", "levels", "speaking", "lanes", "share_mode", "paused",
+                "broadcast", "broadcast_lost", "move_mode", "hidden_all", "scope")
+        out["session"] = {k: status[k] for k in keep if k in status}
+    else:
+        out["session"] = "not running"
+    if stats:
+        out["errors"] = {k: str(v)[:160] for k, v in (stats.get("errors") or {}).items()}
+        out["health"] = stats.get("state")
+    if checks is not None:
+        out["system_check"] = [{"area": c.area, "name": c.name, "status": c.status, "detail": c.detail[:200],
+                                "fix": c.fix} for c in checks if c.status != "ok"]
+    return out
+
+
+def system_check(cfg: Config) -> list[Any]:
+    """The doctor's checks without its 2 s capture test or the Claude probe (quick, nothing recorded)."""
+    from callsubs.doctor import Doctor
+
+    try:
+        return Doctor(cfg, quick_capture=False, probe_claude=False).run_all()
+    except Exception as e:  # diagnostics must never break the console
+        log.debug("system check failed", error=str(e))
+        return []
+
+
 def build_message(request: str, cfg: Config, history: list[tuple[str, str]] | None = None,
-                  error: str = "") -> str:
+                  error: str = "", diag: dict[str, Any] | None = None) -> str:
     parts = ["<settings_reference>", *reference(), "</settings_reference>",
              "<actions>", *(f"{k}: {v}" for k, v in ACTIONS.items()), "</actions>",
              "<current_settings>", json.dumps(current(cfg), ensure_ascii=False), "</current_settings>"]
+    if diag:
+        checks = diag.get("system_check")
+        rest = {k: v for k, v in diag.items() if k != "system_check"}
+        parts += ["<status>", json.dumps(rest, ensure_ascii=False), "</status>"]
+        if checks is not None:
+            parts += ["<system_check>", json.dumps(checks, ensure_ascii=False), "</system_check>"]
     if history:
         parts += ["<earlier>", *(f"{who}: {text}" for who, text in history[-6:]), "</earlier>"]
     if error:
@@ -332,7 +372,7 @@ async def run_api(cfg: Config, system: str, message: str) -> str:
 
 
 async def ask(request: str, cfg: Config, history: list[tuple[str, str]] | None = None,
-              runner: Runner | None = None) -> Result:
+              runner: Runner | None = None, diag: dict[str, Any] | None = None) -> Result:
     """Claude's plan for ``request``, applied to a copy of ``cfg`` and validated (one retry with the error)."""
     if runner is None:
         engine = engine_for(cfg)
@@ -342,7 +382,7 @@ async def ask(request: str, cfg: Config, history: list[tuple[str, str]] | None =
 
     error = ""
     for attempt in (1, 2):
-        text = await runner(SYSTEM, build_message(request, cfg, history, error))
+        text = await runner(SYSTEM, build_message(request, cfg, history, error, diag))
         try:
             plan = parse_plan(text)
             new, changes = apply_plan(cfg, plan)
