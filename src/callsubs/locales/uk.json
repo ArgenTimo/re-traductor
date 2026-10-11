@@ -535,5 +535,7 @@
  "{n} found": "знайдено: {n}",
  "Me": "Я",
  "No services yet — add one with the button below": "Сервісів поки немає — додайте кнопкою нижче",
- "The conversation appears here as soon as the subtitles are on.": "Тут з'явиться текст розмови, щойно субтитри запрацюють."
+ "The conversation appears here as soon as the subtitles are on.": "Тут з'явиться текст розмови, щойно субтитри запрацюють.",
+ "Find a setting…": "Знайти налаштування…",
+ "Nothing found": "Нічого не знайдено"
 }

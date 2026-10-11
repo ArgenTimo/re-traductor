@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
+from PySide6.QtCore import Qt
 
 from callsubs.i18n import Tr
 
@@ -333,3 +334,18 @@ def test_session_text_is_a_dialogue(panel: Any) -> None:
     text = panel.transcript.toPlainText()
     assert text.index("Hi") < text.index("Como estas") < text.index("Bye")  # in the order it was said
     assert panel.tr_("Me") in text
+
+
+@pytest.mark.gui
+def test_settings_search_finds_and_opens_a_setting(panel: Any) -> None:
+    panel.search.setText(panel.tr_("Font size")[:6])
+    assert panel.search_results.isVisible() or not panel.isVisible()
+    assert panel.search_results.count() > 0 and not panel.nav.isVisibleTo(panel)
+    item = panel.search_results.item(0)
+    page = item.data(256)[0]
+    panel._search_go(item)
+    assert panel.pages.currentIndex() == page
+    panel.search.setText("zzzz-nothing")
+    assert panel.search_results.count() == 1 and panel.search_results.item(0).flags() == Qt.ItemFlag.NoItemFlags
+    panel.search.setText("")
+    assert panel.nav.isVisibleTo(panel)

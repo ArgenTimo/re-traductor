@@ -535,5 +535,7 @@
  "{n} found": "{n} 件見つかりました",
  "Me": "自分",
  "No services yet — add one with the button below": "サービスはまだありません。下のボタンで追加してください",
- "The conversation appears here as soon as the subtitles are on.": "字幕をオンにすると、ここに会話が表示されます。"
+ "The conversation appears here as soon as the subtitles are on.": "字幕をオンにすると、ここに会話が表示されます。",
+ "Find a setting…": "設定を検索…",
+ "Nothing found": "見つかりません"
 }

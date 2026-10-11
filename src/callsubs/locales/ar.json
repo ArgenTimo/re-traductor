@@ -535,5 +535,7 @@
  "{n} found": "تم العثور على {n}",
  "Me": "أنا",
  "No services yet — add one with the button below": "لا توجد خدمات بعد — أضف واحدة بالزر أدناه",
- "The conversation appears here as soon as the subtitles are on.": "ستظهر المحادثة هنا فور تشغيل الترجمة النصية."
+ "The conversation appears here as soon as the subtitles are on.": "ستظهر المحادثة هنا فور تشغيل الترجمة النصية.",
+ "Find a setting…": "ابحث عن إعداد…",
+ "Nothing found": "لم يُعثر على شيء"
 }

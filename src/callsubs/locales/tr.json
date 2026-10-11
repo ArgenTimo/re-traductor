@@ -535,5 +535,7 @@
  "{n} found": "{n} bulundu",
  "Me": "Ben",
  "No services yet — add one with the button below": "Henüz hizmet yok — aşağıdaki düğmeyle ekleyin",
- "The conversation appears here as soon as the subtitles are on.": "Altyazılar açılır açılmaz konuşma burada görünür."
+ "The conversation appears here as soon as the subtitles are on.": "Altyazılar açılır açılmaz konuşma burada görünür.",
+ "Find a setting…": "Ayar bul…",
+ "Nothing found": "Hiçbir şey bulunamadı"
 }

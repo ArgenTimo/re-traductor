@@ -535,5 +535,7 @@
  "{n} found": "{n}টি পাওয়া গেছে",
  "Me": "আমি",
  "No services yet — add one with the button below": "এখনও কোনো সেবা নেই — নিচের বোতাম দিয়ে যোগ করুন",
- "The conversation appears here as soon as the subtitles are on.": "সাবটাইটেল চালু হলেই কথোপকথন এখানে দেখা যাবে।"
+ "The conversation appears here as soon as the subtitles are on.": "সাবটাইটেল চালু হলেই কথোপকথন এখানে দেখা যাবে।",
+ "Find a setting…": "সেটিং খুঁজুন…",
+ "Nothing found": "কিছু পাওয়া যায়নি"
 }

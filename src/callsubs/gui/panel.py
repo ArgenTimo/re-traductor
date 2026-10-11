@@ -213,7 +213,8 @@ def tray_icon(color: str) -> QIcon:
 
 STYLE = """
 QMainWindow, #page { background: palette(window); }
-#sidebar { background: palette(base); border: none; border-right: 1px solid palette(mid); outline: 0; }
+#sidebar { background: palette(base); border: none; outline: 0; }
+#sidebarBox { background: palette(base); border-right: 1px solid palette(mid); }
 #sidebar::item { padding: 9px 14px; border-radius: 8px; margin: 2px 8px; }
 #sidebar::item:selected { background: palette(highlight); color: palette(highlighted-text); }
 #header { background: palette(base); border-bottom: 1px solid palette(mid); }
@@ -348,7 +349,28 @@ class Panel(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.pages = QStackedWidget()
-        body.addWidget(self.nav)
+        side = QWidget()  # search above the menu (DL-91)
+        side.setObjectName("sidebarBox")
+        side.setFixedWidth(224)
+        sv = QVBoxLayout(side)
+        sv.setContentsMargins(8, 8, 8, 0)
+        sv.setSpacing(6)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(self.tr_("Find a setting…"))
+        self.search.setClearButtonEnabled(True)
+        self.search.textChanged.connect(self._search_changed)
+        self.search_results = QListWidget()
+        self.search_results.setObjectName("sidebar")
+        self.search_results.setWordWrap(True)
+        self.search_results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.search_results.itemClicked.connect(self._search_go)
+        self.search_results.itemActivated.connect(self._search_go)
+        self.search_results.hide()
+        self.nav.setFixedWidth(216)
+        sv.addWidget(self.search)
+        sv.addWidget(self.nav, 1)
+        sv.addWidget(self.search_results, 1)
+        body.addWidget(side)
         body.addWidget(self.pages, 1)
         outer.addLayout(body, 1)
         self.setCentralWidget(root)
@@ -373,6 +395,8 @@ class Panel(QMainWindow):
         ]
         self._row_page: dict[int, int] = {}  # sidebar row → page (group headings have none, DL-90)
         self._page_builders: list[Callable[[], QWidget]] = []
+        self._search_hits: dict[int, QWidget] = {}
+        self._index: list[tuple[int, str, QWidget]] | None = None
         for heading, items in groups:
             if heading:
                 head = QListWidgetItem(t(heading).upper())
@@ -391,6 +415,69 @@ class Panel(QMainWindow):
             combo.setMinimumContentsLength(10)
         self.nav.setCurrentRow(0)
         self._sync_all()
+
+    # ---------------------------------------------------------------- settings search (DL-91)
+
+    def _search_index(self) -> list[tuple[int, str, QWidget]]:
+        """(page, text, widget) for every label, checkbox, button and card title of every page."""
+        if self._index is None:
+            idx: list[tuple[int, str, QWidget]] = []
+            for page in range(self.pages.count()):
+                root = self.pages.widget(page)
+                if root is None:
+                    continue
+                for wdg in root.findChildren(QWidget):
+                    if isinstance(wdg, QLabel):
+                        raw = "" if wdg.text().startswith("<") else wdg.text()
+                    elif isinstance(wdg, QCheckBox | QPushButton):
+                        raw = wdg.text()
+                    else:
+                        continue
+                    text = " ".join(raw.split())
+                    if 2 < len(text) < 160:
+                        idx.append((page, text, wdg))
+            self._index = idx
+        return self._index
+
+    def _search_changed(self, query: str) -> None:
+        q = query.strip().lower()
+        self.nav.setVisible(not q)
+        self.search_results.setVisible(bool(q))
+        if not q:
+            return
+        self.search_results.clear()
+        names = {p: self.nav.item(r).text() for r, p in self._row_page.items()}
+        seen: set[tuple[int, str]] = set()
+        for page, text, wdg in self._search_index():
+            if q in text.lower() and (page, text) not in seen:
+                seen.add((page, text))
+                it = QListWidgetItem(f"{text}\n{names.get(page, '')}")
+                it.setData(Qt.ItemDataRole.UserRole, (page, len(seen) - 1))
+                self._search_hits[len(seen) - 1] = wdg
+                self.search_results.addItem(it)
+            if len(seen) >= 40:
+                break
+        if not seen:
+            empty = QListWidgetItem(self.tr_("Nothing found"))
+            empty.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.search_results.addItem(empty)
+
+    def _search_go(self, item: QListWidgetItem) -> None:
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if not data:
+            return
+        page, hit = data
+        wdg = self._search_hits.get(hit)
+        self.go(page)
+        if wdg is None:
+            return
+        area = self.pages.widget(page)
+        if isinstance(area, QScrollArea):
+            area.ensureWidgetVisible(wdg, 40, 80)
+        old = wdg.styleSheet()  # a short highlight, so the eye finds it
+        wdg.setStyleSheet(old + "; background: palette(highlight); color: palette(highlighted-text);"
+                                "border-radius: 4px;")
+        QTimer.singleShot(1500, lambda: wdg.setStyleSheet(old))
 
     def _nav_changed(self, row: int) -> None:
         if row in self._row_page:
