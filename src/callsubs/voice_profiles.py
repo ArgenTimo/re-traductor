@@ -58,7 +58,7 @@ def _private_dir(p: Path) -> Path:
 
 
 def _write_private(p: Path, data: bytes) -> None:
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | paths.SAFE_OPEN, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(data)
 

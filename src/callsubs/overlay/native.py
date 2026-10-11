@@ -61,3 +61,24 @@ def _macos(view: int, exclude: bool) -> bool:
     call(window, "setCollectionBehavior:", ctypes.c_ulong(behaviour), restype=None, argtypes=[ctypes.c_ulong])
     call(window, "setLevel:", ctypes.c_long(25), restype=None, argtypes=[ctypes.c_long])  # status-bar level
     return exclude
+
+
+def hide_from_dock() -> None:
+    """macOS: the overlay and the tray are helper processes of the app — no Dock icon or menu of their own
+    (``NSApplicationActivationPolicyAccessory``). Call after the QApplication exists."""
+    if sys.platform != "darwin":
+        return
+    try:
+        objc: Any = ctypes.cdll.LoadLibrary("/usr/lib/libobjc.A.dylib")
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.objc_getClass.argtypes = [ctypes.c_char_p]
+        objc.sel_registerName.restype = ctypes.c_void_p
+        objc.sel_registerName.argtypes = [ctypes.c_char_p]
+        send = objc.objc_msgSend
+        send.restype = ctypes.c_void_p
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        app = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
+        send(app, objc.sel_registerName(b"setActivationPolicy:"), ctypes.c_long(1))
+    except Exception:
+        return

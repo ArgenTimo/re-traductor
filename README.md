@@ -1,4 +1,4 @@
-# CallSubs — живые переведённые субтитры для звонков (Linux)
+# CallSubs — живые переведённые субтитры для звонков (Linux, Windows, macOS)
 
 CallSubs слушает два аудиопотока на Linux-десктопе и показывает поверх экрана переведённые субтитры:
 
@@ -10,6 +10,10 @@ CallSubs слушает два аудиопотока на Linux-десктоп�
 Всё работает локально и бесплатно: распознавание — NVIDIA Nemotron 3.5 ASR Streaming (sherpa-onnx, CPU или CUDA), перевод — Tencent Hy-MT2-1.8B через llama.cpp (GPU через Vulkan, если есть, иначе CPU). Claude используется только по явному выбору (`hybrid`, `claude-cli`, `claude-api` или `auto`).
 
 ## Установка
+
+Готовые сборки — на странице itch.io: Windows (установщик), macOS (Apple Silicon, .dmg), Linux (один файл `.sh`). Что ставить дополнительно: Windows — [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) только для озвучки; macOS — [BlackHole 2ch](https://existential.audio/blackhole/) для звука компьютера. Сборка самому и выпуск — docs/PACKAGING.md §6. Windows и macOS пока бета.
+
+### Из исходников (Linux)
 
 Нужны Python 3.12, [uv](https://docs.astral.sh/uv/), PipeWire (или PulseAudio).
 

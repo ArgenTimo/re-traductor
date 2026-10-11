@@ -20,6 +20,7 @@ from callsubs.config import Config, DubLane, ProviderConfig
 from callsubs.dub import PLAY_RATE, Dubber
 from callsubs.tts.base import Speech, TTSError, resample
 from callsubs.tts.engines import CommandEngine, OpenAITTSEngine, create, decode_wav, load_plugin, piper_voices
+from tests.osutil import mode_ok
 
 
 class FakePulse:
@@ -109,7 +110,7 @@ async def test_intercept_and_restore_incoming(tmp_path: Path) -> None:
     assert routing.volume_arg(0) == "0%" and routing.volume_arg(100) == "0.0dB"
     state = json.loads((tmp_path / "routing.json").read_text())
     assert state["real_sink"] == "bluez_headset" and len(state["modules"]) == 2
-    assert oct(os.stat(tmp_path / "routing.json").st_mode & 0o777) == "0o600"
+    assert mode_ok(tmp_path / "routing.json", 0o600)
     pulse.inputs[12] = {"sink": "1", "app": "Firefox", "module": None}  # pinned to the headphones
     assert await r.follow_new_streams() == 1
     await r.restore()
@@ -319,7 +320,7 @@ def test_voice_samples_are_cut_and_saved_in_ljspeech_layout(tmp_path: Path) -> N
     with wave.open(str(path)) as w:
         assert w.getframerate() == SR and 2.0 <= w.getnframes() / SR <= 2.6
     assert (tmp_path / "ru" / "metadata.csv").read_text() == f"{path.stem}|Hello world\n"
-    assert oct(os.stat(path).st_mode & 0o777) == "0o600"
+    assert mode_ok(path, 0o600)
     vc.start(8, 0.0)
     assert vc.finish(8, "short", 0.0) is None  # under a second: not useful for training
 

@@ -9,8 +9,12 @@
 from __future__ import annotations
 
 import multiprocessing
+import os
 import runpy
 import sys
+
+if sys.platform == "win32":  # set before anything starts a program (see callsubs.proc)
+    os.environ.setdefault("NoDefaultCurrentDirectoryInExePath", "1")
 
 
 def main() -> None:

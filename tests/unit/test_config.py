@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from callsubs import paths
 from callsubs.config import Config, load_config, nest, save_config
+from tests.osutil import mode_ok, posix_only
 
 
 def test_defaults_match_config_md() -> None:
@@ -88,9 +89,10 @@ def test_save_roundtrip(tmp_path: Path) -> None:
     assert again.model_dump() == cfg.model_dump()
 
 
+@posix_only
 def test_runtime_dir_is_private(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     d = paths.ensure_runtime_dir()
-    assert oct(d.stat().st_mode & 0o777) == "0o700"
+    assert mode_ok(d, 0o700)
     # fallback without XDG_RUNTIME_DIR: a pre-planted symlink is refused
     monkeypatch.delenv("XDG_RUNTIME_DIR")
     monkeypatch.setattr(paths.os, "getuid", lambda: 4242)

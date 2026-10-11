@@ -14,6 +14,7 @@ from callsubs.ipc import ControlError, ControlServer, OverlayServer, control_req
 from callsubs.overlay.__main__ import choose_backend
 from callsubs.overlay.layout import UNTRANSLATED_MARK, LaneState, compose, elide_left, parse_rgba, wrap
 from callsubs.overlay.protocol import OverlayClient, decode, encode
+from tests.osutil import mode_ok, posix_only
 
 
 def mono(text: str, px: int, bold: bool, italic: bool) -> float:
@@ -107,7 +108,7 @@ async def test_overlay_server_client_roundtrip() -> None:
     from_overlay: list[dict[str, Any]] = []
     server = OverlayServer(snapshot=lambda: [{"t": "hello", "v": 1}], on_message=from_overlay.append)
     await server.start()
-    assert oct(paths.overlay_socket().stat().st_mode & 0o777) == "0o600"
+    assert mode_ok(paths.overlay_socket(), 0o600)
     client = OverlayClient(server.path, got.append, lambda: {"t": "ready", "backend": "test", "monitors": []})
     client.start()
     for _ in range(100):
@@ -149,6 +150,7 @@ async def test_control_server_and_single_instance() -> None:
         control_request({"cmd": "status"})
 
 
+@posix_only
 async def test_stale_socket_is_replaced(tmp_path: Path) -> None:
     import socket
 

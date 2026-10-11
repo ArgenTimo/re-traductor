@@ -1,6 +1,6 @@
-# Сборка и установка на любое устройство (план, после остальных задач)
+# Сборка и установка на любое устройство
 
-Статус: **Linux `.sh` — сделан (DL-82)**; Windows и macOS — в работе (DL-93: этап 1 — пути, сокеты, процессы, llama.cpp — сделан). Из исходников по-прежнему работают `scripts/install-system-deps.sh` + `scripts/install-desktop.sh`.
+Статус: **сборки для Linux, Windows и macOS готовы (DL-82, DL-93…DL-97)**; Windows и macOS — бета: собираются и проверяются в GitHub Actions, вживую не проверялись. Порядок выпуска — §6. Из исходников по-прежнему работают `scripts/install-system-deps.sh` + `scripts/install-desktop.sh`.
 
 ## 0. Linux: один файл-установщик (сделано)
 
@@ -73,3 +73,27 @@ brew install ffmpeg
 2. Windows-реализация + сборка + CI; затем macOS.
 3. Linux `.sh`/AppImage — когда платформенный слой выделен (чтобы сборки были одинаковыми по структуре).
 4. Документация установки для каждой ОС (из §4) — в README и на странице релиза.
+
+
+## 6. Сборки и выпуск на itch.io (DL-97)
+
+Что получается (`dist/`):
+
+| Файл | Система | Что внутри |
+|---|---|---|
+| `CallSubs-<v>-windows-setup.exe` | Windows 10 2004+ / 11, x64 | установщик Inno Setup: для текущего пользователя, без прав администратора, ярлыки, удаление; в конце предлагает открыть страницу VB-Audio Virtual Cable |
+| `CallSubs-<v>-windows-portable.zip` | то же | та же папка без установки |
+| `CallSubs-<v>-macos-arm64.dmg` | macOS 13+, Apple Silicon | `CallSubs.app` (подпись ad hoc), ссылка на «Программы», «Read me first.txt» (BlackHole, первый запуск) |
+| `callsubs-<v>-linux-installer.sh` | Linux с PipeWire | установщик DL-82 |
+
+- Один PyInstaller-спек на все системы (`packaging/pyinstaller/callsubs.spec`): папка с программой `CallSubs` (окно; на Windows ещё консольная `callsubs-cli.exe`). Свои процессы ядро запускает той же программой: `CallSubs --module callsubs.overlay …` (`packaging/pyinstaller/entry.py`, `proc.module_argv`). Модели не вкладываются — скачиваются при первом запуске.
+- Значки и обложка itch.io — `scripts/make_icons.py` (из `packaging/callsubs.svg`; ICO и ICNS пишутся сами, без внешних программ).
+- Intel Mac не собирается: у onnxruntime нет свежей сборки для Intel macOS.
+- Подписи кода нет: Windows один раз покажет SmartScreen («Подробнее → Выполнить в любом случае»), macOS — «Всё равно открыть» в настройках. С сертификатом (Windows) и Apple Developer ID (macOS) это уходит — шаги подписи добавляются в `build-windows.ps1` / `build-macos.sh`.
+- Что нельзя вложить и потому только по ссылке: VB-Audio Virtual Cable (лицензия запрещает распространять), BlackHole (ставится как драйвер с подтверждением пользователя).
+
+### Порядок выпуска
+1. Один раз: создать репозиторий на GitHub и отправить туда код (`git remote add origin …; git push -u origin master`). GitHub Actions (`.github/workflows/release.yml`) на каждом push гоняет тесты на Linux, Windows и macOS.
+2. Один раз: на itch.io → Dashboard → Create new project; поля и описание — `packaging/itch/page.md`, обложка — `packaging/icons/itch-cover.png`. Ключ для загрузки: itch.io → Settings → API keys → Generate; в GitHub → Settings → Secrets and variables → Actions: секрет `BUTLER_API_KEY`, переменная `ITCH_TARGET` = `<имя на itch>/callsubs`.
+3. Выпуск: поднять `version` в `pyproject.toml`, коммит, `git tag v<версия> && git push --tags`. Actions соберут все файлы (артефакты запуска) и, если ключ задан, отправят их на itch.io по каналам `windows`, `windows-portable`, `mac`, `linux`.
+4. Без GitHub: собрать на каждой системе самому (`scripts/build-windows.ps1`, `scripts/build-macos.sh`, `scripts/build-linux-installer.sh`), положить файлы в `dist/` и `ITCH_TARGET=<имя>/callsubs bash scripts/itch-publish.sh` (после `butler login`); `--dry-run` показывает, что уйдёт.

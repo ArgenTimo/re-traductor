@@ -51,6 +51,8 @@ for line in sys.stdin:
 
 @pytest.fixture
 def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    if sys.platform == "win32":
+        pytest.skip("a script with a shebang stands in for the claude CLI")
     p = tmp_path / "claude"
     p.write_text(FAKE_CLAUDE.format(py=sys.executable))
     p.chmod(p.stat().st_mode | stat.S_IEXEC)

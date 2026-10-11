@@ -59,7 +59,7 @@ def save_key(name: str, prov: ProviderConfig, key: str) -> Path:
     """Write the key file 0600 in a 0700 directory (the control panel's "API key" field)."""
     p = key_path(name, prov)
     p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | paths.SAFE_OPEN, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(key.strip() + "\n")
     p.chmod(0o600)

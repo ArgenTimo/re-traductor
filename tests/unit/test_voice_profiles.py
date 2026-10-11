@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import os
-
 import numpy as np
 import pytest
 
 from callsubs import voice_profiles as vp
 from callsubs.config import Config
+from tests.osutil import mode_ok
 from tests.textdata import texts
 
 T = texts("test_voice_profiles")
@@ -25,7 +24,7 @@ def test_save_list_and_delete_a_voice() -> None:
     assert p.text == "Hello, it is me." and p.lang == "ru" and 5.9 <= p.seconds <= 6.5  # silence trimmed
     pcm2, rate = vp.read_wav(p.wav)
     assert rate == vp.RATE and abs(float(np.sqrt(np.mean(pcm2 ** 2))) - 0.1) < 0.02  # normalised
-    assert oct(os.stat(p.dir).st_mode & 0o777) == "0o700" and oct(os.stat(p.wav).st_mode & 0o777) == "0o600"
+    assert mode_ok(p.dir, 0o700) and mode_ok(p.wav, 0o600)
     assert [x.name for x in vp.list_profiles()] == [T["voice_name"]]
     vp.delete_profile(T["voice_name"])
     assert vp.list_profiles() == []

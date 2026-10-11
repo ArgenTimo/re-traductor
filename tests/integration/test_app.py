@@ -19,6 +19,7 @@ from callsubs.mt import hybrid
 from callsubs.mt.scheduler import TranslatorSet
 from callsubs.overlay.protocol import OverlayClient
 from tests.fakes import FakeASR, tone_bursts
+from tests.osutil import mode_ok
 from tests.unit.test_scheduler import FakeTr
 
 
@@ -131,7 +132,6 @@ async def test_second_instance_refused(fake_app: app_mod.App) -> None:
 
 async def test_session_log_is_private_and_only_when_enabled(fake_app: app_mod.App) -> None:
     import json
-    import os
 
     from callsubs.sessionlog import sessions_dir
 
@@ -152,11 +152,11 @@ async def test_session_log_is_private_and_only_when_enabled(fake_app: app_mod.Ap
     finally:
         await app.shutdown()
     (d,) = list(sessions_dir().iterdir())
-    assert oct(os.stat(d).st_mode & 0o777) == "0o700"
+    assert mode_ok(d, 0o700)
     names = sorted(p.name for p in d.iterdir())
     assert names[0].startswith("incoming.") and names[1] == "transcript.jsonl"
     for p in d.iterdir():
-        assert oct(os.stat(p).st_mode & 0o777) == "0o600"
+        assert mode_ok(p, 0o600)
     recs = [json.loads(x) for x in (d / "transcript.jsonl").read_text().splitlines()]
     assert recs[0]["type"] == "start" and recs[-1]["type"] == "end"
     utts = [r for r in recs if r["type"] == "utt"]

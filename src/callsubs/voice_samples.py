@@ -74,14 +74,14 @@ class VoiceCollector:
             return None
         sid = datetime.now().strftime("%Y%m%d-%H%M%S-") + f"{utt:04d}"
         path = self.dir / "wavs" / f"{sid}.wav"
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | paths.SAFE_OPEN, 0o600)
         with os.fdopen(fd, "wb") as f, wave.open(f, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(SR)
             w.writeframes((np.clip(clip, -1, 1) * 32767).astype(np.int16).tobytes())
         meta = self.dir / "metadata.csv"
-        fd = os.open(meta, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+        fd = os.open(meta, os.O_WRONLY | os.O_CREAT | os.O_APPEND | paths.SAFE_OPEN, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as mf:
             mf.write(f"{sid}|{text}\n")
         self.saved += 1

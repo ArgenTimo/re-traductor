@@ -260,6 +260,7 @@ def test_missing_cable_message_names_the_driver(monkeypatch: pytest.MonkeyPatch)
 def test_player_choice(monkeypatch: pytest.MonkeyPatch) -> None:
     from callsubs.dub import PacatPlayer, PortPlayer, make_player
 
+    monkeypatch.setattr(sys, "platform", "linux")
     assert type(make_player("x", "incoming")) is PacatPlayer
     monkeypatch.setattr(sys, "platform", "darwin")
     assert type(make_player("x", "incoming")) is PortPlayer

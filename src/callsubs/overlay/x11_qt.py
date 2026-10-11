@@ -912,6 +912,7 @@ def run(socket_path: Path) -> int:
     app = QApplication.instance() or QApplication(sys.argv[:1])
     assert isinstance(app, QApplication)
     app.setQuitOnLastWindowClosed(False)
+    native.hide_from_dock()
     ov = QtOverlay(app, socket_path)
     ov.client.start()
     code = app.exec()

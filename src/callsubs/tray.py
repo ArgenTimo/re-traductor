@@ -108,6 +108,9 @@ def main() -> int:
     exit_with_parent()
     app = QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
+    from callsubs.overlay.native import hide_from_dock
+
+    hide_from_dock()
     if not QSystemTrayIcon.isSystemTrayAvailable():
         print("callsubs tray: no system tray available", file=sys.stderr)
         return 1

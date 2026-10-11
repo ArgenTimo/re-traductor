@@ -21,6 +21,7 @@ from callsubs.mt.providers import (
     provider_key,
     save_key,
 )
+from tests.osutil import mode_ok
 
 
 def test_lanes_have_their_own_languages_and_engines() -> None:
@@ -60,7 +61,7 @@ def test_keys_come_from_env_or_a_private_file(monkeypatch: pytest.MonkeyPatch) -
     prov = ProviderConfig(kind="openai-chat", key_env="MY_KEY")
     assert provider_key("x", prov) is None
     p = save_key("x", prov, "sk-123 ")
-    assert p == paths.config_dir() / "keys" / "x" and oct(os.stat(p).st_mode & 0o777) == "0o600"
+    assert p == paths.config_dir() / "keys" / "x" and mode_ok(p, 0o600)
     assert provider_key("x", prov) == "sk-123"
     monkeypatch.setenv("MY_KEY", "env-key")
     assert provider_key("x", prov) == "env-key"

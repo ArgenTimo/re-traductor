@@ -10,3 +10,4 @@ bench-results/
 spikes/out/
 dist/
 tests/fixtures/**/*.wav
+build/

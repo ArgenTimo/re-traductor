@@ -47,7 +47,7 @@ def _private_dir(p: Path) -> Path:
 
 def _private_file(p: Path, binary: bool = False) -> IO[Any]:
     """Created 0600 regardless of umask, never through a symlink."""
-    flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | (os.O_TRUNC if binary else os.O_APPEND)
+    flags = os.O_WRONLY | os.O_CREAT | paths.SAFE_OPEN | (os.O_TRUNC if binary else os.O_APPEND)
     fd = os.open(p, flags, 0o600)
     return os.fdopen(fd, "wb") if binary else os.fdopen(fd, "a", encoding="utf-8")
 

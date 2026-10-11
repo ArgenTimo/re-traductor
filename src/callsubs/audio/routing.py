@@ -165,7 +165,7 @@ class AudioRouter:
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | paths.SAFE_OPEN, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(asdict(self.state), f)
         tmp.replace(self.path)

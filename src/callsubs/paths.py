@@ -13,6 +13,10 @@ import stat
 import sys
 from pathlib import Path
 
+# flags for private files: never follow a planted symlink (POSIX), never translate line ends (Windows opens
+# descriptors in text mode by default, which would corrupt WAV files)
+SAFE_OPEN = getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+
 
 def _native(kind: str) -> Path | None:
     """The system's own place for ``kind`` (config, data, state) off Linux; None on Linux."""
