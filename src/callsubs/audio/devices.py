@@ -124,18 +124,44 @@ async def _run(*cmd: str, limit_sec: float = 5.0) -> str:
     return out.decode(errors="replace")
 
 
+def native() -> bool:
+    """PipeWire on Linux; Windows and macOS go through ``audio/portio.py`` (DL-94)."""
+    import sys
+
+    return sys.platform.startswith("linux")
+
+
+def port_devices() -> Devices:
+    from callsubs.audio import portio
+
+    try:
+        d = portio.list_json()
+    except Exception:  # no audio library / no device: an empty list, the panel says so
+        return Devices()
+    return Devices(d["default_sink"], d["default_source"],
+                   [Device(n, n, n, "sink") for n in d["sinks"]], [Device(n, n, n, "source") for n in d["sources"]])
+
+
 async def get_defaults() -> tuple[str, str]:
+    if not native():
+        d = await asyncio.get_running_loop().run_in_executor(None, port_devices)
+        return d.default_sink, d.default_source
     sink, source = await asyncio.gather(_run("pactl", "get-default-sink"), _run("pactl", "get-default-source"))
     return sink.strip(), source.strip()
 
 
 async def list_devices() -> Devices:
+    if not native():
+        return await asyncio.get_running_loop().run_in_executor(None, port_devices)
     raw, (sink, source) = await asyncio.gather(_run("pw-dump"), get_defaults())
     sinks, sources, apps = parse_pw_dump(raw)
     return Devices(sink, source, sinks, sources, apps)
 
 
 def list_devices_sync() -> Devices:
+    if not native():
+        return port_devices()
+
     def run(*cmd: str) -> str:
         exe = shutil.which(cmd[0])
         if not exe:

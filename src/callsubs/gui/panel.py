@@ -1493,8 +1493,6 @@ class Panel(QMainWindow):
         self.statusBar().showMessage(self.tr_("Preparing the voice {name}…", name=name), 8000)
 
         async def play() -> None:
-            import shutil
-
             if not models.is_installed(name):
                 await asyncio.to_thread(models.download, "espeak-ng-data")
                 await asyncio.to_thread(models.download, name)
@@ -1502,13 +1500,9 @@ class Panel(QMainWindow):
             await eng.start()
             sp = await eng.synthesize(sample)
             await eng.close()
-            exe = shutil.which("pacat")
-            if exe is None:
-                return
-            proc = await asyncio.create_subprocess_exec(
-                exe, "--playback", "--format=float32le", f"--rate={sp.sample_rate}", "--channels=1", "--raw",
-                "--client-name=callsubs-voice-preview", stdin=asyncio.subprocess.PIPE)
-            await proc.communicate(sp.pcm.astype("<f4").tobytes())
+            from callsubs.audio.playback import play_pcm
+
+            await play_pcm(sp.pcm, sp.sample_rate)
 
         def work() -> None:
             try:

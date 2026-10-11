@@ -99,6 +99,26 @@ class PacatPlayer:
                 self._p.kill()
 
 
+class PortPlayer(PacatPlayer):
+    """Windows / macOS (DL-94): the same raw stream into ``callsubs.audio.portio play`` on a device."""
+
+    async def _ensure(self) -> asyncio.subprocess.Process:
+        if self._p is None or self._p.returncode is not None:
+            from callsubs import proc
+
+            argv = proc.module_argv("callsubs.audio.portio", "play", "--device", self.sink or "default",
+                                    "--rate", str(self.rate))
+            self._p = await proc.spawn(argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.DEVNULL,
+                                       stderr=asyncio.subprocess.DEVNULL)
+        return self._p
+
+
+def make_player(sink: str, lane: Lane, rate: int = PLAY_RATE) -> PacatPlayer:
+    import sys
+
+    return PacatPlayer(sink, lane, rate) if sys.platform.startswith("linux") else PortPlayer(sink, lane, rate)
+
+
 @dataclass
 class Phrase:
     utt: int

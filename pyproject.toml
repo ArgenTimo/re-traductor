@@ -21,6 +21,10 @@ dependencies = [
     "python-xlib>=0.33; sys_platform == 'linux'",
     "PySide6-Essentials>=6.7",
     "soundfile>=0.12",
+    # Windows / macOS sound without PipeWire (DL-94)
+    "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
+    "pycaw>=20240316; sys_platform == 'win32'",
+    "sounddevice>=0.5; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +38,7 @@ dev = [
     "ruff>=0.5",
     "mypy>=1.10",
     "jiwer>=3.0",
+    "sounddevice>=0.5",
     "soundfile>=0.12",
 ]
 

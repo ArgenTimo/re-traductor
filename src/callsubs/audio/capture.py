@@ -21,6 +21,7 @@ import numpy.typing as npt
 from callsubs import logs
 from callsubs.audio.devices import Devices, get_defaults, list_devices
 from callsubs.config import Lane
+from callsubs.proc import no_console
 
 log = logs.get("capture")
 
@@ -28,7 +29,7 @@ SR = 16000
 FRAME_SAMPLES = 320
 FRAME_BYTES = FRAME_SAMPLES * 2
 FRAME_SEC = FRAME_SAMPLES / SR
-Tool = Literal["parec", "pw-record"]
+Tool = Literal["parec", "pw-record", "portio"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,6 +43,12 @@ class CaptureUnavailable(RuntimeError):
 
 
 def pick_tool(preferred: str, source: str) -> Tool:
+    import sys
+
+    if not sys.platform.startswith("linux"):  # Windows / macOS: PortAudio workers (DL-94)
+        if source.startswith("app:"):
+            raise CaptureUnavailable("capturing a single application is only possible on Linux")
+        return "portio"
     has_parec, has_pw = shutil.which("parec") is not None, shutil.which("pw-record") is not None
     if source.startswith("app:"):
         if not has_pw:
@@ -74,6 +81,11 @@ def build_command(tool: Tool, lane: Lane, source: str, devices: Devices | None =
     else:
         target = source
         is_sink_node = devices.is_sink(source) if devices else lane == "incoming"
+    if tool == "portio":
+        from callsubs.proc import module_argv
+
+        return module_argv("callsubs.audio.portio", "capture", "--kind", "sink" if is_sink_node else "source",
+                           "--device", target or "default")
     if tool == "parec":
         if target is None:
             dev = "@DEFAULT_MONITOR@" if is_sink_node else "@DEFAULT_SOURCE@"
@@ -186,7 +198,7 @@ class AudioCapture:
             try:
                 self._proc = await asyncio.create_subprocess_exec(
                     exe, *cmd[1:], stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-                    stdin=asyncio.subprocess.DEVNULL)
+                    stdin=asyncio.subprocess.DEVNULL, **no_console())
             except OSError as e:
                 self._fail(f"cannot start {cmd[0]}: {e}")
                 await self._sleep_or_restart(backoff)
@@ -272,6 +284,11 @@ class DefaultDeviceWatcher:
 
     async def run(self) -> None:
         exe = shutil.which("pactl")
+        import sys
+
+        if exe is None and not sys.platform.startswith("linux"):
+            await self._poll()  # Windows / macOS: no event stream, look every 2 s
+            return
         if exe is None:
             log.warning("pactl not found: default-device changes will not be followed")
             return
@@ -284,6 +301,12 @@ class DefaultDeviceWatcher:
                 await self.handle_line(line.decode(errors="replace"))
             if not self._stopping:
                 await asyncio.sleep(1.0)
+
+    async def _poll(self) -> None:
+        self._defaults = await get_defaults()
+        while not self._stopping:
+            await asyncio.sleep(2.0)
+            await self.handle_line("'change' on server")
 
     async def handle_line(self, line: str) -> None:
         if "on server" in line and "'change'" in line:

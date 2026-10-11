@@ -14,6 +14,7 @@ import math
 import os
 import shutil
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -40,6 +41,23 @@ DISTRO_PKGS: dict[str, dict[str, str]] = {
         "vulkan": "sudo dnf install vulkan-tools mesa-vulkan-drivers",
         "qt": "sudo dnf install xcb-util-cursor",
         "llama": "sudo dnf install llama-cpp   # or: callsubs models download llama-server",
+    },
+    "windows": {
+        "pipewire": "",
+        "layershell": "",
+        "vulkan": "install the latest graphics driver from your GPU vendor (it brings Vulkan)",
+        "qt": "",
+        "llama": "callsubs models download llama-server",
+        "cable": "install the free VB-Audio Virtual Cable: https://vb-audio.com/Cable/ (then restart Windows)",
+    },
+    "macos": {
+        "pipewire": "",
+        "layershell": "",
+        "vulkan": "",
+        "qt": "",
+        "llama": "callsubs models download llama-server",
+        "cable": "install the free BlackHole 2ch: https://existential.audio/blackhole/  or  "
+                 "brew install --cask blackhole-2ch",
     },
     "arch": {
         "pipewire": "sudo pacman -S pipewire pipewire-pulse libpulse",
@@ -78,6 +96,10 @@ class Check:
 
 
 def distro_family() -> str:
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
     try:
         text = Path("/etc/os-release").read_text().lower()
     except OSError:
@@ -102,17 +124,25 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str]:
     return p.returncode, p.stdout + p.stderr
 
 
-def capture_level(device: str, seconds: float = 2.0) -> float | None:
-    """dBFS of ``seconds`` read from a pulse device with parec (None if it failed)."""
+def capture_level(device: str, seconds: float = 2.0, kind: str = "") -> float | None:
+    """dBFS of ``seconds`` read from a pulse device with parec — or, on Windows / macOS, from the PortAudio
+    worker (``kind`` sink or source, DL-94). None if it failed."""
     import time
 
-    exe = shutil.which("parec")
-    if exe is None:
-        return None
+    if kind:
+        from callsubs.proc import module_argv, no_console
+
+        argv = module_argv("callsubs.audio.portio", "capture", "--kind", kind, "--device", device)
+        extra = no_console()
+    else:
+        exe = shutil.which("parec")
+        if exe is None:
+            return None
+        argv = [exe, f"--device={device}", "--format=s16le", "--rate=16000", "--channels=1", "--raw",
+                "--latency-msec=20"]
+        extra = {}
     try:
-        p = subprocess.Popen([exe, f"--device={device}", "--format=s16le", "--rate=16000", "--channels=1", "--raw",
-                              "--latency-msec=20"],
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
     except OSError:
         return None
     time.sleep(seconds)
@@ -157,6 +187,10 @@ class Doctor:
     # ---------------------------------------------------------------- session / overlay
 
     def session(self) -> None:
+        if not sys.platform.startswith("linux"):
+            self.add("overlay", "screen sharing", "ok", "the subtitle windows are left out of screen sharing and "
+                     "screenshots by the system (DL-95): share the whole screen if you like")
+            return
         from callsubs.overlay.__main__ import choose_backend, find_layer_shell_lib, gi_available
 
         st = os.environ.get("XDG_SESSION_TYPE", "?")
@@ -223,7 +257,45 @@ class Doctor:
 
     # ---------------------------------------------------------------- audio
 
+    def audio_port(self) -> None:
+        """Windows / macOS (DL-94): PortAudio devices and the virtual cable."""
+        from callsubs.audio import portio
+
+        try:
+            b = portio.backend()
+            devs = b.devices()
+        except Exception as e:
+            self.add("audio", "sound library", "fail", f"cannot open the sound system: {e}",
+                     ["reinstall CallSubs"])
+            return
+        out, mic = b.default_output(), b.default_input()
+        self.add("audio", "output", "ok" if out else "fail", out.name if out else "no output device")
+        self.add("audio", "microphone", "ok" if mic else "warn", mic.name if mic else "no microphone")
+        cable = portio.virtual_pair(devs)
+        dub = any(self.cfg.dub.lane(ln).enabled for ln in ("incoming", "outgoing"))
+        if sys.platform == "darwin":
+            self.add("audio", "computer sound", "ok" if cable else "fail",
+                     f"through {cable[0].name}" if cable else "macOS cannot record what the speakers play without "
+                     "a virtual device: subtitles of videos and calls need BlackHole",
+                     [] if cable else [self.pk["cable"]])
+        else:
+            self.add("audio", "computer sound", "ok", "WASAPI loopback (no driver needed for subtitles)")
+            self.add("audio", "virtual cable", "ok" if cable else ("warn" if dub else "ok"),
+                     cable[0].name if cable else "not installed: needed only for dubbing",
+                     [] if cable else [self.pk["cable"]])
+        if self.quick_capture and mic is not None:
+            lvl = capture_level("default", kind="source")
+            if lvl is None:
+                self.add("audio", "microphone level", "fail", "cannot record the microphone",
+                         ["Windows: Settings → Privacy → Microphone; macOS: System Settings → Privacy & Security "
+                          "→ Microphone — allow CallSubs"])
+            else:
+                self.add("audio", "microphone level", "ok" if lvl > -70 else "warn", f"{lvl:.0f} dBFS")
+
     def audio(self) -> None:
+        if not sys.platform.startswith("linux"):
+            self.audio_port()
+            return
         code, out = _run(["pactl", "info"])
         if code == 127:
             self.add("audio", "pactl", "fail", "pactl not found", [self.pk["pipewire"]])

@@ -5,7 +5,6 @@ it as a voice and use it for dubbing (``clone:<name>``)."""
 from __future__ import annotations
 
 import asyncio
-import shutil
 import tempfile
 import threading
 from collections.abc import Callable
@@ -301,10 +300,9 @@ class CalibrationPage(QWidget):
             with tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp) / "voice.wav"
                 info = await once(name, lang, sample, out)
-                exe = shutil.which("paplay")
-                if exe:
-                    p = await asyncio.create_subprocess_exec(exe, "--client-name=callsubs-voice-preview", str(out))
-                    await p.wait()
+                from callsubs.audio.playback import play_wav
+
+                await play_wav(out)
             self._say(self.t("Played") + (f" · {info}" if info else ""), OK)
 
         _run_bg(go, lambda e: self._say(e, BAD))

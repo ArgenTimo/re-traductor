@@ -137,14 +137,22 @@ def delete_profile(name: str) -> None:
 
 async def record(source: str, seconds: float, device: str | None = None) -> tuple[np.ndarray, int]:
     """``source``: "mic" (the default microphone or ``device``) or "computer" (what plays now)."""
-    exe = shutil.which("parec")
-    if exe is None:
-        raise RuntimeError("parec not found (install pulseaudio-utils)")
-    dev = device or ("@DEFAULT_MONITOR@" if source == "computer" else "@DEFAULT_SOURCE@")
+    import sys
+
+    from callsubs import proc
+
     rate = 16000
-    p = await asyncio.create_subprocess_exec(
-        exe, f"--device={dev}", "--format=s16le", f"--rate={rate}", "--channels=1", "--raw",
-        "--client-name=callsubs-calibration", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    if sys.platform.startswith("linux"):
+        exe = shutil.which("parec")
+        if exe is None:
+            raise RuntimeError("parec not found (install pulseaudio-utils)")
+        dev = device or ("@DEFAULT_MONITOR@" if source == "computer" else "@DEFAULT_SOURCE@")
+        argv = [exe, f"--device={dev}", "--format=s16le", f"--rate={rate}", "--channels=1", "--raw",
+                "--client-name=callsubs-calibration"]
+    else:  # Windows / macOS (DL-94): the same 16 kHz stream from the PortAudio worker
+        argv = proc.module_argv("callsubs.audio.portio", "capture", "--kind",
+                                "sink" if source == "computer" else "source", "--device", device or "default")
+    p = await proc.spawn(argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
     assert p.stdout is not None
     want = int(seconds * rate) * 2
     data = b""

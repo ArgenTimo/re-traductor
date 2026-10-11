@@ -29,13 +29,14 @@ from callsubs.asr import threads_for
 from callsubs.asr.base import StreamingASR
 from callsubs.assist import Assistant
 from callsubs.assist import available as assist_available
+from callsubs.audio import portroute
 from callsubs.audio.bleed import BleedFilter
 from callsubs.audio.capture import AudioCapture, DefaultDeviceWatcher, Frame
 from callsubs.audio.routing import IN_SINK, AudioRouter, restore_stale
 from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
 from callsubs.bus import AsrFinal, AsrPartial, Event, MtResult, SpeechEnd, SpeechStart
 from callsubs.config import LANES, Config, Lane
-from callsubs.dub import Dubber, PacatPlayer, PausePolicy
+from callsubs.dub import Dubber, PausePolicy, make_player
 from callsubs.health import Health
 from callsubs.hotkeys import HotkeyManager
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
@@ -136,7 +137,7 @@ class App:
         self._tasks: list[asyncio.Task[Any]] = []
         self._bg: set[asyncio.Future[Any]] = set()
         self.refiner: Refiner | None = None
-        self.router: AudioRouter | None = None
+        self.router: AudioRouter | portroute.PortRouter | None = None
         self.dubbers: dict[Lane, Dubber] = {}
         self.dub_sinks: dict[Lane, str] = {}
         self.voice: VoiceCollector | None = None
@@ -217,7 +218,10 @@ class App:
                                 context_turns=self.cfg.mt.context_turns, partials_enabled=partials)
             tr = LaneTranslator(ln, src, dst, tset, self._on_mt, sched, glossary, self.gate, self.health.backend)
             src_dev = self.cfg.audio.incoming_source if ln == "incoming" else self.cfg.audio.mic
-            if ln == "incoming" and "incoming" in self.dub_sinks:
+            port_cable = getattr(self.router, "capture_device", "")  # Windows / macOS: the cable (DL-94)
+            if ln == "incoming" and port_cable:
+                src_dev = port_cable
+            elif ln == "incoming" and "incoming" in self.dub_sinks:
                 src_dev = IN_SINK  # dubbing: their sound is recorded from the interception sink
             cap = AudioCapture(
                 ln, src_dev,
@@ -254,16 +258,33 @@ class App:
         d = self.cfg.dub
         want = [ln for ln in enabled if d.lane(ln).enabled]
         own = [ln for ln in enabled if not self.cfg.mirrored(ln)]
+        linux = sys.platform.startswith("linux")
         try:
-            if await restore_stale():
+            if await (restore_stale() if linux else portroute.restore_stale()):
                 log.warning("audio routing of a previous session that ended abnormally was restored")
         except Exception as e:
             log.warning("cannot check for a stale audio routing", error=str(e))
-        if not want:
+        # macOS cannot record what the speakers play: the computer's sound goes through BlackHole even
+        # for subtitles alone, at full volume (DL-94)
+        listen_only = sys.platform == "darwin" and "incoming" in enabled and "incoming" not in want
+        if not want and not listen_only:
             self.startup.skip("dub")
             return
-        self.startup.begin("dub", ", ".join(want))
-        self.router = AudioRouter()
+        self.startup.begin("dub", ", ".join(want) or "incoming")
+        self.router = AudioRouter() if linux else portroute.PortRouter()
+        if listen_only:
+            try:
+                await self.router.intercept_incoming(100, 0.0, None, d.output_device)
+            except Exception as e:
+                log.warning("the computer's sound cannot be captured", error=str(e))
+                self.startup.fail("dub", str(e))
+                self.health.backend("capture-incoming", False, str(e))
+                await self.router.restore()
+                self.router = None
+                return
+            self.startup.done("dub")
+            await self._spawn_guard()
+            return
         try:
             if "incoming" in want:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(
@@ -294,7 +315,7 @@ class App:
                 log.warning("no voice for dubbing", lane=ln, error=str(e))
                 continue
             voices = self._speaker_voices(ln, engine)
-            self.dubbers[ln] = Dubber(ln, engine, PacatPlayer(sink, ln), d.lane(ln), d.max_lag_sec,
+            self.dubbers[ln] = Dubber(ln, engine, make_player(sink, ln), d.lane(ln), d.max_lag_sec,
                                       pauses=PausePolicy(d.follow_pauses, d.pause_scale, d.max_pause_sec,
                                                          d.sentence_pause_sec),
                                       voices=voices,
@@ -309,7 +330,7 @@ class App:
         from callsubs import models
 
         dl = self.cfg.dub.incoming
-        if not dl.separate_voice:
+        if not dl.separate_voice or not sys.platform.startswith("linux"):  # the worker needs PipeWire
             return None
         loop = asyncio.get_running_loop()
         if not await loop.run_in_executor(None, models.nvidia_ok):

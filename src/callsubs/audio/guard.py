@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 import time
 from pathlib import Path
 
@@ -30,7 +31,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     while a.state.exists():
         if not alive(a.pid):
-            from callsubs.audio.routing import restore_stale
+            if sys.platform.startswith("linux"):
+                from callsubs.audio.routing import restore_stale
+            else:
+                from callsubs.audio.portroute import restore_stale  # type: ignore[assignment]
 
             asyncio.run(restore_stale(a.state))
             return 0
