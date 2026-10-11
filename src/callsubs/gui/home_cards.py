@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -247,7 +248,9 @@ def _subs_only(c: Config, _v: str) -> Config:
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario("call", "Call", "Their speech in my language, mine in theirs", _call),
     Scenario("video", "Video or stream", "Everything the computer plays, in my language", _video),
-    Scenario("together", "Film with a friend", "Subtitles for me; for the viewer of my shared screen in their "
-                                              "language (the broadcast window)", _together, True),
+    Scenario("together", "Film with a friend",
+             "Subtitles for me; for the viewer of my shared screen in their language (the broadcast window)"
+             if sys.platform.startswith("linux") else
+             "Subtitles for me; the viewer's language is shown in my shared screen, mine is not", _together, True),
     Scenario("subs", "Subtitles only", "No translation: what is said, as text", _subs_only),
 )
