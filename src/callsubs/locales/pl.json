@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "Brak usług — dodaj przyciskiem poniżej",
  "The conversation appears here as soon as the subtitles are on.": "Tu pojawi się rozmowa, gdy tylko napisy zaczną działać.",
  "Find a setting…": "Znajdź ustawienie…",
- "Nothing found": "Nic nie znaleziono"
+ "Nothing found": "Nic nie znaleziono",
+ "Conversation": "Rozmowa",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Powiedz Claude, co ustawić — na przykład: większe napisy, film z przyjacielem po hiszpańsku…"
 }

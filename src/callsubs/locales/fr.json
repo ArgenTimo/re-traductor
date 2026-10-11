@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "Aucun service pour l'instant — ajoutez-en un avec le bouton ci-dessous",
  "The conversation appears here as soon as the subtitles are on.": "La conversation apparaît ici dès que les sous-titres sont actifs.",
  "Find a setting…": "Rechercher un réglage…",
- "Nothing found": "Aucun résultat"
+ "Nothing found": "Aucun résultat",
+ "Conversation": "Conversation",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Dites à Claude quoi régler — par exemple : sous-titres plus grands, film avec un ami en espagnol…"
 }

@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "هنوز سرویسی نیست — با دکمهٔ پایین اضافه کنید",
  "The conversation appears here as soon as the subtitles are on.": "به‌محض روشن شدن زیرنویس، گفتگو اینجا نمایش داده می‌شود.",
  "Find a setting…": "یافتن تنظیم…",
- "Nothing found": "چیزی یافت نشد"
+ "Nothing found": "چیزی یافت نشد",
+ "Conversation": "گفتگو",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "به Claude بگویید چه چیزی را تنظیم کند — مثلاً: زیرنویس بزرگ‌تر، فیلم با دوست به اسپانیایی…"
 }

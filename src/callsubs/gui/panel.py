@@ -230,6 +230,7 @@ QPushButton#cardToggle { font-size: 14px; font-weight: 600; text-align: left; bo
 QPushButton#headerToggle { padding: 5px 10px; }
 QPushButton#headerToggle:checked { background: palette(highlight); color: palette(highlighted-text);
   border: 1px solid palette(highlight); border-radius: 4px; }
+#claudeBar { background: palette(base); border-top: 1px solid palette(mid); }
 #tile { border: 1px solid palette(mid); border-radius: 10px; background: palette(button); }
 #tile:hover, #tile:focus { border-color: palette(highlight); }
 #tileTitle { font-weight: 600; }
@@ -382,11 +383,14 @@ class Panel(QMainWindow):
         sv.addWidget(self.search_results, 1)
         body.addWidget(side)
         body.addWidget(self.pages, 1)
+        from callsubs.gui.console_page import ConsolePage
+
+        self.console = ConsolePage(self, self.tr_)  # Claude at the bottom, on every page (DL-92)
         outer.addLayout(body, 1)
+        outer.addWidget(self.console)
         self.setCentralWidget(root)
         groups: list[tuple[str, list[tuple[str, Callable[[], QWidget]]]]] = [
             ("", [("Home", self._page_home),
-                  ("Claude console", self._page_console),
                   ("Session text", self._page_text)]),
             ("Subtitles", [("Appearance", self._page_look),
                            ("Visibility", self._page_visibility),
@@ -1718,16 +1722,9 @@ class Panel(QMainWindow):
         return w
 
     def _ask_about_error(self) -> None:
-        self.go(1)  # the Claude console
         self.console.input.setText(self.tr_("The subtitles do not start. The panel says: {error}. What is wrong "
                                             "and how do I fix it?", error=self.core.error or "—"))
         self.console.send()
-
-    def _page_console(self) -> QWidget:
-        from callsubs.gui.console_page import ConsolePage
-
-        self.console = ConsolePage(self, self.tr_)
-        return self.console
 
     def _page_log(self) -> QWidget:
         t = self.tr_
@@ -2297,7 +2294,6 @@ class Panel(QMainWindow):
 
     def _open_console(self) -> None:
         self.bring_up()
-        self.go(1)
         self.console.input.setFocus()
 
     def _scope_from_tray(self, scope: str) -> None:

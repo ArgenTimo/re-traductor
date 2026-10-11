@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "还没有服务——用下方按钮添加",
  "The conversation appears here as soon as the subtitles are on.": "字幕开启后，对话会显示在这里。",
  "Find a setting…": "查找设置…",
- "Nothing found": "未找到"
+ "Nothing found": "未找到",
+ "Conversation": "对话",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "告诉 Claude 要设置什么 — 例如：字幕更大、和朋友看西班牙语电影…"
 }

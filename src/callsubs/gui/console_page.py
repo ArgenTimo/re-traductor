@@ -1,4 +1,5 @@
-"""Claude console page (DL-89): a chat where Claude changes the settings and switches things on.
+"""Claude bar at the bottom of the panel (DL-89, DL-92): a chat where Claude changes the settings, switches
+things on and opens the right section — on every page.
 
 The request goes to ``callsubs.agent`` in a background thread; the answer (a validated plan) is applied by
 the panel itself: sensitive changes (sound interception, saving speech, cloud services, big downloads) are
@@ -48,39 +49,45 @@ class ConsolePage(QWidget):
         self.b = _Bridge()
         self.b.done.connect(self._done)
         self.b.failed.connect(self._failed)
+        # a bar at the bottom of the window (DL-92): one line to type in, the conversation unfolds above it
+        self.setObjectName("claudeBar")
         v = QVBoxLayout(self)
-        v.setContentsMargins(20, 16, 20, 20)
-        v.setSpacing(10)
-        intro = QLabel(tr("Say what you want — Claude sets everything up and switches it on. For example: "
-                          "“we watch an English film with a friend: subtitles in Russian for me, in Spanish "
-                          "for him in the broadcast window”."))
-        intro.setWordWrap(True)
-        v.addWidget(intro)
+        v.setContentsMargins(12, 6, 12, 8)
+        v.setSpacing(6)
         self.log = QTextBrowser()
         self.log.setOpenLinks(False)
-        self.log.setMinimumHeight(360)
-        v.addWidget(self.log, 1)
+        self.log.setFixedHeight(170)
+        self.log.hide()
+        v.addWidget(self.log)
         row = QHBoxLayout()
+        title = QLabel("Claude")
+        title.setObjectName("cardTitle")
         self.input = QLineEdit()
-        self.input.setPlaceholderText(tr("What should I set up?"))
+        self.input.setPlaceholderText(tr("Tell Claude what to set up — for example: subtitles bigger, film with a "
+                                         "friend in Spanish…"))
+        self.input.setToolTip(tr("Claude receives your request and the current settings — never your speech or "
+                                 "keys. It runs through your own claude CLI or your Anthropic API key."))
         self.input.returnPressed.connect(self.send)
         self.send_btn = QPushButton(tr("Send"))
         self.send_btn.clicked.connect(self.send)
         self.undo_btn = QPushButton(tr("Undo"))
         self.undo_btn.setEnabled(False)
         self.undo_btn.clicked.connect(self.undo)
-        row.addWidget(self.input, 1)
-        row.addWidget(self.send_btn)
-        row.addWidget(self.undo_btn)
-        v.addLayout(row)
+        self.fold_btn = QPushButton(tr("Conversation"))
+        self.fold_btn.setCheckable(True)
+        self.fold_btn.toggled.connect(self.log.setVisible)
         self.status = QLabel()
         self.status.setStyleSheet(f"color:{MUTED}")
-        v.addWidget(self.status)
-        note = QLabel(tr("Claude receives your request and the current settings — never your speech or keys. "
-                         "It runs through your own claude CLI or your Anthropic API key."))
-        note.setWordWrap(True)
-        note.setStyleSheet(f"color:{MUTED}; font-size:11px")
-        v.addWidget(note)
+        row.addWidget(title)
+        row.addWidget(self.input, 1)
+        row.addWidget(self.status)
+        row.addWidget(self.send_btn)
+        row.addWidget(self.undo_btn)
+        row.addWidget(self.fold_btn)
+        v.addLayout(row)
+
+    def unfold(self) -> None:
+        self.fold_btn.setChecked(True)
 
     # ---------------------------------------------------------------- chat
 
@@ -93,6 +100,7 @@ class ConsolePage(QWidget):
         if not text or self.busy:
             return
         self.input.clear()
+        self.unfold()
         self._say(self.t("You"), html.escape(text))
         self.busy = True
         self.send_btn.setEnabled(False)
@@ -171,7 +179,7 @@ class ConsolePage(QWidget):
     def run_action(self, name: str, args: dict[str, Any], tries: int = 0) -> None:
         p = self.panel
         needs_core = name not in ("subtitles_on", "subtitles_off", "apply_recommended", "download_model",
-                                  "move_mode_on", "move_mode_off")
+                                  "move_mode_on", "move_mode_off", "open_page")
         if needs_core and p.core.state != "on":
             if tries < 120:  # the subtitles are still starting: try again in a moment (up to a minute)
                 QTimer.singleShot(500, lambda: self.run_action(name, args, tries + 1))
@@ -196,6 +204,8 @@ class ConsolePage(QWidget):
             hwm.apply(p.cfg, hwm.recommend(hwm.tier(hwm.detect())))
             p._sync_all()
             p.save_timer.start(100)
+        elif name == "open_page":  # Claude shows the user the right section (DL-92)
+            p.go(p._page_index(str(args.get("page") or "home")))
         elif name == "download_model":
             from callsubs import models
 

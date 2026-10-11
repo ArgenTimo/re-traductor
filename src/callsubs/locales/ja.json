@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "サービスはまだありません。下のボタンで追加してください",
  "The conversation appears here as soon as the subtitles are on.": "字幕をオンにすると、ここに会話が表示されます。",
  "Find a setting…": "設定を検索…",
- "Nothing found": "見つかりません"
+ "Nothing found": "見つかりません",
+ "Conversation": "会話",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude に設定内容を伝えてください — 例: 字幕を大きく、友達とスペイン語で映画…"
 }

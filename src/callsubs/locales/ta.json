@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "இன்னும் சேவைகள் இல்லை — கீழே உள்ள பொத்தானால் சேர்க்கவும்",
  "The conversation appears here as soon as the subtitles are on.": "வசனங்கள் இயங்கியதும் உரையாடல் இங்கே தோன்றும்.",
  "Find a setting…": "அமைப்பைத் தேடு…",
- "Nothing found": "எதுவும் கிடைக்கவில்லை"
+ "Nothing found": "எதுவும் கிடைக்கவில்லை",
+ "Conversation": "உரையாடல்",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude-இடம் எதை அமைக்க வேண்டும் என்று சொல்லுங்கள் — எ.கா.: பெரிய வசனங்கள், நண்பருடன் ஸ்பானிஷில் படம்…"
 }

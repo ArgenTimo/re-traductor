@@ -537,5 +537,7 @@
  "No services yet — add one with the button below": "এখনও কোনো সেবা নেই — নিচের বোতাম দিয়ে যোগ করুন",
  "The conversation appears here as soon as the subtitles are on.": "সাবটাইটেল চালু হলেই কথোপকথন এখানে দেখা যাবে।",
  "Find a setting…": "সেটিং খুঁজুন…",
- "Nothing found": "কিছু পাওয়া যায়নি"
+ "Nothing found": "কিছু পাওয়া যায়নি",
+ "Conversation": "কথোপকথন",
+ "Tell Claude what to set up — for example: subtitles bigger, film with a friend in Spanish…": "Claude-কে বলুন কী সেট করতে হবে — যেমন: সাবটাইটেল বড়, বন্ধুর সাথে স্প্যানিশে সিনেমা…"
 }

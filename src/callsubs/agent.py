@@ -42,6 +42,9 @@ ACTIONS: dict[str, str] = {
     "dub_test": "speak a test phrase with the dubbing voice; args: {\"lane\": \"incoming\"|\"outgoing\"}",
     "apply_recommended": "apply the recommended performance settings for this computer's hardware",
     "download_model": "download a model; args: {\"name\": model name} (can be gigabytes: the user confirms)",
+    "open_page": "show the user a section of the control panel; args: {\"page\": one of home, text, look, "
+                 "visibility, broadcast, lanes, asr, mic, translation, assist, dub, calibration, providers, share, "
+                 "log, system}",
 }
 
 SYSTEM = """You are the settings assistant inside CallSubs, a Linux app with live translated subtitles for calls \
