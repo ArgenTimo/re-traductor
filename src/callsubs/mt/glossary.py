@@ -2,12 +2,12 @@
 
 ``~/.config/callsubs/glossary.toml``::
 
-    ["en-ru"]
-    "Anna" = "Анна"
-    "staging" = "стейджинг"
+    ["en-de"]
+    "Anna" = "Anna"
+    "staging" = "<the term as it must read in German>"
 
-    ["ru-en"]
-    "Анна" = "Anna"
+    ["de-en"]
+    "<the German term>" = "staging"
 
 Only terms that occur in the utterance are sent to the translator.
 """

@@ -3,42 +3,35 @@ intonation. Used by the careful pass: a question gets "?" (instead of the "." re
 puts) and its own colour.
 
 Scores, summed per source sentence (question if ≥ 2):
-- the recogniser already put "?" — 2 (it also puts it on indirect questions:
-  "…не скрывает, зачем…?");
-- an interrogative word opening the sentence — 2 for unambiguous ones ("почему", "why", "сколько"),
-  1 for words that also start statements ("как", "когда", "how", "when");
-- the particle "ли" in the main clause (its first three words), tag questions ("…, да?", "…, right?",
-  "isn't it"), English inversion
-  ("do you…", "is it…", "can we…") — 2;
+- the recogniser already put "?" — 2 (it also puts it on indirect questions: "…does not hide why…?");
+- an interrogative word opening the sentence — 2 for unambiguous ones ("why", "which"), 1 for words that
+  also start statements ("how", "when");
+- a question particle in the main clause (its first words, e.g. Russian "li"), tag questions ("…, right?",
+  "isn't it"), English inversion ("do you…", "is it…", "can we…"), Spanish "¿" — 2;
 - intonation: pitch at the end of the phrase vs. the phrase (semitones): a rise ≥ 4 decides on its own
   only for a short (≤ 8 words) finished sentence — a long phrase rising at its end is usually an
   unfinished thought; ≥ 2 → 1; a clear fall ≤ −2 → −1; jumps > 9 are pitch-tracking (octave) errors.
   Measured live (DL-68): statements with "?" from the recogniser fall by ~3 semitones.
+
+The words of each language (interrogatives, particles, tags) are language data
+(``callsubs/data/language_data.json`` → ``questions``), not code.
 """
 
 from __future__ import annotations
 
+import functools
 import math
 import re
+import unicodedata
+from typing import Any
 
 import numpy as np
 
-SR = 16000
+from callsubs.langdata import data
 
-_RU_STRONG = ("почему", "зачем", "сколько", "кто", "куда", "откуда", "чей", "чья", "чьё", "чьи", "разве",
-              "неужели", "какой", "какая", "какое", "какие", "каким", "какую", "каков", "отчего", "доколе")
-_RU_WEAK = ("как", "что", "когда", "где", "чем", "чего", "кому", "кого")
-_EN_STRONG = ("why", "which", "whose", "whom")
-_EN_WEAK = ("what", "how", "when", "where", "who")
-_EN_AUX = ("do", "does", "did", "is", "are", "was", "were", "can", "could", "will", "would", "should", "shall",
-           "have", "has", "had", "may", "might", "must", "isn't", "aren't", "don't", "doesn't", "didn't", "can't",
-           "won't", "wouldn't", "shouldn't", "haven't", "hasn't")
-_ES = ("qué", "por qué", "cómo", "cuándo", "dónde", "quién", "quiénes", "cuál", "cuánto", "cuánta")
-_DE = ("warum", "wieso", "weshalb", "wie", "wann", "wo", "wer", "was", "welche", "welcher", "wohin", "woher")
-_FR = ("pourquoi", "comment", "quand", "où", "qui", "quoi", "quel", "quelle", "combien", "est-ce que")
-_TAGS = re.compile(r",\s*(да|правда|верно|нет|так|ведь|right|isn't it|don't you|aren't you|okay|ok|"
-                   r"no|yes|correct|¿no|n'est-ce pas|oder|nicht wahr)\s*[.?!…]*$", re.I)
+SR = 16000
 _SENT = re.compile(r"(?<=[.!?…])\s+")
+_LEADING = "«\"'(¿¡-— "  # opening quotes / marks before the first word
 
 
 def split_sentences(text: str) -> list[str]:
@@ -46,8 +39,21 @@ def split_sentences(text: str) -> list[str]:
 
 
 def script_lang(text: str) -> str:
-    """For ``auto`` lanes: Cyrillic → ru, otherwise en (the cues below are per language)."""
-    return "ru" if re.search(r"[а-яё]", text, re.I) else "en"
+    """For ``auto`` lanes: Cyrillic letters → ru, otherwise en (the cues below are per language)."""
+    return "ru" if any(ch.isalpha() and unicodedata.name(ch, "").startswith("CYRILLIC") for ch in text) else "en"
+
+
+@functools.cache
+def _rules(lang: str) -> dict[str, Any]:
+    q = data()["questions"]
+    rules: dict[str, Any] = q.get(q.get("same_rules", {}).get(lang, lang), {})
+    return rules
+
+
+@functools.cache
+def _tags() -> re.Pattern[str]:
+    words = "|".join(re.escape(w) for w in data()["questions"]["tags"])
+    return re.compile(rf",\s*({words})\s*[.?!…]*$", re.I)
 
 
 def text_score(sentence: str, lang: str) -> float:
@@ -55,33 +61,28 @@ def text_score(sentence: str, lang: str) -> float:
     if not s:
         return 0.0
     lang = (script_lang(s) if lang in ("", "auto") else lang).split("-")[0].lower()
-    low = s.lower().lstrip("«\"'(¿¡-— ")
+    low = s.lower().lstrip(_LEADING)
+    words = low.split()
     first = re.split(r"[\s,]+", low, maxsplit=1)[0]
     score = 2.0 if s.rstrip("»\"')").endswith("?") else 0.0
-    if _TAGS.search(s):
+    if _tags().search(s):
         score += 2
-    if lang in ("ru", "uk", "be"):
-        if first in _RU_STRONG:
-            score += 2
-        elif first in _RU_WEAK:
-            score += 1
-        # "ли" asks only in the main clause ("Знаешь ли ты…", "Будет ли…"); after a comma it is an
-        # indirect question inside a statement ("…непонятно, будет ли у него эффект")
-        if "ли" in low.split()[:3] or low.endswith("не так ли") or "не так ли?" in low:
-            score += 2
-    elif lang == "en":
-        if first in _EN_STRONG:
-            score += 2
-        elif first in _EN_WEAK:
-            score += 1
-        if first in _EN_AUX and len(low.split()) >= 3:
-            score += 2
-    elif lang == "es":
-        score += 2 if any(low.startswith(w) for w in _ES) or s.startswith("¿") else 0
-    elif lang == "de":
-        score += 2 if first in _DE else 0
-    elif lang == "fr":
-        score += 2 if any(low.startswith(w) for w in _FR) else 0
+    r = _rules(lang)
+    if first in r.get("strong", ()):
+        score += 2
+    elif first in r.get("weak", ()):
+        score += 1
+    # a particle asks only in the main clause (its first words); after a comma it is an indirect question
+    # inside a statement ("…it is unclear whether it works")
+    near = words[:int(r.get("particle_words", 3))]
+    if any(p in near for p in r.get("particles", ())) or \
+            any(low.endswith(e) or f"{e}?" in low for e in r.get("particle_endings", ())):
+        score += 2
+    if first in r.get("auxiliaries", ()) and len(words) >= 3:
+        score += 2
+    mark = r.get("opening_mark")
+    if any(low.startswith(w) for w in r.get("openers", ())) or (mark and s.startswith(mark)):
+        score += 2
     return score
 
 

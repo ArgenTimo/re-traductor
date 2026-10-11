@@ -11,45 +11,48 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from callsubs.langdata import native_name
+
 LOCALES = Path(__file__).with_name("locales")
 
 
 @dataclass(frozen=True, slots=True)
 class UiLanguage:
     code: str
-    native: str  # its own name, as shown in the language list
+    native: str  # its own name, as shown in the language list (from the language data)
     english: str
     rtl: bool = False
 
 
 # the 20 most spoken languages (Ethnologue, total speakers; Nigerian Pidgin and Yue left out for Korean
 # and Italian — interface localisations are written in the standard languages), plus ru, uk, be, pl
-LANGUAGES: tuple[UiLanguage, ...] = (
-    UiLanguage("en", "English", "English"),
-    UiLanguage("zh", "中文（简体）", "Chinese (Simplified)"),
-    UiLanguage("hi", "हिन्दी", "Hindi"),
-    UiLanguage("es", "Español", "Spanish"),
-    UiLanguage("fr", "Français", "French"),
-    UiLanguage("ar", "العربية", "Arabic", rtl=True),
-    UiLanguage("bn", "বাংলা", "Bengali"),
-    UiLanguage("pt", "Português", "Portuguese"),
-    UiLanguage("ru", "Русский", "Russian"),
-    UiLanguage("ur", "اردو", "Urdu", rtl=True),
-    UiLanguage("id", "Bahasa Indonesia", "Indonesian"),
-    UiLanguage("de", "Deutsch", "German"),
-    UiLanguage("ja", "日本語", "Japanese"),
-    UiLanguage("mr", "मराठी", "Marathi"),
-    UiLanguage("te", "తెలుగు", "Telugu"),
-    UiLanguage("tr", "Türkçe", "Turkish"),
-    UiLanguage("ta", "தமிழ்", "Tamil"),
-    UiLanguage("vi", "Tiếng Việt", "Vietnamese"),
-    UiLanguage("ko", "한국어", "Korean"),
-    UiLanguage("it", "Italiano", "Italian"),
-    UiLanguage("fa", "فارسی", "Persian", rtl=True),
-    UiLanguage("uk", "Українська", "Ukrainian"),
-    UiLanguage("be", "Беларуская", "Belarusian"),
-    UiLanguage("pl", "Polski", "Polish"),
-)
+LANGUAGES: tuple[UiLanguage, ...] = tuple(
+    UiLanguage(code, native_name(code, english), english, rtl) for code, english, rtl in (
+        ("en", "English", False),
+        ("zh", "Chinese (Simplified)", False),
+        ("hi", "Hindi", False),
+        ("es", "Spanish", False),
+        ("fr", "French", False),
+        ("ar", "Arabic", True),
+        ("bn", "Bengali", False),
+        ("pt", "Portuguese", False),
+        ("ru", "Russian", False),
+        ("ur", "Urdu", True),
+        ("id", "Indonesian", False),
+        ("de", "German", False),
+        ("ja", "Japanese", False),
+        ("mr", "Marathi", False),
+        ("te", "Telugu", False),
+        ("tr", "Turkish", False),
+        ("ta", "Tamil", False),
+        ("vi", "Vietnamese", False),
+        ("ko", "Korean", False),
+        ("it", "Italian", False),
+        ("fa", "Persian", True),
+        ("uk", "Ukrainian", False),
+        ("be", "Belarusian", False),
+        ("pl", "Polish", False),
+    ))
 CODES = frozenset(lang.code for lang in LANGUAGES)
 
 

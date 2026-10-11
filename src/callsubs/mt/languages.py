@@ -16,7 +16,7 @@ HYMT2: dict[str, str] = {
 # Extra names for Claude backends (any language Claude knows)
 OTHER: dict[str, str] = {
     "bg": "Bulgarian", "da": "Danish", "el": "Greek", "et": "Estonian", "fi": "Finnish", "hr": "Croatian",
-    "hu": "Hungarian", "lt": "Lithuanian", "lv": "Latvian", "nb": "Norwegian Bokmål", "nn": "Norwegian Nynorsk",
+    "hu": "Hungarian", "lt": "Lithuanian", "lv": "Latvian", "nb": "Norwegian Bokmal", "nn": "Norwegian Nynorsk",
     "no": "Norwegian", "ro": "Romanian", "sk": "Slovak", "sl": "Slovenian", "sv": "Swedish", "sr": "Serbian",
     "be": "Belarusian", "ka": "Georgian", "hy": "Armenian", "az": "Azerbaijani", "uz": "Uzbek", "ca": "Catalan",
     "eu": "Basque", "gl": "Galician", "is": "Icelandic", "ga": "Irish", "sw": "Swahili", "af": "Afrikaans",

@@ -437,5 +437,10 @@
  "Separation model": "分離モデル",
  "Fast (30 MB)": "高速（30 MB）",
  "Better quality (67 MB, 2× GPU time)": "高品質（67 MB、GPU 時間 2 倍）",
- "Steady text: the box does not jump, new words appear on the right": "安定表示：枠が跳ねず、新しい語は右側に表示"
+ "Steady text: the box does not jump, new words appear on the right": "安定表示：枠が跳ねず、新しい語は右側に表示",
+ "This is how refined text looks.": "精訳はこのように表示されます。",
+ "And this is fast text, it may still change": "こちらは速報テキストで、まだ変わることがあります",
+ "The previous sentence": "前の文",
+ "Original speech is shown here": "ここに元の発言が表示されます",
+ "suggestion": "提案"
 }

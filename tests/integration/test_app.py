@@ -27,7 +27,7 @@ def fake_app(monkeypatch: pytest.MonkeyPatch) -> app_mod.App:
     monkeypatch.setattr(app_mod, "select_asr", lambda cfg, ln: type("C", (), {"backend": "fake", "model": None,
                                                                                "reason": "test"})())
     scripts = {"incoming": "hello there friend. how are you doing today? " * 10,
-               "outgoing": "привет как дела у тебя сегодня " * 10}
+               "outgoing": "hello how are you doing today " * 10}
     monkeypatch.setattr(app_mod, "create_asr", lambda cfg, ln, ch, th: FakeASR(scripts[ln], lag_sec=0.2))
     monkeypatch.setattr(app_mod, "threads_for", lambda cfg, ln, ch: 1)
     monkeypatch.setattr(app_mod, "make_vad", lambda: EnergyVad(-40))
@@ -311,10 +311,10 @@ async def test_speaker_name_over_control(fake_app: app_mod.App) -> None:
     app = fake_app
     await app.setup()
     try:
-        r = await app._on_control({"cmd": "speaker_name", "lane": "incoming", "speaker": 2, "name": "Анна"})
-        assert r == {"ok": True, "lane": "incoming", "speaker": 2, "name": "Анна"}
+        r = await app._on_control({"cmd": "speaker_name", "lane": "incoming", "speaker": 2, "name": "Anna"})
+        assert r == {"ok": True, "lane": "incoming", "speaker": 2, "name": "Anna"}
         assert (await app._on_control({"cmd": "speaker_name", "speaker": "x"}))["ok"] is False
         h = await app._on_control({"cmd": "history"})
-        assert h["names"] == {"2": "Анна"}
+        assert h["names"] == {"2": "Anna"}
     finally:
         await app.shutdown()

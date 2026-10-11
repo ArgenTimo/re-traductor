@@ -240,17 +240,17 @@ async def test_outgoing_partials_yield_to_incoming() -> None:
 
 async def test_glossary_terms_are_passed() -> None:
     tr = FakeTr()
-    g = Glossary({"en-ru": {"Anna": "Анна", "Bob": "Боб"}})
+    g = Glossary({"en-ru": {"Anna": "Anne", "Bob": "Rob"}})
     lt, _ = make(TranslatorSet(tr, tr, debounce_ms=0), glossary=g)
     task = asyncio.create_task(lt.run())
     lt.on_final(AsrFinal("incoming", 1, "ask anna please", 1.0))
     await settle()
-    assert tr.reqs[-1].glossary == {"Anna": "Анна"}
+    assert tr.reqs[-1].glossary == {"Anna": "Anne"}
     task.cancel()
 
 
 def test_common_word_prefix() -> None:
-    assert common_word_prefix("Привет, как дела", "Привет, как прошли") == len("Привет, как")
+    assert common_word_prefix("Hello, how are you", "Hello, how did it go") == len("Hello, how")
     assert common_word_prefix("", "abc") == 0
 
 

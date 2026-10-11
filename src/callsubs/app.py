@@ -937,9 +937,9 @@ class App:
             dub = self.dubbers.get(ln)
             if dub is None or not dub.ready:
                 return {"ok": False, "error": f"dubbing of the {ln} lane is off or its voice is still loading"}
-            ru = self.cfg.lane_langs(ln)[1] in ("ru", "uk", "be")
-            dub.say(0, str(req.get("text") or ("Проверка озвучки: так звучит этот голос." if ru
-                                               else "Dubbing test: this is how this voice sounds.")))
+            from callsubs.langdata import phrase
+
+            dub.say(0, str(req.get("text") or phrase("dub_test", self.cfg.lane_langs(ln)[1])))
             return {"ok": True}
         if cmd == "preview":
             self.store.preview(str(req.get("lane") or "incoming"))

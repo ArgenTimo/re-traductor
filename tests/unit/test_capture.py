@@ -34,13 +34,13 @@ def test_parse_pw_dump() -> None:
      {"id": 1, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Audio/Sink",
        "node.name": "s1", "node.description": "Speakers", "object.serial": 10}}},
      {"id": 2, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": "Stream/Output/Audio",
-       "node.name": "Firefox", "application.name": "Firefox", "media.name": "Звонок",
+       "node.name": "Firefox", "application.name": "Firefox", "media.name": "Call",
        "object.serial": 20, "application.process.binary": "firefox"}}},
      {"id": 3, "type": "PipeWire:Interface:Link", "info": {}}
     ]"""
     sinks, sources, apps = parse_pw_dump(raw)
     assert sinks[0].name == "s1" and not sources
-    assert apps[0].media_name == "Звонок" and apps[0].serial == "20"
+    assert apps[0].media_name == "Call" and apps[0].serial == "20"
     assert Devices(apps=apps).find_app("FIREFOX") is apps[0]
 
 

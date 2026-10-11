@@ -8,6 +8,8 @@ from typing import Any, ClassVar
 
 import pytest
 
+from callsubs.i18n import Tr
+
 pytestmark = pytest.mark.gui
 
 
@@ -30,12 +32,12 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
     app.processEvents()
 
 
-def test_builds_all_pages_in_russian(panel: Any) -> None:
+def test_builds_all_pages_in_a_translated_interface(panel: Any) -> None:
     assert panel.pages.count() == panel.nav.count() == 16
-    assert panel.nav.item(0).text() == "Главная"
+    assert panel.nav.item(0).text() == Tr("ru")("Home")
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()
-    assert "Выключено" in panel.state_label.text()
+    assert Tr("ru")("Off") in panel.state_label.text()
 
 
 def test_display_mode_is_saved_without_freezing_defaults(panel: Any) -> None:
@@ -64,11 +66,11 @@ def test_invalid_value_is_rejected(panel: Any) -> None:
 
 
 def test_history_renders_refined_and_fast(panel: Any) -> None:
-    panel._hist = {0: {"n": 0, "src": "a", "fast": "быстро", "refined": "точно", "done": True},
-                   1: {"n": 1, "src": "b", "fast": "ещё быстро", "refined": None, "done": False}}
+    panel._hist = {0: {"n": 0, "src": "a", "fast": "quick", "refined": "exact", "done": True},
+                   1: {"n": 1, "src": "b", "fast": "also quick", "refined": None, "done": False}}
     panel._render_history()
     html = panel.transcript.toHtml()
-    assert "точно" in html and "ещё быстро" in html and "быстро</" not in html.split("точно")[0]
+    assert "exact" in html and "also quick" in html and "quick</" not in html.split("exact")[0]
     assert os.environ["QT_QPA_PLATFORM"] == "offscreen"
 
 
@@ -159,9 +161,9 @@ def test_interface_languages_with_flags(panel: Any) -> None:
 
 @pytest.mark.gui
 def test_questions_list_jumps_to_the_question(panel: Any) -> None:
-    panel._hist = {0: {"n": 0, "id": 1, "src": "Почему?", "fast": "Why? Fine.", "refined": None,
+    panel._hist = {0: {"n": 0, "id": 1, "src": "Why?", "fast": "Why? Fine.", "refined": None,
                        "questions": [[0, 4]], "speaker": None},
-                   1: {"n": 1, "id": 2, "src": "Да.", "fast": "Yes.", "refined": None, "questions": []}}
+                   1: {"n": 1, "id": 2, "src": "Yes.", "fast": "Yes.", "refined": None, "questions": []}}
     panel._render_history()
     assert panel.questions.count() == 1 and panel.questions.item(0).text() == "Why?"
     assert panel.questions.item(0).data(256) == "h0" and "name=\"h0\"" in panel.transcript.toHtml()

@@ -437,5 +437,10 @@
  "Separation model": "पृथक्करण मॉडल",
  "Fast (30 MB)": "तेज़ (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "बेहतर गुणवत्ता (67 MB, 2× GPU समय)",
- "Steady text: the box does not jump, new words appear on the right": "स्थिर पाठ: बॉक्स उछलता नहीं, नए शब्द दाईं ओर आते हैं"
+ "Steady text: the box does not jump, new words appear on the right": "स्थिर पाठ: बॉक्स उछलता नहीं, नए शब्द दाईं ओर आते हैं",
+ "This is how refined text looks.": "परिष्कृत अनुवाद ऐसा दिखता है।",
+ "And this is fast text, it may still change": "और यह तेज़ पाठ है, यह अभी बदल सकता है",
+ "The previous sentence": "पिछला वाक्य",
+ "Original speech is shown here": "मूल वाणी यहाँ दिखती है",
+ "suggestion": "सुझाव"
 }

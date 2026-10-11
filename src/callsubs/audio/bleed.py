@@ -12,9 +12,11 @@ import time
 from collections import deque
 from dataclasses import dataclass
 
+from callsubs.langdata import fold
+
 
 def tokens(text: str) -> list[str]:
-    return [w for w in re.findall(r"\w+", text.lower().replace("ё", "е")) if len(w) > 1]
+    return [w for w in re.findall(r"\w+", fold(text.lower())) if len(w) > 1]
 
 
 @dataclass(slots=True)

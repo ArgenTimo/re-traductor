@@ -58,11 +58,12 @@ from callsubs.gui.core import CoreController, core_log_path
 from callsubs.gui.i18n import Tr, ui_lang
 from callsubs.gui.providers_page import ProvidersPage, engine_items
 from callsubs.gui.widgets import BAD, MUTED, OK, WARN, Card, ColorButton, LevelMeter, Segmented, StepList, Switch
+from callsubs.langdata import native_name
 
-LANGS = [("en", "English"), ("ru", "Русский"), ("uk", "Українська"), ("de", "Deutsch"), ("fr", "Français"),
-         ("es", "Español"), ("it", "Italiano"), ("pt", "Português"), ("pl", "Polski"), ("cs", "Čeština"),
-         ("nl", "Nederlands"), ("tr", "Türkçe"), ("ar", "العربية"), ("hi", "हिन्दी"), ("ja", "日本語"),
-         ("ko", "한국어"), ("zh", "中文"), ("vi", "Tiếng Việt"), ("kk", "Қазақша"), ("he", "עברית")]
+# session languages; their own names come from the language data
+SESSION_LANGS = ("en", "ru", "uk", "de", "fr", "es", "it", "pt", "pl", "cs", "nl", "tr", "ar", "hi", "ja", "ko", "zh",
+                 "vi", "kk", "he")
+LANGS = [(c, native_name(c)) for c in SESSION_LANGS]
 FADES = [0.0, 30.0, 15.0, 6.0, 3.0]
 SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
               "sentence": ("Sentence", "the last sentence"),
@@ -1181,11 +1182,9 @@ class Panel(QMainWindow):
                                                   "with the subtitles on"), 5000)
             return
         info = models.voice_info(name) or {}
-        sample = {"ru": "Привет! Так звучит этот голос.", "uk": "Привіт! Так звучить цей голос.",
-                  "de": "Hallo! So klingt diese Stimme.", "es": "¡Hola! Así suena esta voz.",
-                  "fr": "Bonjour ! Voici cette voix.", "it": "Ciao! Questa è la voce.",
-                  "pt": "Olá! Esta é a voz.", "pl": "Cześć! Tak brzmi ten głos."}.get(
-            str(info.get("lang") or ""), "Hello! This is how this voice sounds.")
+        from callsubs.langdata import phrase
+
+        sample = phrase("voice_sample", str(info.get("lang") or ""))
         self.statusBar().showMessage(self.tr_("Preparing the voice {name}…", name=name), 8000)
 
         async def play() -> None:

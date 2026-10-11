@@ -78,20 +78,20 @@ async def test_openai_chat_streams_and_sends_draft_for_careful_pass() -> None:
         seen["url"] = str(req.url)
         seen["auth"] = req.headers.get("authorization")
         seen["body"] = json.loads(req.content)
-        return httpx.Response(200, content=_sse(["Привет", ", как", " дела?"]))
+        return httpx.Response(200, content=_sse(["Hello", ", how", " are you?"]))
 
     t = OpenAIChatTranslator("https://api.example/v1", "gpt-x", "k", careful=True,
                              transport=httpx.MockTransport(handler))
     await t.start()
     outs = [x async for x in t.translate(MTRequest("incoming", 1, 0, "en", "ru", "Hi, how are you?", True,
-                                                   context=[("Hello.", "Здравствуйте.")], draft="Привет как ты"))]
+                                                   context=[("Hello.", "Good day.")], draft="Hello how you"))]
     await t.close()
-    assert outs[-1] == "Привет, как дела?" and len(outs) == 3
+    assert outs[-1] == "Hello, how are you?" and len(outs) == 3
     assert seen["url"] == "https://api.example/v1/chat/completions" and seen["auth"] == "Bearer k"
     body = seen["body"]
     assert body["model"] == "gpt-x" and body["stream"] is True
     user = body["messages"][-1]["content"]
-    assert "Hi, how are you?" in user and "Привет как ты" in user and "Russian" in user
+    assert "Hi, how are you?" in user and "Hello how you" in user and "Russian" in user
     assert "Hello." in body["messages"][1]["content"]
 
 
@@ -110,7 +110,7 @@ async def test_deepl() -> None:
         del os.environ["DEEPL_TEST_KEY"]
     assert t.base == "https://api-free.deepl.com/v2"
     await t.start()
-    outs = [x async for x in t.translate(MTRequest("incoming", 1, 0, "ru", "en", "Привет", True))]
+    outs = [x async for x in t.translate(MTRequest("incoming", 1, 0, "ru", "en", "Hello there", True))]
     await t.close()
     assert outs == ["Hello"] and deepl_lang("pt", True) == "PT-BR"
 
@@ -119,7 +119,7 @@ def test_http_asr_streams_by_re_sending_the_phrase() -> None:
     from callsubs.asr.http_api import HttpApiASR, HttpTranscriber
 
     calls: list[int] = []
-    words = ["привет", "привет как", "привет как дела"]
+    words = ["hello", "hello how", "hello how are you"]
 
     def handler(req: httpx.Request) -> httpx.Response:
         assert b'name="language"' in req.content and b"\r\n\r\nru\r\n" in req.content
@@ -132,5 +132,5 @@ def test_http_asr_streams_by_re_sending_the_phrase() -> None:
     for _ in range(4):
         asr.accept(np.zeros(4000, np.float32))
         upd = asr.poll() or upd
-    assert upd is not None and upd.text.startswith("привет") and len(calls) == 2
-    assert asr.finalize() == "привет как дела"
+    assert upd is not None and upd.text.startswith("hello") and len(calls) == 2
+    assert asr.finalize() == "hello how are you"

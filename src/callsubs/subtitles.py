@@ -29,7 +29,7 @@ from typing import Any
 
 from callsubs.bus import AsrFinal, AsrPartial, MtResult
 from callsubs.config import LANES, SCOPES, Config, Lane, LaneStyle, Scope
-from callsubs.i18n import ui_lang
+from callsubs.i18n import Tr, ui_lang
 from callsubs.mt.languages import short_tag
 from callsubs.overlay.protocol import Message
 
@@ -789,15 +789,15 @@ class SubtitleStore:
     def preview(self, lane: str = "incoming") -> None:
         """Sample subtitles to judge the look (control panel "Show example")."""
         ln: Lane = "outgoing" if lane == "outgoing" else "incoming"
-        ru = self.cfg.session.mine in ("ru", "uk", "be")
-        done = "Так выглядит уточнённый перевод." if ru else "This is how refined text looks."
-        fast = "А так — быстрый, он ещё может измениться" if ru else "And this is fast text, it may still change"
+        t = Tr(ui_lang(self.cfg.ui.language, self.cfg.session.mine))
+        done = t("This is how refined text looks.")
+        fast = t("And this is fast text, it may still change")
         text = f"{done} {fast}"
         self.preview_until = self.clock() + 6.0
         self.send({"t": "visibility", "lane": ln, "visible": not self.hidden_all})
-        self.send({"t": "sub", "lane": ln, "id": 0, "rev": 0, "text": text, "src": "Original speech is shown here",
+        self.send({"t": "sub", "lane": ln, "id": 0, "rev": 0, "text": text, "src": t("Original speech is shown here"),
                    "final": False, "unstable_from": text.rindex(" ") + 1, "untranslated": False,
-                   "prev": "Предыдущая фраза" if ru else "The previous sentence", "label": self.labels[ln],
+                   "prev": t("The previous sentence"), "label": self.labels[ln],
                    "max_lines": self.cfg.overlay.lane(ln).turn_max_lines, "refined": [[0, len(done)]]})
 
     # ------------------------------------------------------------------ history for the control panel
@@ -900,7 +900,7 @@ class SubtitleStore:
     def _assist_msg(self) -> Message:
         return {"t": "sub", "lane": "assist", "id": 0, "rev": 0, "text": self.assist_text or "", "src": "",
                 "final": True, "unstable_from": None, "untranslated": False, "prev": None,
-                "label": "подсказка" if self.cfg.session.mine == "ru" else "suggestion",
+                "label": Tr(ui_lang(self.cfg.ui.language, self.cfg.session.mine))("suggestion"),
                 "max_lines": self.cfg.overlay.assist.max_lines}
 
     def show_assist(self, text: str) -> None:

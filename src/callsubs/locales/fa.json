@@ -437,5 +437,10 @@
  "Separation model": "مدل جداسازی",
  "Fast (30 MB)": "سریع (۳۰ مگابایت)",
  "Better quality (67 MB, 2× GPU time)": "کیفیت بهتر (۶۷ مگابایت، ۲ برابر زمان GPU)",
- "Steady text: the box does not jump, new words appear on the right": "متن پایدار: کادر نمی‌پرد، واژه‌های تازه در انتهای سطر می‌آیند"
+ "Steady text: the box does not jump, new words appear on the right": "متن پایدار: کادر نمی‌پرد، واژه‌های تازه در انتهای سطر می‌آیند",
+ "This is how refined text looks.": "ترجمهٔ دقیق‌شده این‌گونه نمایش داده می‌شود.",
+ "And this is fast text, it may still change": "و این متن سریع است، هنوز ممکن است تغییر کند",
+ "The previous sentence": "جملهٔ قبلی",
+ "Original speech is shown here": "گفتار اصلی اینجا نمایش داده می‌شود",
+ "suggestion": "پیشنهاد"
 }

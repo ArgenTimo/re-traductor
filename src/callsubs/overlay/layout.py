@@ -192,7 +192,7 @@ class Stabilizer:
 
 
 def elide_left(text: str, max_w: float, px: int, measure: Measure) -> str:
-    """Keep the END of the text (the freshest words): "…как прошли выходные"."""
+    """Keep the END of the text (the freshest words): "…how was your weekend"."""
     if measure(text, px, False, False) <= max_w:
         return text
     words = text.split()

@@ -35,18 +35,18 @@ def mt(utt: int, rev: int, text: str, final: bool = False, **kw: Any) -> MtResul
 def test_current_then_previous_dimmed_then_fade() -> None:
     st, out, clock = make()
     st.on_asr(AsrPartial("incoming", 1, "Hi, how", 4, 0.0))
-    st.on_mt(mt(1, 1, "Привет, как", unstable_from=7))
+    st.on_mt(mt(1, 1, "Hello, there", unstable_from=7))
     st.on_asr(AsrFinal("incoming", 1, "Hi, how are you?", 1.0))
-    st.on_mt(mt(1, 3, "Привет, как дела?", final=True))
+    st.on_mt(mt(1, 3, "Hello, how are you?", final=True))
     last = subs(out)[-1]
-    assert last["text"] == "Привет, как дела?" and last["final"] and last["prev"] is None
+    assert last["text"] == "Hello, how are you?" and last["final"] and last["prev"] is None
     assert last["unstable_from"] is None and last["src"] == "Hi, how are you?"
     # next utterance: the finished one moves to "previous"
     st.on_asr(AsrPartial("incoming", 2, "Fine", 0, 2.0))
     last = subs(out)[-1]
-    assert last["id"] == 2 and last["prev"] == "Привет, как дела?" and last["text"] == ""
+    assert last["id"] == 2 and last["prev"] == "Hello, how are you?" and last["text"] == ""
     st.on_asr(AsrFinal("incoming", 2, "Fine", 2.5))
-    st.on_mt(mt(2, 4, "Хорошо", final=True))
+    st.on_mt(mt(2, 4, "Fine", final=True))
     clock.t += 5.9
     st.tick()
     assert out[-1]["t"] == "sub"

@@ -437,5 +437,10 @@
  "Separation model": "Мадэль раздзялення",
  "Fast (30 MB)": "Хуткая (30 МБ)",
  "Better quality (67 MB, 2× GPU time)": "Лепшая якасць (67 МБ, удвая больш працы відэакарты)",
- "Steady text: the box does not jump, new words appear on the right": "Стабільны тэкст: акно не торгаецца, новыя словы з'яўляюцца справа"
+ "Steady text: the box does not jump, new words appear on the right": "Стабільны тэкст: акно не торгаецца, новыя словы з'яўляюцца справа",
+ "This is how refined text looks.": "Так выглядае ўдакладнены пераклад.",
+ "And this is fast text, it may still change": "А так — хуткі, ён яшчэ можа змяніцца",
+ "The previous sentence": "Папярэдняя фраза",
+ "Original speech is shown here": "Тут паказваецца арыгінальнае маўленне",
+ "suggestion": "падказка"
 }

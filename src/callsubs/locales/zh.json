@@ -437,5 +437,10 @@
  "Separation model": "分离模型",
  "Fast (30 MB)": "快速（30 MB）",
  "Better quality (67 MB, 2× GPU time)": "更高质量（67 MB，GPU 时间翻倍）",
- "Steady text: the box does not jump, new words appear on the right": "稳定文本：字幕框不跳动，新词出现在右侧"
+ "Steady text: the box does not jump, new words appear on the right": "稳定文本：字幕框不跳动，新词出现在右侧",
+ "This is how refined text looks.": "精修译文是这样显示的。",
+ "And this is fast text, it may still change": "这是快速文本，它还可能变化",
+ "The previous sentence": "上一句",
+ "Original speech is shown here": "原始语音显示在这里",
+ "suggestion": "建议"
 }

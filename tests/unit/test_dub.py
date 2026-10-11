@@ -314,11 +314,11 @@ def test_voice_samples_are_cut_and_saved_in_ljspeech_layout(tmp_path: Path) -> N
     vc.feed(np.zeros(SR, np.float32))  # 1 s of silence
     vc.start(7, lag_sec=0.0)  # the first words appear now
     vc.feed(np.full(2 * SR, 0.3, np.float32))  # 2 s of "speech"
-    path = vc.finish(7, "Привет | мир", lag_sec=0.0)
+    path = vc.finish(7, "Hello | world", lag_sec=0.0)
     assert path is not None and path.parent.name == "wavs"
     with wave.open(str(path)) as w:
         assert w.getframerate() == SR and 2.0 <= w.getnframes() / SR <= 2.6
-    assert (tmp_path / "ru" / "metadata.csv").read_text() == f"{path.stem}|Привет мир\n"
+    assert (tmp_path / "ru" / "metadata.csv").read_text() == f"{path.stem}|Hello world\n"
     assert oct(os.stat(path).st_mode & 0o777) == "0o600"
     vc.start(8, 0.0)
     assert vc.finish(8, "short", 0.0) is None  # under a second: not useful for training

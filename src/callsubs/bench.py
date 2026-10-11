@@ -18,6 +18,7 @@ from typing import Any
 import numpy as np
 
 from callsubs.config import Config, Lane
+from callsubs.langdata import fold
 
 SR = 16000
 
@@ -51,7 +52,7 @@ def save_results(section: str, data: dict[str, Any]) -> Path:
 
 
 def norm_words(s: str) -> str:
-    s = unicodedata.normalize("NFKC", s).lower().replace("ё", "е")
+    s = fold(unicodedata.normalize("NFKC", s).lower())
     s = re.sub(r"[^\w\s']", " ", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -244,19 +245,16 @@ CONVERSATIONAL = {
         "That makes sense, thank you for explaining.", "Okay, so the next step is",
         "testing everything on the staging server.", "Great, talk to you tomorrow then. Bye!",
     ],
-    "ru": [
-        "Привет, как прошли выходные?", "Мы ездили на дачу, погода была отличная.",
-        "Слушай, по поводу релиза, мне кажется, нужно ещё две недели.", "Главная проблема сейчас в миграции базы.",
-        "Можешь показать экран на секунду?", "Тебя плохо слышно, повтори, пожалуйста.",
-        "Давай созвонимся ещё раз в четверг.", "Клиенты из Германии попросили русскую локализацию.",
-        "Честно говоря, я не уверен, что это сработает,", "но можно попробовать и посмотреть, что получится.",
-        "Что думаешь про новый дизайн?", "Дедлайн же в конце месяца, правильно?",
-        "Я пришлю документ после созвона.", "Извини, у меня сегодня интернет немного тормозит.",
-        "Есть пока вопросы?", "Наверное, стоит обсудить бюджет с Анной.",
-        "Понятно, спасибо, что объяснил.", "Хорошо, значит следующий шаг —",
-        "протестировать всё на стейджинге.", "Отлично, тогда до завтра, пока!",
-    ],
 }
+
+
+def conversational(lang: str) -> list[str]:
+    """Call-like test sentences: English here, other languages in the language data."""
+    if lang in CONVERSATIONAL:
+        return CONVERSATIONAL[lang]
+    from callsubs import langdata
+
+    return list(langdata.data().get("bench_phrases", {}).get(lang, []))
 
 
 def mt_phrases(lang: str, n: int) -> list[str]:
@@ -266,7 +264,7 @@ def mt_phrases(lang: str, n: int) -> list[str]:
 
     from callsubs import paths
 
-    out = list(CONVERSATIONAL.get(lang, []))
+    out = list(conversational(lang))
     tsv = paths.data_dir() / "datasets/fleurs" / {"en": "en_us", "ru": "ru_ru"}.get(lang, lang) / "dev.tsv"
     if tsv.is_file():
         seen: set[str] = set()
@@ -337,7 +335,7 @@ async def _bench_mt(cfg: Config, lang: str | None, n: int) -> int:
                     last.append(time.perf_counter() - t0)
                     first.append(f if f >= 0 else last[-1])
                     outs.append(out)
-                conv = len([p for p in phrases if p in CONVERSATIONAL.get(src, [])])
+                conv = len([p for p in phrases if p in conversational(src)])
                 key = f"{name} {src}->{dst}"
                 results[key] = {
                     "n": len(phrases), "errors": errors,

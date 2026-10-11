@@ -22,13 +22,15 @@ from callsubs import logs
 
 log = logs.get("sharewatch")
 
-DEFAULT_PATTERNS: tuple[str, ...] = (
-    r"is sharing (your screen|your entire screen|a window|this tab|an application)",  # Chromium family (EN)
-    r"(показывает|демонстрирует|транслирует|открыт доступ к)\s+(ваш\w*\s+|весь\s+)?(экран|окно|вкладк)",  # RU UI
-    r"sharing indicator|индикатор (совместного|общего) доступа",  # Firefox
-    r"^zoom_share|^as_toolbar$|screen share toolbar|zoom share",  # Zoom
-    r"you are (screen )?sharing|you're presenting|вы (показываете|демонстрируете) (свой )?экран",
-)
+def _default_patterns() -> tuple[str, ...]:
+    """Window titles of screen-share indicators (Chromium, Firefox, Zoom … in several UI languages —
+    the patterns are language data)."""
+    from callsubs.langdata import data
+
+    return tuple(data()["share_indicators"])
+
+
+DEFAULT_PATTERNS: tuple[str, ...] = _default_patterns()
 
 
 def compile_patterns(extra: Iterable[str] = ()) -> list[re.Pattern[str]]:

@@ -4,6 +4,9 @@ import pytest
 
 from callsubs import sharewatch
 from callsubs.sharewatch import ShareWatcher, compile_patterns, detect
+from tests.textdata import texts
+
+T = texts("test_sharewatch")
 
 PATS = compile_patterns()
 
@@ -11,7 +14,6 @@ PATS = compile_patterns()
 @pytest.mark.parametrize("title", [
     "meet.google.com is sharing your screen.",
     "zoom.us is sharing a window.",
-    "Сайт meet.google.com показывает ваш экран",
     "Firefox — Sharing Indicator",
     "zoom_share_statusbar_window",
     "You are screen sharing",
@@ -21,10 +23,18 @@ def test_indicator_titles_match(title: str) -> None:
 
 
 @pytest.mark.parametrize("title", [
-    "Screen sharing tips - YouTube", "Как показать экран другу — Google Search", "Zoom", "Spotify",
+    "Screen sharing tips - YouTube", "Zoom", "Spotify",
 ])
 def test_ordinary_windows_do_not_match(title: str) -> None:
     assert not detect(PATS, [title])
+
+
+def test_localised_indicator_title_matches() -> None:
+    assert detect(PATS, [T["russian_browser_indicator"]])
+
+
+def test_localised_ordinary_window_does_not_match() -> None:
+    assert not detect(PATS, [T["russian_ordinary_window"]])
 
 
 def test_extra_patterns_and_wayland_cast() -> None:

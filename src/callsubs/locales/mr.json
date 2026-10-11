@@ -437,5 +437,10 @@
  "Separation model": "विभाजन मॉडेल",
  "Fast (30 MB)": "जलद (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "चांगली गुणवत्ता (67 MB, 2× GPU वेळ)",
- "Steady text: the box does not jump, new words appear on the right": "स्थिर मजकूर: चौकट हलत नाही, नवीन शब्द उजवीकडे येतात"
+ "Steady text: the box does not jump, new words appear on the right": "स्थिर मजकूर: चौकट हलत नाही, नवीन शब्द उजवीकडे येतात",
+ "This is how refined text looks.": "सुधारित भाषांतर असे दिसते.",
+ "And this is fast text, it may still change": "आणि हा जलद मजकूर आहे, तो अजून बदलू शकतो",
+ "The previous sentence": "मागील वाक्य",
+ "Original speech is shown here": "मूळ बोलणे येथे दिसते",
+ "suggestion": "सूचना"
 }

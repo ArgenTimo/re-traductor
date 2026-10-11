@@ -437,5 +437,10 @@
  "Separation model": "Model pemisahan",
  "Fast (30 MB)": "Cepat (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "Kualitas lebih baik (67 MB, 2× waktu GPU)",
- "Steady text: the box does not jump, new words appear on the right": "Teks stabil: kotak tidak melompat, kata baru muncul di kanan"
+ "Steady text: the box does not jump, new words appear on the right": "Teks stabil: kotak tidak melompat, kata baru muncul di kanan",
+ "This is how refined text looks.": "Beginilah tampilan terjemahan yang disempurnakan.",
+ "And this is fast text, it may still change": "Dan ini teks cepat, masih bisa berubah",
+ "The previous sentence": "Kalimat sebelumnya",
+ "Original speech is shown here": "Ucapan asli ditampilkan di sini",
+ "suggestion": "saran"
 }

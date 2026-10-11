@@ -437,5 +437,10 @@
  "Separation model": "Trennungsmodell",
  "Fast (30 MB)": "Schnell (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "Bessere Qualität (67 MB, 2× GPU-Zeit)",
- "Steady text: the box does not jump, new words appear on the right": "Ruhiger Text: das Feld springt nicht, neue Wörter erscheinen rechts"
+ "Steady text: the box does not jump, new words appear on the right": "Ruhiger Text: das Feld springt nicht, neue Wörter erscheinen rechts",
+ "This is how refined text looks.": "So sieht die verfeinerte Übersetzung aus.",
+ "And this is fast text, it may still change": "Und so der schnelle Text, er kann sich noch ändern",
+ "The previous sentence": "Der vorherige Satz",
+ "Original speech is shown here": "Hier erscheint die Originalsprache",
+ "suggestion": "Vorschlag"
 }

@@ -9,6 +9,9 @@ import pytest
 
 from callsubs import voice_profiles as vp
 from callsubs.config import Config
+from tests.textdata import texts
+
+T = texts("test_voice_profiles")
 
 
 def _speech(seconds: float, rate: int = 16000) -> np.ndarray:
@@ -18,13 +21,13 @@ def _speech(seconds: float, rate: int = 16000) -> np.ndarray:
 
 def test_save_list_and_delete_a_voice() -> None:
     pcm = np.concatenate([np.zeros(16000, np.float32), _speech(6.0), np.zeros(16000, np.float32)])
-    p = vp.save_profile("Мой голос", pcm, 16000, "  Привет, это я.  ", "ru", "mic")
-    assert p.text == "Привет, это я." and p.lang == "ru" and 5.9 <= p.seconds <= 6.5  # silence trimmed
+    p = vp.save_profile(T["voice_name"], pcm, 16000, "  Hello, it is me.  ", "ru", "mic")
+    assert p.text == "Hello, it is me." and p.lang == "ru" and 5.9 <= p.seconds <= 6.5  # silence trimmed
     pcm2, rate = vp.read_wav(p.wav)
     assert rate == vp.RATE and abs(float(np.sqrt(np.mean(pcm2 ** 2))) - 0.1) < 0.02  # normalised
     assert oct(os.stat(p.dir).st_mode & 0o777) == "0o700" and oct(os.stat(p.wav).st_mode & 0o777) == "0o600"
-    assert [x.name for x in vp.list_profiles()] == ["Мой голос"]
-    vp.delete_profile("Мой голос")
+    assert [x.name for x in vp.list_profiles()] == [T["voice_name"]]
+    vp.delete_profile(T["voice_name"])
     assert vp.list_profiles() == []
 
 
@@ -43,11 +46,11 @@ def test_best_collected_clip_joins_recent_samples() -> None:
         vc.feed(np.zeros(1600, np.float32))
         vc.start(i, 0.0)
         vc.feed(_speech(4.0))
-        assert vc.finish(i, f"фраза {i}", 0.0) is not None
+        assert vc.finish(i, f"phrase {i}", 0.0) is not None
     clip = vp.best_collected_clip("ru", target_sec=8.0)
     assert clip is not None
     pcm, rate, text = clip
-    assert 8.0 <= len(pcm) / rate <= 10.5 and text == "фраза 2 фраза 3"
+    assert 8.0 <= len(pcm) / rate <= 10.5 and text == "phrase 2 phrase 3"
     assert vp.best_collected_clip("de") is None
 
 
@@ -55,9 +58,9 @@ def test_clone_engine_choice() -> None:
     from callsubs.tts.clone import CloneEngine
     from callsubs.tts.engines import create
 
-    cfg = Config(dub={"outgoing": {"enabled": True, "engine": "clone:Мой голос"}})  # type: ignore[arg-type]
+    cfg = Config(dub={"outgoing": {"enabled": True, "engine": f"clone:{T['voice_name']}"}})  # type: ignore[arg-type]
     eng = create(cfg, "outgoing", "en")
-    assert isinstance(eng, CloneEngine) and eng.voice == "Мой голос" and eng.lang == "en"
+    assert isinstance(eng, CloneEngine) and eng.voice == T["voice_name"] and eng.lang == "en"
 
 
 def test_clone_worker_requires_the_token_and_refuses_browsers_and_foreign_hosts() -> None:

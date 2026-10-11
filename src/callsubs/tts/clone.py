@@ -128,10 +128,9 @@ class CloneEngine:
         self._drain = asyncio.ensure_future(self._discard_stdout())
         # the first sentences of a fresh worker are slow (the voice prompt is built, CUDA graphs warm up
         # for new lengths): pay that during the start-up, not in the middle of the speech
-        warm = {"ru": ["Привет.", "Это короткая проверка голоса перед началом.",
-                       "Сейчас начнётся озвучка, и голос будет звучать естественно и без задержек."]}.get(
-            self.lang.split("-")[0], ["Hello.", "This is a short voice check before we start.",
-                                      "Dubbing starts now, and the voice should sound natural and without delay."])
+        from callsubs.langdata import phrases
+
+        warm = phrases("clone_warmup", self.lang)
         for text in warm:
             with contextlib.suppress(TTSError):
                 await self.synthesize(text)

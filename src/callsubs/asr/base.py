@@ -42,7 +42,7 @@ class StreamingASR(Protocol):
 
 
 class RtfMeter:
-    """Real-time factor over a sliding window: Σ decode time / Σ audio time of recent calls.
+    """Real-time factor over a sliding window: sum of decode time / sum of audio time of recent calls.
 
     (A per-call average is misleading: short 20 ms tail feeds carry a fixed decode overhead.)
     """

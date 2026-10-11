@@ -69,13 +69,13 @@ def test_compose_untranslated_and_empty_and_bold() -> None:
 
 def test_elide_and_colors() -> None:
     assert elide_left("short", 1000, 10, mono) == "short"
-    assert elide_left("как прошли выходные", 60, 10, mono) == "…выходные"
+    assert elide_left("how was the weekend", 60, 10, mono) == "…the weekend"
     assert parse_rgba("rgba(0,0,0,0.55)") == (0.0, 0.0, 0.0, 0.55)
     assert parse_rgba("#FFFFFF")[:3] == (1.0, 1.0, 1.0)
 
 
 def test_protocol_roundtrip() -> None:
-    m = {"t": "sub", "text": "Привет"}
+    m = {"t": "sub", "text": "Hello"}
     assert decode(encode(m)) == m
     assert decode(b"not json") is None and decode(b'{"no": "t"}') is None
 
@@ -177,7 +177,7 @@ def test_qt_overlay_renders_offscreen(monkeypatch: pytest.MonkeyPatch) -> None:
     ov = QtOverlay(app, Path("/nonexistent"))  # type: ignore[arg-type]
     ov.handle({"t": "hello", "font_family": "Noto Sans", "lanes": {"incoming": STYLE | {"font_px": 30}}})
     ov.handle({"t": "placement", "lane": "incoming", "monitor": "primary", "anchor": "bottom", "margin_pct": 8})
-    ov.handle({"t": "sub", "lane": "incoming", "id": 1, "rev": 1, "text": "Привет, как прошли выходные?",
+    ov.handle({"t": "sub", "lane": "incoming", "id": 1, "rev": 1, "text": "Hello, how was your weekend?",
                "src": "Hi, how was your weekend?", "final": False, "unstable_from": 12, "prev": None})
     w = ov.windows["incoming"]
     app.processEvents()
@@ -225,7 +225,7 @@ def test_x11_window_is_click_through_and_does_not_steal_focus(tmp_path: Path) ->
         proc = subprocess.Popen(argv)  # noqa: ASYNC220 - test helper process
         try:
             await asyncio.wait_for(ready.wait(), 15)
-            server.broadcast({"t": "sub", "lane": "incoming", "id": 1, "rev": 1, "text": "Тест субтитров",
+            server.broadcast({"t": "sub", "lane": "incoming", "id": 1, "rev": 1, "text": "Subtitle test",
                               "src": "subtitle test", "final": True})
             await asyncio.sleep(1.0)
             wins = [w for w in root.query_tree().children if w.get_wm_name() == "callsubs-incoming"]

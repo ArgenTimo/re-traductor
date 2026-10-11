@@ -437,5 +437,10 @@
  "Separation model": "విభజన మోడల్",
  "Fast (30 MB)": "వేగవంతం (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "మెరుగైన నాణ్యత (67 MB, 2× GPU సమయం)",
- "Steady text: the box does not jump, new words appear on the right": "స్థిర పాఠ్యం: పెట్టె ఎగరదు, కొత్త పదాలు కుడివైపు వస్తాయి"
+ "Steady text: the box does not jump, new words appear on the right": "స్థిర పాఠ్యం: పెట్టె ఎగరదు, కొత్త పదాలు కుడివైపు వస్తాయి",
+ "This is how refined text looks.": "మెరుగుపరిచిన అనువాదం ఇలా కనిపిస్తుంది.",
+ "And this is fast text, it may still change": "ఇది వేగవంతమైన పాఠ్యం, ఇది ఇంకా మారవచ్చు",
+ "The previous sentence": "మునుపటి వాక్యం",
+ "Original speech is shown here": "అసలు మాటలు ఇక్కడ కనిపిస్తాయి",
+ "suggestion": "సూచన"
 }

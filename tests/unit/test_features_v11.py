@@ -51,137 +51,137 @@ def test_last_sentence() -> None:
 
 def test_scope_sentence_shows_last_sentence_and_shifts_unstable() -> None:
     st, out, _ = make(overlay={"incoming": {"scope": "sentence"}})
-    st.on_asr(AsrPartial("incoming", 1, "Hi. How are", 4, 0.0))
-    st.on_mt(MtResult("incoming", 1, 1, "Привет. Как ты", False, "local", unstable_from=12))
+    st.on_asr(AsrPartial("incoming", 1, "Hi there. How are", 4, 0.0))
+    st.on_mt(MtResult("incoming", 1, 1, "Well met. Howdy", False, "local", unstable_from=14))
     m = subs(out)[-1]
-    assert m["text"] == "Как ты" and m["src"] == "How are" and m["unstable_from"] == 4
+    assert m["text"] == "Howdy" and m["src"] == "How are" and m["unstable_from"] == 4
 
 
 def test_scope_turn_accumulates_until_other_side_speaks() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "turn", "turn_max_lines": 6}})
-    final(st, "incoming", 1, "Hello.", "Привет.", 1)
+    final(st, "incoming", 1, "Hello.", "Hi.", 1)
     clock.t += 1
-    final(st, "incoming", 2, "How are you?", "Как дела?", 2)
+    final(st, "incoming", 2, "How are you?", "How is it going?", 2)
     m = subs(out)[-1]
-    assert m["text"] == "Привет. Как дела?" and m["prev"] is None and m["max_lines"] == 6
+    assert m["text"] == "Hi. How is it going?" and m["prev"] is None and m["max_lines"] == 6
     assert m["src"] == "How are you?"  # the original: just the last sentence by default (DL-61)
     st.cfg.overlay.incoming.source_scope = "same"
     st.set_scope(["incoming"], "turn")
     assert subs(out)[-1]["src"] == "Hello. How are you?"
     st.cfg.overlay.incoming.source_scope = "sentence"
     # I answer → their next utterance starts a new turn
-    final(st, "outgoing", 1, "Нормально", "Fine", 3)
+    final(st, "outgoing", 1, "Okay", "Fine", 3)
     clock.t += 1
-    final(st, "incoming", 3, "Good.", "Хорошо.", 4)
-    assert subs(out)[-1]["text"] == "Хорошо."
+    final(st, "incoming", 3, "Good.", "Great.", 4)
+    assert subs(out)[-1]["text"] == "Great."
 
 
 def test_scope_turn_ends_after_long_silence() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "turn", "turn_gap_sec": 5}})
-    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 1, "One.", "One.", 1)
     clock.t += 9
-    final(st, "incoming", 2, "Two.", "Два.", 2)
-    assert subs(out)[-1]["text"] == "Два."
+    final(st, "incoming", 2, "Two.", "Two.", 2)
+    assert subs(out)[-1]["text"] == "Two."
 
 
 def test_refine_job_takes_settled_sentences_in_order() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
     st.refine_enabled = True
-    final(st, "incoming", 1, "I think", "Я думаю", 1)
+    final(st, "incoming", 1, "I think", "I guess", 1)
     assert st.refine_job("incoming") is None  # fresh and mid-sentence
     clock.t += 0.5
-    final(st, "incoming", 2, "we should go.", "мы должны идти.", 2)
+    final(st, "incoming", 2, "we should go.", "we ought to go.", 2)
     assert st.refine_job("incoming") is None  # the newest piece has not settled yet
     clock.t += 2
     job = st.refine_job("incoming")
     assert job is not None and job.ids == [1, 2] and job.src == "I think we should go."
-    assert job.fast == "Я думаю мы должны идти." and job.context == []
-    assert st.apply_refined("incoming", job.ids, "Думаю, нам пора.")
+    assert job.fast == "I guess we ought to go." and job.context == []
+    assert st.apply_refined("incoming", job.ids, "I guess we must leave.")
     m = subs(out)[-1]
-    assert m["text"] == "Думаю, нам пора." and m["refined"] == [[0, len("Думаю, нам пора.")]]
+    assert m["text"] == "I guess we must leave." and m["refined"] == [[0, len("I guess we must leave.")]]
     assert st.refine_job("incoming") is None
     # the next utterance appears after the refined text, in the fast colour, with its unstable tail
     st.on_asr(AsrPartial("incoming", 3, "Now", 0, 0.0))  # type: ignore[arg-type]
-    st.on_mt(MtResult("incoming", 3, 3, "Сейчас", False, "local", unstable_from=0))
+    st.on_mt(MtResult("incoming", 3, 3, "Now", False, "local", unstable_from=0))
     m = subs(out)[-1]
-    assert m["text"] == "Думаю, нам пора. Сейчас" and m["unstable_from"] == len("Думаю, нам пора. ")
-    assert m["refined"] == [[0, len("Думаю, нам пора.")]]
+    assert m["text"] == "I guess we must leave. Now" and m["unstable_from"] == len("I guess we must leave. ")
+    assert m["refined"] == [[0, len("I guess we must leave.")]]
     st.on_asr(AsrFinal("incoming", 3, "Now we go.", 1.0))  # type: ignore[arg-type]
-    st.on_mt(MtResult("incoming", 3, 4, "Теперь идём.", True, "local"))
+    st.on_mt(MtResult("incoming", 3, 4, "Let's go now.", True, "local"))
     clock.t += 2
     job = st.refine_job("incoming")
-    assert job is not None and job.ids == [3] and job.context == [("I think we should go.", "Думаю, нам пора.")]
+    assert job is not None and job.ids == [3] and job.context == [("I think we should go.", "I guess we must leave.")]
 
 
 def test_failed_refinement_keeps_fast_text_and_moves_on() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "all"}})
     st.refine_enabled = True
-    final(st, "incoming", 1, "One.", "Один.", 1)
-    final(st, "incoming", 2, "Two.", "Два.", 2)
+    final(st, "incoming", 1, "One.", "One.", 1)
+    final(st, "incoming", 2, "Two.", "Two.", 2)
     clock.t += 2
     job = st.refine_job("incoming")
     assert job is not None and job.ids == [1]
     st.apply_refined("incoming", job.ids, None)
     job = st.refine_job("incoming")
     assert job is not None and job.ids == [2]
-    st.apply_refined("incoming", job.ids, "Два!")
+    st.apply_refined("incoming", job.ids, "Two!")
     m = subs(out)[-1]
-    assert m["text"] == "Один. Два!" and m["refined"] == [[6, 10]]
+    assert m["text"] == "One. Two!" and m["refined"] == [[5, 9]]
 
 
 def test_no_refinement_in_line_and_sentence_scopes() -> None:
     st, _out, clock = make(overlay={"incoming": {"scope": "line"}})
     st.refine_enabled = True
-    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 1, "One.", "One.", 1)
     clock.t += 5
     assert st.refine_job("incoming") is None
 
 
 def test_scope_all_accumulates_across_turns_and_line_keeps_one_line() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "all", "turn_max_lines": 9}})
-    final(st, "incoming", 1, "One.", "Один.", 1)
-    final(st, "outgoing", 1, "Да", "Yes", 2)
+    final(st, "incoming", 1, "One.", "One.", 1)
+    final(st, "outgoing", 1, "Sure", "Yes", 2)
     clock.t += 30
-    final(st, "incoming", 2, "Two.", "Два.", 3)
+    final(st, "incoming", 2, "Two.", "Two.", 3)
     m = subs(out)[-1]
-    assert m["text"] == "Один. Два." and m["max_lines"] == 9 and m["prev"] is None
+    assert m["text"] == "One. Two." and m["max_lines"] == 9 and m["prev"] is None
     st.set_scope(["incoming"], "line")
     m = subs(out)[-1]
-    assert m["max_lines"] == 1 and m["text"].endswith("Два.")
+    assert m["max_lines"] == 1 and m["text"].endswith("Two.")
 
 
 def test_history_reports_changes_since_a_version() -> None:
     st, _out, clock = make(overlay={"incoming": {"scope": "all"}})
     st.refine_enabled = True
-    final(st, "incoming", 1, "One.", "Один.", 1)
-    final(st, "incoming", 2, "Two.", "Два.", 2)
+    final(st, "incoming", 1, "One.", "One.", 1)
+    final(st, "incoming", 2, "Two.", "Two.", 2)
     h = st.history("incoming")
-    assert [i["fast"] for i in h["items"]] == ["Один.", "Два."] and h["open"] is None
+    assert [i["fast"] for i in h["items"]] == ["One.", "Two."] and h["open"] is None
     clock.t += 2
     job = st.refine_job("incoming")
     assert job is not None
-    st.apply_refined("incoming", job.ids, "Раз.")
+    st.apply_refined("incoming", job.ids, "First.")
     h2 = st.history("incoming", h["ver"])
-    assert [(i["n"], i["refined"]) for i in h2["items"]] == [(0, "Раз.")]
+    assert [(i["n"], i["refined"]) for i in h2["items"]] == [(0, "First.")]
 
 
 def test_defaults_never_fade_and_keep_previous_turn() -> None:
     st, out, clock = make()
-    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 1, "One.", "One.", 1)
     clock.t += 1
-    final(st, "incoming", 2, "Two.", "Два.", 2)
+    final(st, "incoming", 2, "Two.", "Two.", 2)
     clock.t += 600
     st.tick()
-    assert subs(out)[-1]["text"] == "Один. Два."  # still on screen after 10 minutes
-    final(st, "outgoing", 1, "Да", "Yes", 3)
-    final(st, "incoming", 3, "Three.", "Три.", 4)
+    assert subs(out)[-1]["text"] == "One. Two."  # still on screen after 10 minutes
+    final(st, "outgoing", 1, "Sure", "Yes", 3)
+    final(st, "incoming", 3, "Three.", "Three.", 4)
     m = subs(out)[-1]
-    assert m["text"] == "Три." and m["prev"] == "Один. Два."  # the finished turn stays as context
+    assert m["text"] == "Three." and m["prev"] == "One. Two."  # the finished turn stays as context
 
 
 def test_fade_is_configurable() -> None:
     st, out, clock = make(segment={"fade_after_sec": 3})
-    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 1, "One.", "One.", 1)
     clock.t += 3.1
     st.tick()
     assert out[-1] == {"t": "clear", "lane": "incoming"}
@@ -226,8 +226,8 @@ def test_transcript_only_does_not_repeat_source() -> None:
 def test_assist_hidden_in_share_mode_and_cleared() -> None:
     st, out, clock = make()
     st.monitors = [{"name": "X", "primary": True}]
-    st.show_assist("• Да, конечно")
-    assert subs(out, "assist")[-1]["text"] == "• Да, конечно"
+    st.show_assist("• Yes, of course")
+    assert subs(out, "assist")[-1]["text"] == "• Yes, of course"
     st.share_mode("on")
     assert {"t": "visibility", "lane": "assist", "visible": False} in out
     st.share_mode("off")
@@ -245,7 +245,7 @@ def test_assist_hidden_in_share_mode_and_cleared() -> None:
 def test_prompt_and_cleaning() -> None:
     msgs = build_messages([("THEM", "Can you send the report today?")], "ru")
     assert "Russian" in msgs[0]["content"] and "THEM: Can you send the report today?" in msgs[1]["content"]
-    assert clean("- Да, пришлю\n* Сегодня вечером\n• третий") == "• Да, пришлю\n• Сегодня вечером"
+    assert clean("- Yes, will send\n* Tonight\n• third") == "• Yes, will send\n• Tonight"
 
 
 async def test_assistant_suggests_and_cancels() -> None:
@@ -254,7 +254,7 @@ async def test_assistant_suggests_and_cancels() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(json.loads(request.content))
-        chunks = ["• Да, ", "конечно\n• Сегодня"]
+        chunks = ["• Yes, ", "of course\n• Tonight"]
         body = "".join(f'data: {json.dumps({"choices": [{"delta": {"content": c}}]})}\n\n' for c in chunks)
         return httpx.Response(200, text=body + "data: [DONE]\n\n")
 
@@ -262,11 +262,11 @@ async def test_assistant_suggests_and_cancels() -> None:
     a._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     a.server.ready.set()
     a.heard("ok")  # too short: no suggestion
-    a.said("Привет")
+    a.said("Hello")
     a.heard("Can you send me the report today?")
     await asyncio.sleep(0.1)
-    assert shown == ["• Да, конечно\n• Сегодня"]
-    assert "ME: Привет" in calls[-1]["messages"][1]["content"]
+    assert shown == ["• Yes, of course\n• Tonight"]
+    assert "ME: Hello" in calls[-1]["messages"][1]["content"]
     a.heard("And also the slides for tomorrow?")
     a.them_speaking()  # they keep talking: the pending draft is dropped
     await asyncio.sleep(0.1)
@@ -346,8 +346,8 @@ def test_broadcast_config_and_toggle() -> None:
 def test_mirrored_lanes_do_not_end_each_others_turns() -> None:
     st, out, clock = make(overlay={"incoming": {"scope": "turn"}})
     st.mirror_lanes.add("outgoing")
-    final(st, "incoming", 1, "One.", "Один.", 1)
+    final(st, "incoming", 1, "One.", "One.", 1)
     final(st, "outgoing", 1, "One.", "Uno.", 2)
     clock.t += 1
-    final(st, "incoming", 2, "Two.", "Два.", 3)
-    assert subs(out)[-1]["text"] == "Один. Два."
+    final(st, "incoming", 2, "Two.", "Two.", 3)
+    assert subs(out)[-1]["text"] == "One. Two."

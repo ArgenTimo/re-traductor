@@ -437,5 +437,10 @@
  "Separation model": "Mô hình tách",
  "Fast (30 MB)": "Nhanh (30 MB)",
  "Better quality (67 MB, 2× GPU time)": "Chất lượng tốt hơn (67 MB, gấp 2 thời gian GPU)",
- "Steady text: the box does not jump, new words appear on the right": "Văn bản ổn định: khung không nhảy, từ mới xuất hiện bên phải"
+ "Steady text: the box does not jump, new words appear on the right": "Văn bản ổn định: khung không nhảy, từ mới xuất hiện bên phải",
+ "This is how refined text looks.": "Bản dịch đã tinh chỉnh trông như thế này.",
+ "And this is fast text, it may still change": "Còn đây là văn bản nhanh, nó vẫn có thể thay đổi",
+ "The previous sentence": "Câu trước",
+ "Original speech is shown here": "Lời nói gốc hiển thị ở đây",
+ "suggestion": "gợi ý"
 }

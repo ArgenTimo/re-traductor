@@ -30,7 +30,7 @@ ask() {  # ask "question" → 0 = yes
   [ $YES = 1 ] && return 0
   [ -t 0 ] || return 1
   read -r -p "$1 [y/N] " a
-  case "$a" in y|Y|yes|д|Д|да) return 0 ;; *) return 1 ;; esac
+  case "$a" in y|Y|yes|YES|Yes) return 0 ;; *) return 1 ;; esac
 }
 
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}"

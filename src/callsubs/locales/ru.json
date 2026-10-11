@@ -437,5 +437,10 @@
  "Separation model": "Модель разделения",
  "Fast (30 MB)": "Быстрая (30 МБ)",
  "Better quality (67 MB, 2× GPU time)": "Лучше качество (67 МБ, вдвое больше работы видеокарты)",
- "Steady text: the box does not jump, new words appear on the right": "Стабильный текст: окно не дёргается, новые слова появляются справа"
+ "Steady text: the box does not jump, new words appear on the right": "Стабильный текст: окно не дёргается, новые слова появляются справа",
+ "This is how refined text looks.": "Так выглядит уточнённый перевод.",
+ "And this is fast text, it may still change": "А так — быстрый, он ещё может измениться",
+ "The previous sentence": "Предыдущая фраза",
+ "Original speech is shown here": "Здесь показывается исходная речь",
+ "suggestion": "подсказка"
 }

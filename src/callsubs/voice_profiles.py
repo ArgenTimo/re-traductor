@@ -26,18 +26,11 @@ from callsubs import paths
 RATE = 24000
 NAME = re.compile(r"^[\w\- ]{1,40}$", re.UNICODE)
 
-PROMPTS = {
-    "ru": "Сегодня отличная погода, и я решил немного прогуляться по парку. Мне нравится слушать, как шумят "
-          "деревья и поют птицы. Вечером я обычно читаю книгу или смотрю интересный фильм.",
-    "en": "Today the weather is wonderful, so I decided to take a short walk in the park. I like listening to the "
-          "trees and the birds. In the evening I usually read a book or watch an interesting film.",
-    "uk": "Сьогодні чудова погода, і я вирішив трохи прогулятися парком. Мені подобається слухати, як шумлять "
-          "дерева і співають птахи.",
-    "es": "Hoy hace un tiempo estupendo, así que decidí dar un paseo por el parque. Me gusta escuchar los árboles "
-          "y los pájaros.",
-    "de": "Heute ist wunderbares Wetter, deshalb bin ich ein bisschen im Park spazieren gegangen. Ich höre gern "
-          "den Bäumen und den Vögeln zu.",
-}
+def prompt_text(lang: str) -> str:
+    """What to read aloud for a calibration sample, in the voice's language (language data)."""
+    from callsubs.langdata import phrase
+
+    return phrase("calibration_reading", lang)
 
 
 @dataclass(frozen=True, slots=True)

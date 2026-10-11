@@ -54,11 +54,11 @@ def _store(style: str) -> tuple[SubtitleStore, list[dict[str, Any]]]:
 
 def test_store_tags_speaker_changes() -> None:
     st, out = _store("tag")
-    _final(st, 1, "Привет.", "Hi.", 1)
+    _final(st, 1, "Hello.", "Hi.", 1)
     st.set_speaker("incoming", 1, 1)
-    _final(st, 2, "Как дела.", "How are you.", 2)
+    _final(st, 2, "How is it going.", "How are you.", 2)
     st.set_speaker("incoming", 2, 1)
-    _final(st, 3, "Хорошо.", "Fine.", 3)
+    _final(st, 3, "Fine.", "Fine.", 3)
     st.set_speaker("incoming", 3, 2)
     m = [x for x in out if x["t"] == "sub"][-1]
     assert m["text"] == "● Hi. How are you. ● Fine."
@@ -69,7 +69,7 @@ def test_store_tags_speaker_changes() -> None:
 
 def test_store_colours_text_and_can_be_off() -> None:
     st, out = _store("text")
-    _final(st, 1, "Привет.", "Hi.", 1)
+    _final(st, 1, "Hello.", "Hi.", 1)
     st.set_speaker("incoming", 1, 3)
     m = [x for x in out if x["t"] == "sub"][-1]
     assert m["text"] == "Hi." and m["spans"] == [[0, 3, Config().speakers.palette[2]]]
@@ -93,7 +93,7 @@ def test_speaker_colour_in_the_layout() -> None:
 
 def test_speaker_of_falls_back_to_whoever_spoke_last() -> None:
     st, _ = _store("tag")
-    _final(st, 1, "Привет.", "Hi.", 1)
+    _final(st, 1, "Hello.", "Hi.", 1)
     assert st.speaker_of("incoming", 1) is None
     st.set_speaker("incoming", 1, 2)
     assert st.speaker_of("incoming", 1) == 2
@@ -195,14 +195,14 @@ async def test_dubber_speaks_with_the_speakers_voice() -> None:
 
 def test_a_named_speaker_is_shown_by_name() -> None:
     st, out = _store("tag")
-    _final(st, 1, "Привет.", "Hi.", 1)
+    _final(st, 1, "Hello.", "Hi.", 1)
     st.set_speaker("incoming", 1, 2)
     v0 = st.ver
-    assert st.name_speaker("incoming", 2, "  Анна\n") == "Анна"
+    assert st.name_speaker("incoming", 2, "  Anna\n") == "Anna"
     m = [x for x in out if x["t"] == "sub"][-1]
-    assert m["text"] == "● Анна: Hi." and m["spans"][0][:2] == [0, 7]
+    assert m["text"] == "● Anna: Hi." and m["spans"][0][:2] == [0, 7]
     h = st.history("incoming", v0)
-    assert h["names"] == {"2": "Анна"} and [i["id"] for i in h["items"]] == [1]  # re-read by the panel
+    assert h["names"] == {"2": "Anna"} and [i["id"] for i in h["items"]] == [1]  # re-read by the panel
     st.name_speaker("incoming", 2, "")
     assert [x for x in out if x["t"] == "sub"][-1]["text"] == "● Hi."
 
@@ -230,7 +230,7 @@ def test_text_is_cut_at_a_word_boundary() -> None:
 
 def test_a_turn_inside_a_phrase_gets_its_own_tag_and_keeps_questions() -> None:
     st, out = _store("tag")
-    _final(st, 1, "Да. Ты придёшь?", "Yes I agree. Will you come?", 1)
+    _final(st, 1, "Yes. Will you come?", "Yes I agree. Will you come?", 1)
     st.hist["incoming"][0].questions = [(13, 27)]
     st.set_speaker("incoming", 1, 1, [(0.4, 2)])
     m = [x for x in out if x["t"] == "sub"][-1]
@@ -254,7 +254,7 @@ def test_dub_voice_changes_where_the_other_person_takes_over() -> None:
     from callsubs.dub import Dubber
 
     st, _ = _store("tag")
-    _final(st, 1, "Да. Ты придёшь?", "Yes I agree. Will you come?", 1)
+    _final(st, 1, "Yes. Will you come?", "Yes I agree. Will you come?", 1)
     st.set_speaker("incoming", 1, 1, [(0.4, 2)])
     d = Dubber("incoming", _Eng("a"), None, Config().dub.incoming, 60.0)  # type: ignore[arg-type]
     d.say(1, "Yes I agree. Will you come?")

@@ -15,6 +15,9 @@ from callsubs.mt import hybrid
 from callsubs.mt.base import MTRequest, TranslatorError, clean_output, max_tokens_for
 from callsubs.mt.claude_cli import ClaudeCliTranslator, cli_argv, user_message
 from callsubs.mt.llamacpp import LlamaCppTranslator, build_prompt
+from tests.textdata import texts
+
+T = texts("test_mt_backends")
 
 REQ = MTRequest("incoming", 1, 0, "en", "ru", "Hi, how are you?", False)
 
@@ -63,16 +66,16 @@ def test_prompts_follow_model_card() -> None:
     p = build_prompt(REQ, use_context=False)
     assert p.startswith("Translate the following text into Russian.")
     assert p.endswith("\n\nHi, how are you?")
-    g = MTRequest("incoming", 1, 0, "en", "ru", "ask Anna", True, glossary={"Anna": "Анна"})
-    assert build_prompt(g, True).startswith("Reference the following translations:\nAnna translates to Анна")
-    c = MTRequest("incoming", 1, 0, "en", "ru", "yes", True, context=[("Shall we go?", "Пойдём?")])
+    g = MTRequest("incoming", 1, 0, "en", "ru", "ask Anna", True, glossary={"Anna": "Anne"})
+    assert build_prompt(g, True).startswith("Reference the following translations:\nAnna translates to Anne")
+    c = MTRequest("incoming", 1, 0, "en", "ru", "yes", True, context=[("Shall we go?", "Let's go?")])
     assert "[Background Information]\nShall we go?" in build_prompt(c, True)
     assert "[Background" not in build_prompt(c, False)
 
 
 def test_helpers() -> None:
-    assert clean_output('"Привет"') == "Привет"
-    assert clean_output("«Привет»") == "Привет"
+    assert clean_output('"Hello"') == "Hello"
+    assert clean_output("«Hello»") == "Hello"
     assert clean_output("<utt>x</utt>") == "x"
     assert max_tokens_for("a" * 35) == 41
     assert "<context>" in user_message(MTRequest("incoming", 1, 0, "en", "ru", "x", True, context=[("a", "b")]))
@@ -88,7 +91,7 @@ def test_claude_argv_has_verified_flags() -> None:
 
 
 async def test_llamacpp_streams_via_openai_api() -> None:
-    chunks = ["При", "вет", "!"]
+    chunks = ["Hel", "lo", "!"]
 
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -102,7 +105,7 @@ async def test_llamacpp_streams_via_openai_api() -> None:
     assert tr._client is not None
     await tr._client.aclose()
     tr._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    assert await collect(tr, REQ) == ["При", "Привет", "Привет!"]
+    assert await collect(tr, REQ) == ["Hel", "Hello", "Hello!"]
 
     tr._client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(503)))
     with pytest.raises(TranslatorError):
@@ -166,7 +169,7 @@ async def test_real_llama_server_translates() -> None:
     try:
         assert await tr.wait_ready(90)
         out = (await collect(tr, MTRequest("incoming", 1, 0, "en", "ru", "Good morning, my friend.", True)))[-1]
-        assert any(w in out.lower() for w in ("доброе", "утро", "друг")), out
+        assert any(w in out.lower() for w in T["good_morning_words"]), out
         # crash → supervised restart
         assert tr.server is not None and tr.server.proc is not None
         tr.server.proc.kill()
@@ -185,7 +188,7 @@ async def test_real_claude_cli_translates() -> None:
     await tr.start()
     try:
         out = (await collect(tr, MTRequest("incoming", 1, 0, "en", "ru", "Good morning, my friend.", True)))[-1]
-        assert "утр" in out.lower()
+        assert T["morning_stem"] in out.lower()
     finally:
         await tr.close()
 

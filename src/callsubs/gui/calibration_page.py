@@ -53,12 +53,12 @@ def _run_bg(coro_fn: Callable[[], Any], on_error: Callable[[str], None]) -> None
 class CalibrationPage(QWidget):
     def __init__(self, cfg: Config, tr: Callable[..., str], use_voice: Callable[[str, str], None]) -> None:
         super().__init__()
-        from callsubs.voice_profiles import PROMPTS
+        from callsubs.voice_profiles import prompt_text
 
         self.cfg = cfg
         self.t = tr
         self.use_voice = use_voice
-        self.prompts = PROMPTS
+        self.prompt_text = prompt_text
         self._pcm: tuple[np.ndarray, int] | None = None
         self.b = _Bridge()
         self.b.status.connect(self._set_status)
@@ -182,7 +182,7 @@ class CalibrationPage(QWidget):
 
     def _prompt(self) -> None:
         lang = str(self.lang.currentData())
-        self.read_text.setPlainText(self.prompts.get(lang, self.prompts["en"]))
+        self.read_text.setPlainText(self.prompt_text(lang))
         self.read_text.setEnabled(self.source.currentData() == "mic")
 
     def _refresh_engine(self) -> None:
@@ -292,9 +292,9 @@ class CalibrationPage(QWidget):
             self._say(self.t("Install the voice cloning engine first"), BAD)
             return
         name, lang = sel
-        sample = {"ru": "Привет! Это мой клонированный голос. Так он звучит в озвучке.",
-                  "en": "Hello! This is my cloned voice. This is how it sounds when dubbing."}.get(
-            lang, "Hello! This is my cloned voice.")
+        from callsubs.langdata import phrase
+
+        sample = phrase("cloned_voice_sample", lang)
         self._say(self.t("Preparing the voice (the first time takes up to a minute)…"))
 
         async def go() -> None:

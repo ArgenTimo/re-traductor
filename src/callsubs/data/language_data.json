@@ -1,0 +1,268 @@
+{
+ "_about": "Language-specific data used by the code (the code itself is English only). Not interface strings: those are in ../locales.",
+ "native_names": {
+  "en": "English",
+  "ru": "Русский",
+  "uk": "Українська",
+  "de": "Deutsch",
+  "fr": "Français",
+  "es": "Español",
+  "it": "Italiano",
+  "pt": "Português",
+  "pl": "Polski",
+  "cs": "Čeština",
+  "nl": "Nederlands",
+  "tr": "Türkçe",
+  "ar": "العربية",
+  "hi": "हिन्दी",
+  "ja": "日本語",
+  "ko": "한국어",
+  "zh": "中文（简体）",
+  "vi": "Tiếng Việt",
+  "kk": "Қазақша",
+  "he": "עברית",
+  "bn": "বাংলা",
+  "ur": "اردو",
+  "id": "Bahasa Indonesia",
+  "mr": "मराठी",
+  "te": "తెలుగు",
+  "ta": "தமிழ்",
+  "fa": "فارسی",
+  "be": "Беларуская"
+ },
+ "letter_folding": {
+  "ё": "е"
+ },
+ "voice_sample": {
+  "ru": "Привет! Так звучит этот голос.",
+  "uk": "Привіт! Так звучить цей голос.",
+  "de": "Hallo! So klingt diese Stimme.",
+  "es": "¡Hola! Así suena esta voz.",
+  "fr": "Bonjour ! Voici cette voix.",
+  "it": "Ciao! Questa è la voce.",
+  "pt": "Olá! Esta é a voz.",
+  "pl": "Cześć! Tak brzmi ten głos.",
+  "en": "Hello! This is how this voice sounds."
+ },
+ "cloned_voice_sample": {
+  "ru": "Привет! Это мой клонированный голос. Так он звучит в озвучке.",
+  "en": "Hello! This is my cloned voice. This is how it sounds when dubbing."
+ },
+ "dub_test": {
+  "ru": "Проверка озвучки: так звучит этот голос.",
+  "uk": "Перевірка озвучення: так звучить цей голос.",
+  "be": "Праверка агучвання: так гучыць гэты голас.",
+  "en": "Dubbing test: this is how this voice sounds."
+ },
+ "clone_warmup": {
+  "ru": [
+   "Привет.",
+   "Это короткая проверка голоса перед началом.",
+   "Сейчас начнётся озвучка, и голос будет звучать естественно и без задержек."
+  ],
+  "en": [
+   "Hello.",
+   "This is a short voice check before we start.",
+   "Dubbing starts now, and the voice should sound natural and without delay."
+  ]
+ },
+ "calibration_reading": {
+  "ru": "Сегодня отличная погода, и я решил немного прогуляться по парку. Мне нравится слушать, как шумят деревья и поют птицы. Вечером я обычно читаю книгу или смотрю интересный фильм.",
+  "en": "Today the weather is wonderful, so I decided to take a short walk in the park. I like listening to the trees and the birds. In the evening I usually read a book or watch an interesting film.",
+  "uk": "Сьогодні чудова погода, і я вирішив трохи прогулятися парком. Мені подобається слухати, як шумлять дерева і співають птахи.",
+  "es": "Hoy hace un tiempo estupendo, así que decidí dar un paseo por el parque. Me gusta escuchar los árboles y los pájaros.",
+  "de": "Heute ist wunderbares Wetter, deshalb bin ich ein bisschen im Park spazieren gegangen. Ich höre gern den Bäumen und den Vögeln zu."
+ },
+ "bench_phrases": {
+  "ru": [
+   "Привет, как прошли выходные?",
+   "Мы ездили на дачу, погода была отличная.",
+   "Слушай, по поводу релиза, мне кажется, нужно ещё две недели.",
+   "Главная проблема сейчас в миграции базы.",
+   "Можешь показать экран на секунду?",
+   "Тебя плохо слышно, повтори, пожалуйста.",
+   "Давай созвонимся ещё раз в четверг.",
+   "Клиенты из Германии попросили русскую локализацию.",
+   "Честно говоря, я не уверен, что это сработает,",
+   "но можно попробовать и посмотреть, что получится.",
+   "Что думаешь про новый дизайн?",
+   "Дедлайн же в конце месяца, правильно?",
+   "Я пришлю документ после созвона.",
+   "Извини, у меня сегодня интернет немного тормозит.",
+   "Есть пока вопросы?",
+   "Наверное, стоит обсудить бюджет с Анной.",
+   "Понятно, спасибо, что объяснил.",
+   "Хорошо, значит следующий шаг —",
+   "протестировать всё на стейджинге.",
+   "Отлично, тогда до завтра, пока!"
+  ]
+ },
+ "share_indicators": [
+  "is sharing (your screen|your entire screen|a window|this tab|an application)",
+  "(показывает|демонстрирует|транслирует|открыт доступ к)\\s+(ваш\\w*\\s+|весь\\s+)?(экран|окно|вкладк)",
+  "sharing indicator|индикатор (совместного|общего) доступа",
+  "^zoom_share|^as_toolbar$|screen share toolbar|zoom share",
+  "you are (screen )?sharing|you're presenting|вы (показываете|демонстрируете) (свой )?экран"
+ ],
+ "questions": {
+  "ru": {
+   "strong": [
+    "почему",
+    "зачем",
+    "сколько",
+    "кто",
+    "куда",
+    "откуда",
+    "чей",
+    "чья",
+    "чьё",
+    "чьи",
+    "разве",
+    "неужели",
+    "какой",
+    "какая",
+    "какое",
+    "какие",
+    "каким",
+    "какую",
+    "каков",
+    "отчего",
+    "доколе"
+   ],
+   "weak": [
+    "как",
+    "что",
+    "когда",
+    "где",
+    "чем",
+    "чего",
+    "кому",
+    "кого"
+   ],
+   "particles": [
+    "ли"
+   ],
+   "particle_words": 3,
+   "particle_endings": [
+    "не так ли"
+   ]
+  },
+  "en": {
+   "strong": [
+    "why",
+    "which",
+    "whose",
+    "whom"
+   ],
+   "weak": [
+    "what",
+    "how",
+    "when",
+    "where",
+    "who"
+   ],
+   "auxiliaries": [
+    "do",
+    "does",
+    "did",
+    "is",
+    "are",
+    "was",
+    "were",
+    "can",
+    "could",
+    "will",
+    "would",
+    "should",
+    "shall",
+    "have",
+    "has",
+    "had",
+    "may",
+    "might",
+    "must",
+    "isn't",
+    "aren't",
+    "don't",
+    "doesn't",
+    "didn't",
+    "can't",
+    "won't",
+    "wouldn't",
+    "shouldn't",
+    "haven't",
+    "hasn't"
+   ]
+  },
+  "es": {
+   "openers": [
+    "qué",
+    "por qué",
+    "cómo",
+    "cuándo",
+    "dónde",
+    "quién",
+    "quiénes",
+    "cuál",
+    "cuánto",
+    "cuánta"
+   ],
+   "opening_mark": "¿"
+  },
+  "de": {
+   "strong": [
+    "warum",
+    "wieso",
+    "weshalb",
+    "wie",
+    "wann",
+    "wo",
+    "wer",
+    "was",
+    "welche",
+    "welcher",
+    "wohin",
+    "woher"
+   ]
+  },
+  "fr": {
+   "openers": [
+    "pourquoi",
+    "comment",
+    "quand",
+    "où",
+    "qui",
+    "quoi",
+    "quel",
+    "quelle",
+    "combien",
+    "est-ce que"
+   ]
+  },
+  "tags": [
+   "да",
+   "правда",
+   "верно",
+   "нет",
+   "так",
+   "ведь",
+   "right",
+   "isn't it",
+   "don't you",
+   "aren't you",
+   "okay",
+   "ok",
+   "no",
+   "yes",
+   "correct",
+   "¿no",
+   "n'est-ce pas",
+   "oder",
+   "nicht wahr"
+  ],
+  "same_rules": {
+   "uk": "ru",
+   "be": "ru"
+  }
+ }
+}
