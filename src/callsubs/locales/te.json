@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "మాట్లాడేవారు మారిన చోట రంగు గుర్తు",
  "To name a speaker, click their name (“Voice N”) in the session text.": "మాట్లాడేవారికి పేరు పెట్టడానికి సెషన్ పాఠ్యంలో వారి పేరుపై (“స్వరం N”) క్లిక్ చేయండి.",
  "Connected": "అనుసంధానమైంది",
- "Failed": "విఫలమైంది"
+ "Failed": "విఫలమైంది",
+ "Claude console": "Claude కన్సోల్",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "మీకు ఏం కావాలో చెప్పండి — Claude అన్నీ సెట్ చేసి ఆన్ చేస్తుంది. ఉదా: “స్నేహితుడితో ఇంగ్లీష్ సినిమా చూస్తున్నాం: నాకు తెలుగు ఉపశీర్షికలు, అతనికి ప్రసార విండోలో స్పానిష్”.",
+ "What should I set up?": "ఏమి సెట్ చేయాలి?",
+ "Send": "పంపు",
+ "Undo": "రద్దుచేయి",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude మీ అభ్యర్థన, ప్రస్తుత సెట్టింగ్‌లను మాత్రమే పొందుతుంది — మీ మాటలు లేదా కీలను కాదు. ఇది మీ claude CLI లేదా Anthropic API కీ ద్వారా నడుస్తుంది.",
+ "You": "మీరు",
+ "Claude is thinking…": "Claude ఆలోచిస్తోంది…",
+ "action": "చర్య",
+ "Not applied.": "వర్తింపజేయలేదు.",
+ "These changes need your confirmation:": "ఈ మార్పులకు మీ నిర్ధారణ అవసరం:",
+ "Applied.": "వర్తింపజేయబడింది.",
+ "The previous settings are back.": "మునుపటి సెట్టింగ్‌లు తిరిగి వచ్చాయి."
 }

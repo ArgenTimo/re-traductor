@@ -328,6 +328,7 @@ class Panel(QMainWindow):
         self.setCentralWidget(root)
         for name, icon, build in [
             ("Home", "go-home", self._page_home),
+            ("Claude console", "utilities-terminal", self._page_console),
             ("Session text", "text-x-generic", self._page_text),
             ("Input & output", "media-playlist-shuffle", self._page_lanes),
             ("Appearance", "preferences-desktop-theme", self._page_look),
@@ -1415,6 +1416,12 @@ class Panel(QMainWindow):
         v.addWidget(k)
         v.addStretch(1)
         return w
+
+    def _page_console(self) -> QWidget:
+        from callsubs.gui.console_page import ConsolePage
+
+        self.console = ConsolePage(self, self.tr_)
+        return self.console
 
     def _page_log(self) -> QWidget:
         t = self.tr_

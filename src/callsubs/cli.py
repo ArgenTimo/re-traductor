@@ -86,6 +86,17 @@ def gui(config: ConfigOpt = None, verbose: VerboseOpt = False) -> None:
     raise typer.Exit(run_panel(config))
 
 
+def _ctl_quiet(msg: dict[str, Any]) -> dict[str, Any] | None:
+    """The running session's answer, or None if there is none (no error output)."""
+    from callsubs.ipc import ControlError, control_request
+
+    try:
+        reply = control_request(msg)
+    except ControlError:
+        return None
+    return reply if reply.get("ok", False) else None
+
+
 def _ctl(msg: dict[str, Any]) -> None:
     from callsubs.ipc import ControlError, control_request
 
@@ -470,4 +481,64 @@ def sessions_export(
     else:
         out.write_text(body, encoding="utf-8")
         print(f"→ {out}")
+
+
+@app.command()
+def ask(
+    request: Annotated[str, typer.Argument(help="what you want, in your own words")],
+    yes: Annotated[bool, typer.Option("--yes", "-y", help="apply without asking (also sound interception, "
+                                                          "saving speech, cloud services)")] = False,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="only show what would change")] = False,
+    config: Annotated[Path | None, typer.Option(help="config file")] = None,
+) -> None:
+    """Claude console: say what you want; Claude changes the settings (and a running session) for you."""
+    import asyncio
+
+    from callsubs import agent
+    from callsubs.config import save_config
+
+    cfg = load_config(config)
+    try:
+        res = asyncio.run(agent.ask(request, cfg))
+    except agent.AgentError as e:
+        print(f"Claude console: {e}", file=sys.stderr)
+        raise typer.Exit(1) from e
+    print(res.plan.reply)
+    for line in agent.describe(res.changes):
+        print("  " + line)
+    for a in res.plan.actions:
+        print(f"  action: {a['name']} {json.dumps(a['args']) if a['args'] else ''}".rstrip())
+    if dry_run or (not res.changes and not res.plan.actions):
+        return
+    if res.sensitive and not yes:
+        print("Needs your confirmation:\n  " + "\n  ".join(res.sensitive))
+        if not typer.confirm("Apply?", default=False):
+            raise typer.Exit(1)
+    if res.changes:
+        print(f"→ {save_config(res.config, config)}")
+        _ctl_quiet({"cmd": "reload"})
+    for a in res.plan.actions:
+        _run_action(a)
+
+
+def _run_action(a: dict[str, Any]) -> None:
+    """Actions of the Claude console from the terminal: through the running session's control socket."""
+    name, args = a["name"], a.get("args") or {}
+    msg = {"subtitles_on": {"cmd": "resume"}, "subtitles_off": {"cmd": "pause"},
+           "broadcast_on": {"cmd": "broadcast", "arg": "on"}, "broadcast_off": {"cmd": "broadcast", "arg": "off"},
+           "share_mode_on": {"cmd": "share_mode", "arg": "on"}, "share_mode_off": {"cmd": "share_mode", "arg": "off"},
+           "move_mode_on": {"cmd": "move_mode", "arg": "on"}, "move_mode_off": {"cmd": "move_mode", "arg": "off"},
+           "preview": {"cmd": "preview"}, "dub_test": {"cmd": "dub_test", "lane": args.get("lane", "incoming")},
+           }.get(name)
+    if msg is not None:
+        if name == "subtitles_on" and _ctl_quiet({"cmd": "status"}) is None:
+            print("  subtitles_on: start them with `callsubs start` or the switch in the panel")
+            return
+        _ctl_quiet(msg)
+    elif name == "download_model":
+        from callsubs import models
+
+        models.download(str(args.get("name")))
+    elif name == "apply_recommended":
+        print("  apply_recommended: in the panel → System → Apply the recommended settings")
 

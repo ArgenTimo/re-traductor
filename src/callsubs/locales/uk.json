@@ -230,7 +230,7 @@
  "Original sound, %": "Оригінальний звук, %",
  "Program (text on stdin, WAV on stdout)": "Програма (текст на stdin, WAV на stdout)",
  "Listen": "Прослухати",
- "Downloading {name}…": "Завантажую {name}…",
+ "Downloading {name}…": "Завантажується {name}…",
  "Local voice for the language (Piper)": "Локальний голос для мови (Piper)",
  "Piper voice chosen below": "Голос Piper, вибраний нижче",
  "External program (text in, WAV out)": "Зовнішня програма (текст → WAV)",
@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "Кольорова позначка там, де змінився мовець",
  "To name a speaker, click their name (“Voice N”) in the session text.": "Щоб дати ім'я, натисніть на ім'я мовця («Голос N») у тексті сесії.",
  "Connected": "Підключено",
- "Failed": "Не вдалося"
+ "Failed": "Не вдалося",
+ "Claude console": "Консоль Claude",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "Скажіть, що вам потрібно, — Claude усе налаштує й увімкне. Наприклад: «дивимося з другом фільм англійською: мені субтитри українською, йому іспанською у вікні трансляції».",
+ "What should I set up?": "Що налаштувати?",
+ "Send": "Надіслати",
+ "Undo": "Скасувати",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude отримує ваш запит і поточні налаштування — ніколи не мовлення чи ключі. Працює через ваш claude CLI або ваш ключ Anthropic API.",
+ "You": "Ви",
+ "Claude is thinking…": "Claude думає…",
+ "action": "дія",
+ "Not applied.": "Не застосовано.",
+ "These changes need your confirmation:": "Ці зміни потребують вашого підтвердження:",
+ "Applied.": "Застосовано.",
+ "The previous settings are back.": "Попередні налаштування повернено."
 }

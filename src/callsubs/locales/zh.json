@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "在说话人变化处显示彩色标记",
  "To name a speaker, click their name (“Voice N”) in the session text.": "要为说话人命名，请在会话文本中点击其名称（“声音 N”）。",
  "Connected": "已连接",
- "Failed": "失败"
+ "Failed": "失败",
+ "Claude console": "Claude 控制台",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "说出您想要的，Claude 会全部设置好并开启。例如：“和朋友看英文电影：我看中文字幕，他在广播窗口看西班牙语字幕”。",
+ "What should I set up?": "要设置什么？",
+ "Send": "发送",
+ "Undo": "撤销",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude 只接收您的请求和当前设置——绝不接收您的语音或密钥。通过您自己的 claude CLI 或 Anthropic API 密钥运行。",
+ "You": "您",
+ "Claude is thinking…": "Claude 正在思考…",
+ "action": "操作",
+ "Not applied.": "未应用。",
+ "These changes need your confirmation:": "以下更改需要您确认：",
+ "Applied.": "已应用。",
+ "The previous settings are back.": "已恢复之前的设置。"
 }

@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "যেখানে বক্তা বদলায় সেখানে রঙিন চিহ্ন",
  "To name a speaker, click their name (“Voice N”) in the session text.": "বক্তার নাম দিতে সেশনের লেখায় তাঁর নামে (“কণ্ঠ N”) ক্লিক করুন।",
  "Connected": "সংযুক্ত",
- "Failed": "ব্যর্থ"
+ "Failed": "ব্যর্থ",
+ "Claude console": "Claude কনসোল",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "কী চান বলুন — Claude সব সাজিয়ে চালু করে দেবে। যেমন: “বন্ধুর সঙ্গে ইংরেজি সিনেমা দেখছি: আমার জন্য বাংলা সাবটাইটেল, ওর জন্য সম্প্রচার উইন্ডোতে স্প্যানিশ”।",
+ "What should I set up?": "কী সেট করব?",
+ "Send": "পাঠান",
+ "Undo": "পূর্বাবস্থায় ফেরান",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude আপনার অনুরোধ ও বর্তমান সেটিংস পায় — কখনও আপনার কথা বা কী নয়। এটি আপনার নিজের claude CLI বা Anthropic API কী দিয়ে চলে।",
+ "You": "আপনি",
+ "Claude is thinking…": "Claude ভাবছে…",
+ "action": "কাজ",
+ "Not applied.": "প্রয়োগ করা হয়নি।",
+ "These changes need your confirmation:": "এই পরিবর্তনগুলোর জন্য আপনার নিশ্চিতকরণ দরকার:",
+ "Applied.": "প্রয়োগ করা হয়েছে।",
+ "The previous settings are back.": "আগের সেটিংস ফিরিয়ে আনা হয়েছে।"
 }

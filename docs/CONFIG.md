@@ -17,6 +17,7 @@ callsubs ctl hide-all [on|off|toggle]     # спрятать все оверле
 callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl move-mode [on|off|toggle]    # перетаскивать субтитры мышью; положение запоминается (DL-47)
+callsubs ask "что хочу" [--dry-run] [-y]      # консоль Claude: Claude меняет настройки и включает нужное (DL-89)
 callsubs sessions list                      # сохранённые сессии (session.save_transcript), новые сверху (DL-87)
 callsubs sessions export [ID|latest] -f srt|vtt|txt|md [--lane incoming|outgoing|all]
                          [--text translation|original|both] [--no-speakers] [-o файл]   # субтитры или текст разговора
@@ -231,6 +232,9 @@ move = "<Ctrl><Alt>m"        # режим перемещения субтитр�
 [ui]                         # панель управления
 language = "auto"            # auto (мой язык session.mine, если он есть в интерфейсе, иначе en) | код из 24 (DL-79):
                              # en zh hi es fr ar bn pt ru ur id de ja mr te tr ta vi ko it fa uk be pl
+assistant_engine = "auto"    # консоль Claude (DL-89): auto (claude CLI, если установлен, иначе API с ключом) | claude-cli | claude-api
+assistant_model_cli = "sonnet"
+assistant_model_api = "claude-sonnet-5-5"
 keep_warm_min = 10.0         # после выключения свитчером модели держатся в памяти столько минут (мгновенное включение)
 startup_notice = true        # показывать ход подготовки на экране, там где появятся субтитры (DL-44)
 close_to_tray = true         # закрытие окна не выключает субтитры (значок в трее)

@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "화자가 바뀌는 곳에 색 표시",
  "To name a speaker, click their name (“Voice N”) in the session text.": "화자 이름을 지정하려면 세션 텍스트에서 이름(“음성 N”)을 클릭하세요.",
  "Connected": "연결됨",
- "Failed": "실패"
+ "Failed": "실패",
+ "Claude console": "Claude 콘솔",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "원하는 것을 말하면 Claude가 모두 설정하고 켭니다. 예: “친구와 영어 영화를 본다: 나는 한국어 자막, 친구는 방송 창에서 스페인어 자막”.",
+ "What should I set up?": "무엇을 설정할까요?",
+ "Send": "보내기",
+ "Undo": "실행 취소",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude는 요청과 현재 설정만 받으며, 음성이나 키는 절대 받지 않습니다. 사용자의 claude CLI 또는 Anthropic API 키로 실행됩니다.",
+ "You": "나",
+ "Claude is thinking…": "Claude가 생각 중입니다…",
+ "action": "작업",
+ "Not applied.": "적용하지 않았습니다.",
+ "These changes need your confirmation:": "다음 변경에는 확인이 필요합니다:",
+ "Applied.": "적용했습니다.",
+ "The previous settings are back.": "이전 설정으로 되돌렸습니다."
 }

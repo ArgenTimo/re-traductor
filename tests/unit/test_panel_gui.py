@@ -34,7 +34,7 @@ def panel(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_builds_all_pages_in_a_translated_interface(panel: Any) -> None:
-    assert panel.pages.count() == panel.nav.count() == 16
+    assert panel.pages.count() == panel.nav.count() == 17
     assert panel.nav.item(0).text() == Tr("ru")("Home")
     panel.poll()  # no core running
     assert panel.core.state == "off" and not panel.switch.isChecked()
@@ -238,3 +238,24 @@ def test_status_icons_are_drawn_not_characters(panel: Any) -> None:
     assert kinds == ["done", "error", "warning"] and all(not icon.pixmap().isNull() for _r, icon, _t in sl.rows[:3])
     assert all(ch not in text.text() for _r, _i, text in sl.rows for ch in "✓✕⚠●")
     assert "■" not in panel._legend()
+
+
+@pytest.mark.gui
+def test_claude_console_applies_confirms_and_undoes(panel: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs import agent
+    from callsubs.gui.console_page import ConsolePage
+
+    page = ConsolePage(panel, panel.tr_)
+    monkeypatch.setattr(panel, "_switch_settings", lambda cfg: setattr(panel, "cfg", cfg))
+    asked: list[list[str]] = []
+    monkeypatch.setattr(page, "_confirm", lambda items: asked.append(items) or False)
+    new, changes = agent.apply_plan(panel.cfg, agent.Plan(set={"dub.incoming.enabled": True}))
+    res = agent.Result(agent.Plan("Dubbing on."), new, changes, agent.sensitive(changes, []))
+    page._done(res)  # sensitive and refused: nothing changes
+    assert asked and panel.cfg.dub.incoming.enabled is False
+    new, changes = agent.apply_plan(panel.cfg, agent.Plan(set={"speakers.style": "text"}))
+    before = panel.cfg
+    page._done(agent.Result(agent.Plan("Set."), new, changes, []))
+    assert panel.cfg.speakers.style == "text" and page.undo_btn.isEnabled()
+    page.undo()
+    assert panel.cfg.speakers.style == before.speakers.style and "Claude" in page.log.toPlainText()

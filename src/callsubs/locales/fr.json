@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "Un repère coloré là où l'orateur change",
  "To name a speaker, click their name (“Voice N”) in the session text.": "Pour nommer un orateur, cliquez sur son nom (« Voix N ») dans le texte de la session.",
  "Connected": "Connecté",
- "Failed": "Échec"
+ "Failed": "Échec",
+ "Claude console": "Console Claude",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "Dites ce que vous voulez — Claude configure et active tout. Par exemple : « on regarde un film en anglais avec un ami : sous-titres en français pour moi, en espagnol pour lui dans la fenêtre de diffusion ».",
+ "What should I set up?": "Que dois-je configurer ?",
+ "Send": "Envoyer",
+ "Undo": "Annuler",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude reçoit votre demande et les réglages actuels — jamais votre voix ni vos clés. Il passe par votre propre CLI claude ou votre clé API Anthropic.",
+ "You": "Vous",
+ "Claude is thinking…": "Claude réfléchit…",
+ "action": "action",
+ "Not applied.": "Non appliqué.",
+ "These changes need your confirmation:": "Ces changements demandent votre confirmation :",
+ "Applied.": "Appliqué.",
+ "The previous settings are back.": "Les réglages précédents sont rétablis."
 }

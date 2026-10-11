@@ -230,7 +230,7 @@
  "Original sound, %": "صدای اصلی، %",
  "Program (text on stdin, WAV on stdout)": "برنامه (متن روی stdin، WAV روی stdout)",
  "Listen": "گوش دادن",
- "Downloading {name}…": "در حال دانلود {name}…",
+ "Downloading {name}…": "در حال بارگیری {name}…",
  "Local voice for the language (Piper)": "صدای محلی برای زبان (Piper)",
  "Piper voice chosen below": "صدای Piper انتخاب‌شده در پایین",
  "External program (text in, WAV out)": "برنامه بیرونی (متن ورودی، WAV خروجی)",
@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "نشانهٔ رنگی جایی که گوینده عوض می‌شود",
  "To name a speaker, click their name (“Voice N”) in the session text.": "برای نام‌گذاری گوینده، روی نام او («صدای N») در متن جلسه کلیک کنید.",
  "Connected": "متصل شد",
- "Failed": "ناموفق"
+ "Failed": "ناموفق",
+ "Claude console": "کنسول Claude",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "بگویید چه می‌خواهید — Claude همه‌چیز را تنظیم و روشن می‌کند. مثلاً: «با دوستم فیلم انگلیسی می‌بینیم: برای من زیرنویس فارسی، برای او اسپانیایی در پنجرهٔ پخش».",
+ "What should I set up?": "چه چیزی را تنظیم کنم؟",
+ "Send": "ارسال",
+ "Undo": "واگرد",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude فقط درخواست شما و تنظیمات فعلی را دریافت می‌کند — هرگز گفتار یا کلیدهای شما را نه. از طریق claude CLI خودتان یا کلید Anthropic API شما کار می‌کند.",
+ "You": "شما",
+ "Claude is thinking…": "Claude در حال فکر کردن است…",
+ "action": "اقدام",
+ "Not applied.": "اعمال نشد.",
+ "These changes need your confirmation:": "این تغییرات به تأیید شما نیاز دارند:",
+ "Applied.": "اعمال شد.",
+ "The previous settings are back.": "تنظیمات قبلی بازگردانده شد."
 }

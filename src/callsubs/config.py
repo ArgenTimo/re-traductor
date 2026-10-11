@@ -534,6 +534,10 @@ class UiConfig(_Section):
     # interface language (DL-79): auto = my language (session.mine) if the interface has it, else English;
     # or a code from callsubs.i18n.LANGUAGES (24 languages)
     language: str = "auto"
+    # Claude console (DL-89): auto = the official claude CLI if installed, else the Anthropic API with a key
+    assistant_engine: Literal["auto", "claude-cli", "claude-api"] = "auto"
+    assistant_model_cli: str = "sonnet"  # model alias for `claude -p`
+    assistant_model_api: str = "claude-sonnet-5-5"  # model for the API
     keep_warm_min: float = Field(10.0, ge=0.0)  # switched off: models stay loaded this long (fast re-start)
     startup_notice: bool = True  # show start-up progress on screen where the subtitles appear
     close_to_tray: bool = True  # closing the panel window keeps subtitles running (tray icon)

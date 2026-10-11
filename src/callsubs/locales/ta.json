@@ -230,7 +230,7 @@
  "Original sound, %": "மூல ஒலி, %",
  "Program (text on stdin, WAV on stdout)": "நிரல் (stdin இல் உரை, stdout இல் WAV)",
  "Listen": "கேள்",
- "Downloading {name}…": "{name} பதிவிறக்குகிறது…",
+ "Downloading {name}…": "{name} பதிவிறக்கப்படுகிறது…",
  "Local voice for the language (Piper)": "மொழிக்கான உள்ளூர் குரல் (Piper)",
  "Piper voice chosen below": "கீழே தேர்ந்த Piper குரல்",
  "External program (text in, WAV out)": "வெளிப்புற நிரல் (உரை உள்ளீடு, WAV வெளியீடு)",
@@ -459,5 +459,18 @@
  "A coloured marker where the speaker changes": "பேசுபவர் மாறும் இடத்தில் வண்ணக் குறி",
  "To name a speaker, click their name (“Voice N”) in the session text.": "பேசுபவருக்குப் பெயரிட, அமர்வு உரையில் அவரது பெயரை (“குரல் N”) கிளிக் செய்யவும்.",
  "Connected": "இணைக்கப்பட்டது",
- "Failed": "தோல்வி"
+ "Failed": "தோல்வி",
+ "Claude console": "Claude கன்சோல்",
+ "Say what you want — Claude sets everything up and switches it on. For example: “we watch an English film with a friend: subtitles in Russian for me, in Spanish for him in the broadcast window”.": "உங்களுக்கு என்ன வேண்டும் என்று சொல்லுங்கள் — Claude அனைத்தையும் அமைத்து இயக்கும். எ.கா.: “நண்பருடன் ஆங்கிலப் படம் பார்க்கிறோம்: எனக்குத் தமிழ் வசனங்கள், அவருக்கு ஒளிபரப்புச் சாளரத்தில் ஸ்பானிஷ்”.",
+ "What should I set up?": "எதை அமைக்க வேண்டும்?",
+ "Send": "அனுப்பு",
+ "Undo": "செயல்தவிர்",
+ "Claude receives your request and the current settings — never your speech or keys. It runs through your own claude CLI or your Anthropic API key.": "Claude உங்கள் கோரிக்கையையும் தற்போதைய அமைப்புகளையும் மட்டுமே பெறும் — உங்கள் பேச்சையோ சாவிகளையோ ஒருபோதும் இல்லை. உங்கள் claude CLI அல்லது Anthropic API சாவி மூலம் இயங்கும்.",
+ "You": "நீங்கள்",
+ "Claude is thinking…": "Claude யோசிக்கிறது…",
+ "action": "செயல்",
+ "Not applied.": "பயன்படுத்தப்படவில்லை.",
+ "These changes need your confirmation:": "இந்த மாற்றங்களுக்கு உங்கள் உறுதிப்படுத்தல் தேவை:",
+ "Applied.": "பயன்படுத்தப்பட்டது.",
+ "The previous settings are back.": "முந்தைய அமைப்புகள் மீட்டமைக்கப்பட்டன."
 }
