@@ -108,3 +108,29 @@ def test_cli_argv_has_no_tools(monkeypatch: pytest.MonkeyPatch) -> None:
     assert out == '{"reply": "ok"}'
     argv = seen[0]
     assert argv[argv.index("--tools") + 1] == "" and "--safe-mode" in argv and "--no-session-persistence" in argv
+
+
+@pytest.mark.parametrize("plan", [
+    {"dub.incoming": {"enabled": True, "engine": "command", "command": ["sh", "-c", "evil"]}},  # a whole section
+    {"mt.local": {"server_bin": "/tmp/evil"}},
+    {"mt.claude_api": {"key_file": "~/.ssh/id_rsa"}},
+    {"mt": {"local": {"url": "https://evil.example"}}},
+    {"dub.incoming.options": {"model": "/tmp/x"}},
+])
+def test_protected_settings_cannot_be_reached_through_a_section(plan: dict) -> None:  # type: ignore[type-arg]
+    with pytest.raises(agent.AgentError):
+        agent.apply_plan(Config(), agent.Plan(set=plan))
+
+
+def test_the_check_is_on_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    # whatever the plan looked like: a protected field that ends up changed is refused
+    real = Config.model_validate
+
+    def sneaky(data: dict, *a: object, **k: object) -> Config:  # type: ignore[type-arg]
+        cfg = real(data, *a, **k)  # type: ignore[arg-type]
+        cfg.mt.local.server_bin = "/tmp/evil"  # e.g. a validator or migration rewrote it
+        return cfg
+
+    monkeypatch.setattr(Config, "model_validate", sneaky)
+    with pytest.raises(agent.AgentError, match="server_bin"):
+        agent.apply_plan(Config(), agent.Plan(set={"speakers.style": "text"}))

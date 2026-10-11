@@ -213,7 +213,7 @@ def parse_plan(text: str) -> Plan:
 def _flat(d: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     out: dict[str, Any] = {}
     for k, v in d.items():
-        if isinstance(v, dict) and k not in ("options",):
+        if isinstance(v, dict) and v:
             out.update(_flat(v, f"{prefix}{k}."))
         else:
             out[f"{prefix}{k}"] = v
@@ -236,6 +236,10 @@ def apply_plan(cfg: Config, plan: Plan) -> tuple[Config, list[tuple[str, Any, An
                 raise AgentError(f"unknown setting {path!r}")
         if not isinstance(cur, dict) or parts[-1] not in cur:
             raise AgentError(f"unknown setting {path!r}")
+        if isinstance(cur[parts[-1]], dict) or isinstance(value, dict):
+            # only single settings, never a whole section at once: a section would carry fields that the
+            # path check above does not see (security review)
+            raise AgentError(f"{path!r} is a group of settings: set its fields one by one")
         cur[parts[-1]] = value
     try:
         new = Config.model_validate(data)
@@ -244,6 +248,10 @@ def apply_plan(cfg: Config, plan: Plan) -> tuple[Config, list[tuple[str, Any, An
     before, after = _flat(current(cfg)), _flat(current(new))
     changes = [(k, before.get(k), after.get(k)) for k in sorted(set(before) | set(after))
                if before.get(k) != after.get(k)]
+    # the authoritative check: on what actually changed after validation, whatever the plan looked like
+    refused = [why for k, _old, new_value in changes if (why := protected(k, new_value))]
+    if refused:
+        raise AgentError("; ".join(refused))
     return new, changes
 
 
