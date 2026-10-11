@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import asyncio
 import shutil
-import sys
 import tempfile
 import threading
 from collections.abc import Callable
@@ -29,6 +28,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from callsubs import proc
 from callsubs.config import Config
 from callsubs.gui.widgets import BAD, MUTED, OK, Card
 
@@ -253,7 +253,7 @@ class CalibrationPage(QWidget):
                 wav = Path(tmp) / "sample.wav"
                 wav.write_bytes(wav_bytes(pcm, rate))
                 p = await asyncio.create_subprocess_exec(
-                    sys.executable, "-m", "callsubs", "transcribe", str(wav), "--lang", lang,
+                    *proc.module_argv("callsubs", "transcribe", str(wav), "--lang", lang),
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
                 out, _ = await p.communicate()
             text = out.decode(errors="replace").strip().splitlines()[-1] if out.strip() else ""

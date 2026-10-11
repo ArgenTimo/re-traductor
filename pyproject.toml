@@ -17,8 +17,8 @@ dependencies = [
     "sherpa-onnx>=1.13.4",
     "sherpa-onnx-core>=1.13.4",
     "anthropic>=0.40",
-    "dbus-fast>=2.21",
-    "python-xlib>=0.33",
+    "dbus-fast>=2.21; sys_platform == 'linux'",
+    "python-xlib>=0.33; sys_platform == 'linux'",
     "PySide6-Essentials>=6.7",
     "soundfile>=0.12",
 ]

@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import contextlib
 import subprocess
-import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any
 
-from callsubs import paths
+from callsubs import paths, proc
 from callsubs.ipc import ControlError, control_request
 
 Request = Callable[[dict[str, Any], float], dict[str, Any]]
@@ -69,7 +68,7 @@ class CoreController:
     # ---------------------------------------------------------------- process
 
     def argv(self) -> list[str]:
-        argv = [sys.executable, "-m", "callsubs", "start", "--no-tray"]
+        argv = proc.module_argv("callsubs", "start", "--no-tray")
         if self.config_path is not None:
             argv += ["--config", str(self.config_path)]
         return argv
@@ -80,7 +79,8 @@ class CoreController:
         log = _open_log()
         try:
             return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                    start_new_session=False, env={**os.environ, **self._env} if self._env else None)
+                                    start_new_session=False, **proc.no_console(),
+                                    env={**os.environ, **self._env} if self._env else None)
         finally:
             log.close()
 

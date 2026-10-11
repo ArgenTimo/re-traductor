@@ -13,7 +13,7 @@ import json
 
 import httpx
 
-from callsubs.models import LLAMA_TAG, PINNED_LOCK, REGISTRY
+from callsubs.models import LLAMA_ASSETS, LLAMA_TAG, PINNED_LOCK, REGISTRY, llama_asset
 
 
 def main() -> None:
@@ -24,11 +24,11 @@ def main() -> None:
                 rel = c.get(f"https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/{LLAMA_TAG}").json()
                 digests = {a["name"]: a.get("digest", "") for a in rel["assets"]}
                 entry = {}
-                for variant, asset in (("cpu", f"llama-{LLAMA_TAG}-bin-ubuntu-x64.tar.gz"),
-                                       ("vulkan", f"llama-{LLAMA_TAG}-bin-ubuntu-vulkan-x64.tar.gz")):
+                for system, variant in LLAMA_ASSETS:
+                    asset, key = llama_asset(variant, system)
                     d = digests[asset]
                     assert d.startswith("sha256:"), asset
-                    entry[f"llama-{LLAMA_TAG}-{variant}.tar.gz"] = d.removeprefix("sha256:")
+                    entry[key] = d.removeprefix("sha256:")
                 lock[spec.name] = entry
                 continue
             assert spec.repo

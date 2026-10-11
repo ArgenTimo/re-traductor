@@ -13,7 +13,11 @@
  },
  "llama-server": {
   "llama-b11524-cpu.tar.gz": "2f44f8e794a9e6290bacb2b811e6a83019a106c057473682aeeb445bd49c5083",
-  "llama-b11524-vulkan.tar.gz": "d21528ff90e49e14ad216868ba3a8fd20e4c83d82c69bec4b20317f6e16a864c"
+  "llama-b11524-vulkan.tar.gz": "d21528ff90e49e14ad216868ba3a8fd20e4c83d82c69bec4b20317f6e16a864c",
+  "llama-b11524-win-cpu.zip": "66aae07a0a7e37028adbc391ade7efc9693b2015c3d31ffb19fc3c8bfa8787ae",
+  "llama-b11524-win-vulkan.zip": "23cd9492275dcf653da6c72be755c5bb5af63c261c79943da71920a9c181ccf1",
+  "llama-b11524-macos-arm64.tar.gz": "726e586ce19199f71f00a743c7baae737da9b2c7b1a2402b9661c2ce66d87ca3",
+  "llama-b11524-macos-x64.tar.gz": "adc7e3abcf980abfda849039cb6001ddc2066c2a5f42f6b2d40dd8ac7bc17329"
  },
  "nemotron-3.5-160ms-fp32": {
   "decoder.onnx": "f9c59ee6fa130bc2ba349dbcbba7c74a4a960a98d4196295ba4e8e5d6bde6b68",

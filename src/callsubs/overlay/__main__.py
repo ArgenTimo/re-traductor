@@ -80,6 +80,9 @@ def main() -> int:
     ap.add_argument("--backend", default="auto", choices=["auto", "layershell", "x11"])
     ap.add_argument("--socket", type=Path, default=None)
     args = ap.parse_args()
+    from callsubs.proc import exit_with_parent
+
+    exit_with_parent()  # macOS has no parent-death signal
     sock = args.socket or paths.overlay_socket()
     backend, reason = choose_backend(args.backend)
     print(f"callsubs overlay: backend={backend} ({reason})", file=sys.stderr, flush=True)
@@ -87,8 +90,10 @@ def main() -> int:
         lib = find_layer_shell_lib()
         if lib and LIB not in os.environ.get("LD_PRELOAD", ""):
             env = {**os.environ, "LD_PRELOAD": f"{lib} {os.environ.get('LD_PRELOAD', '')}".strip()}
-            os.execve(sys.executable, [sys.executable, "-m", "callsubs.overlay", "--backend", "layershell",
-                                       "--socket", str(sock)], env)
+            from callsubs.proc import module_argv
+
+            argv = module_argv("callsubs.overlay", "--backend", "layershell", "--socket", str(sock))
+            os.execve(argv[0], argv, env)
         from callsubs.overlay import layershell_gtk
 
         if not layershell_gtk.supported():

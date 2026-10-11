@@ -161,7 +161,7 @@ class App:
         await self.overlay_server.start()
         if self.want_overlay:
             self._spawn_child("overlay", self.overlay_cmd or [
-                sys.executable, "-m", "callsubs.overlay", "--backend", self.cfg.overlay.backend,
+                *proc.module_argv("callsubs.overlay"), "--backend", self.cfg.overlay.backend,
                 "--socket", str(self.overlay_server.path)])
         st = self.startup
         enabled = [ln for ln in LANES if self.cfg.lane_enabled(ln)]
@@ -379,7 +379,7 @@ class App:
         assert self.router is not None
         with contextlib.suppress(OSError):
             await asyncio.create_subprocess_exec(
-                sys.executable, "-m", "callsubs.audio.guard", "--pid", str(os.getpid()),
+                *proc.module_argv("callsubs.audio.guard"), "--pid", str(os.getpid()),
                 "--state", str(self.router.path), stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
 
@@ -409,7 +409,7 @@ class App:
             self.phrase_audio = {ln: PhraseAudio() for ln in self.lanes}
         self._setup_speakers()
         if self.want_tray:
-            self._spawn_child("tray", [sys.executable, "-m", "callsubs.tray"], restart=False)
+            self._spawn_child("tray", proc.module_argv("callsubs.tray"), restart=False)
         for ln, lane in self.lanes.items():
             self._tasks += [
                 asyncio.create_task(lane.capture.run(), name=f"capture-{ln}"),
@@ -1179,10 +1179,14 @@ class App:
 
 
 async def amain(cfg: Config, config_path: Path | None = None, tray: bool = True) -> int:
+    proc.kill_children_with_me()  # Windows: no orphans even if the core is killed
     app = App(cfg, tray=tray, config_path=config_path)
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, app.stop_event.set)
+        try:
+            loop.add_signal_handler(sig, app.stop_event.set)
+        except (NotImplementedError, RuntimeError):  # Windows: the panel stops the core over the socket
+            signal.signal(sig, lambda *_: loop.call_soon_threadsafe(app.stop_event.set))
     try:
         await app.setup()
         await app.start()

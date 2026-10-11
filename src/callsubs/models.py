@@ -13,6 +13,7 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 from collections.abc import Callable
@@ -226,8 +227,7 @@ REGISTRY: dict[str, ModelSpec] = {
         ModelSpec(
             name="llama-server",
             kind="bin",
-            url=f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/"
-            f"llama-{LLAMA_TAG}-bin-ubuntu-{{variant}}x64.tar.gz",
+            url=f"https://github.com/ggml-org/llama.cpp/releases/download/{LLAMA_TAG}/{{asset}}",
             files=("llama-server",),
             size_mb=31,
             license="MIT",
@@ -491,44 +491,92 @@ def _llama_root() -> Path:
     return paths.bin_dir() / "llama.cpp"
 
 
+def _exe(name: str) -> str:
+    return f"{name}.exe" if sys.platform == "win32" else name
+
+
+# (system, variant) → the release asset of LLAMA_TAG; the lock key is "llama-<tag>-<variant>.<ext>"
+LLAMA_ASSETS = {
+    ("linux", "cpu"): "llama-{tag}-bin-ubuntu-x64.tar.gz",
+    ("linux", "vulkan"): "llama-{tag}-bin-ubuntu-vulkan-x64.tar.gz",
+    ("win32", "win-cpu"): "llama-{tag}-bin-win-cpu-x64.zip",
+    ("win32", "win-vulkan"): "llama-{tag}-bin-win-vulkan-x64.zip",  # any GPU vendor
+    ("darwin", "macos-arm64"): "llama-{tag}-bin-macos-arm64.tar.gz",  # Metal built in
+    ("darwin", "macos-x64"): "llama-{tag}-bin-macos-x64.tar.gz",
+}
+
+
+def llama_variant(system: str | None = None, machine: str | None = None, vulkan: bool | None = None) -> str:
+    """Which prebuilt llama.cpp fits this computer."""
+    system = system or sys.platform
+    machine = (machine or platform.machine()).lower()
+    if system == "darwin":
+        return "macos-arm64" if machine in ("arm64", "aarch64") else "macos-x64"
+    if machine not in ("x86_64", "amd64"):
+        raise RuntimeError("prebuilt llama.cpp binaries are only fetched for x86_64; build llama.cpp yourself")
+    gpu = has_vulkan_gpu() if vulkan is None else vulkan
+    if system == "win32":
+        return "win-vulkan" if gpu else "win-cpu"
+    return "vulkan" if gpu else "cpu"
+
+
+def llama_asset(variant: str, system: str | None = None) -> tuple[str, str]:
+    """(asset file name, lock key) for a variant."""
+    asset = LLAMA_ASSETS[(system or sys.platform, variant)].format(tag=LLAMA_TAG)
+    ext = "zip" if asset.endswith(".zip") else "tar.gz"
+    return asset, f"llama-{LLAMA_TAG}-{variant}.{ext}"
+
+
 def llama_server_bin(configured: str = "auto") -> Path | None:
     if configured != "auto":
         p = Path(configured).expanduser()
         found = shutil.which(str(p)) if not p.is_absolute() else (str(p) if p.is_file() else None)
         return Path(found) if found else None
-    local = _llama_root() / "llama-server"
-    if local.is_file() and os.access(local, os.X_OK):
+    local = _llama_root() / _exe("llama-server")
+    if local.is_file() and (sys.platform == "win32" or os.access(local, os.X_OK)):
         return local
     found = shutil.which("llama-server")
     return Path(found) if found else None
 
 
 def llama_server_has_gpu_backend(binary: Path) -> bool:
+    if sys.platform == "darwin":
+        return platform.machine().lower() == "arm64"  # the arm64 build uses Metal
     d = binary.resolve().parent
-    return any(d.glob("libggml-vulkan*.so*")) or any(d.glob("libggml-cuda*.so*"))
+    return any(any(d.glob(f"{p}{ext}")) for p in ("libggml-vulkan*", "libggml-cuda*", "ggml-vulkan*", "ggml-cuda*")
+               for ext in (".so*", ".dll"))
 
 
 def install_llama_server(variant: str | None = None, progress: ProgressCb | None = None) -> Path:
-    if platform.machine() not in ("x86_64", "AMD64"):
-        raise RuntimeError("prebuilt llama.cpp binaries are only fetched for x86_64; build llama.cpp yourself")
-    variant = variant if variant is not None else ("vulkan" if has_vulkan_gpu() else "cpu")
-    asset_variant = "vulkan-" if variant == "vulkan" else ""
+    variant = variant if variant is not None else llama_variant()
+    asset, lock_key = llama_asset(variant)
     spec = REGISTRY["llama-server"]
     assert spec.url is not None
-    url = spec.url.format(variant=asset_variant)
-    lock_key = f"llama-{LLAMA_TAG}-{variant}.tar.gz"
+    url = spec.url.format(asset=asset)
     exp = pinned_sha256("llama-server", lock_key)
+    if exp is None:
+        raise RuntimeError(f"no pinned sha256 for {lock_key}: refusing an unchecked binary")
     target = paths.bin_dir() / f"llama-{LLAMA_TAG}-{variant}"
     with tempfile.TemporaryDirectory(dir=paths.data_dir() if paths.data_dir().exists() else None) as tmp:
         archive = Path(tmp) / lock_key
         _download_url(url, archive, progress)
         digest = sha256_file(archive)
-        if exp is not None and digest != exp:
+        if digest != exp:
             raise RuntimeError(f"llama.cpp archive sha256 mismatch: expected {exp}, got {digest}")
         unpack = Path(tmp) / "x"
-        with tarfile.open(archive) as tar:
-            tar.extractall(unpack, filter="data")
-        inner = next(p for p in unpack.iterdir() if p.is_dir())
+        if lock_key.endswith(".zip"):
+            import zipfile
+
+            with zipfile.ZipFile(archive) as z:
+                for m in z.infolist():  # no absolute paths or "..": the same rule as tarfile's "data" filter
+                    if m.filename.startswith(("/", "\\")) or ".." in Path(m.filename).parts:
+                        raise RuntimeError(f"unsafe path in the llama.cpp archive: {m.filename}")
+                z.extractall(unpack)
+        else:
+            with tarfile.open(archive) as tar:
+                tar.extractall(unpack, filter="data")
+        entries = list(unpack.iterdir())
+        inner = entries[0] if len(entries) == 1 and entries[0].is_dir() else unpack  # Windows zips are flat
         if target.exists():
             shutil.rmtree(target)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -536,9 +584,12 @@ def install_llama_server(variant: str | None = None, progress: ProgressCb | None
     link = _llama_root()
     if link.is_symlink() or link.exists():
         link.unlink() if link.is_symlink() else shutil.rmtree(link)
-    link.symlink_to(target.name)
-    log.info("installed llama-server", variant=variant, path=str(link / "llama-server"))
-    return link / "llama-server"
+    if sys.platform == "win32":  # symlinks need admin rights or developer mode there
+        target.rename(link)
+    else:
+        link.symlink_to(target.name)
+    log.info("installed llama-server", variant=variant, path=str(link / _exe("llama-server")))
+    return link / _exe("llama-server")
 
 
 def default_models() -> list[str]:

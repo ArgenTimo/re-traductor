@@ -19,6 +19,7 @@ import json
 import os
 import secrets
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -39,6 +40,8 @@ def venv_dir() -> Path:
 
 
 def venv_python() -> Path:
+    if sys.platform == "win32":
+        return venv_dir() / "Scripts" / "python.exe"
     return venv_dir() / "bin" / "python"
 
 
@@ -47,8 +50,9 @@ def worker_script() -> Path:
 
 
 def installed() -> bool:
-    site = venv_dir() / "lib"
-    return venv_python().is_file() and any(site.glob("python3*/site-packages/faster_qwen3_tts/__init__.py"))
+    pattern = "Lib/site-packages/faster_qwen3_tts/__init__.py" if sys.platform == "win32" \
+        else "lib/python3*/site-packages/faster_qwen3_tts/__init__.py"
+    return venv_python().is_file() and any(venv_dir().glob(pattern))
 
 
 async def install(progress: Callable[[str], None] | None = None) -> None:

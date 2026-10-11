@@ -1,20 +1,42 @@
-"""XDG locations used by CallSubs (TECH_DECISIONS ADR-8)."""
+"""Where CallSubs keeps its files (TECH_DECISIONS ADR-8).
+
+Linux: the XDG directories. Windows: %APPDATA%\\CallSubs (settings) and %LOCALAPPDATA%\\CallSubs (models,
+sessions, state, sockets). macOS: ~/Library/Application Support/CallSubs, sockets in the per-user $TMPDIR.
+An XDG_* variable, when set, wins on every system (the tests and portable setups use it).
+"""
 
 from __future__ import annotations
 
 import contextlib
 import os
 import stat
+import sys
 from pathlib import Path
 
 
-def _xdg(var: str, default: str) -> Path:
+def _native(kind: str) -> Path | None:
+    """The system's own place for ``kind`` (config, data, state) off Linux; None on Linux."""
+    if sys.platform == "win32":
+        roaming = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(roaming if kind == "config" else local)
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    return None
+
+
+def _app(var: str, default: str, kind: str) -> Path:
     value = os.environ.get(var)
-    return Path(value) if value else Path.home() / default
+    if value:
+        return Path(value) / "callsubs"
+    native = _native(kind)
+    if native is not None:
+        return native / "CallSubs" / "state" if kind == "state" else native / "CallSubs"
+    return Path.home() / default / "callsubs"
 
 
 def config_dir() -> Path:
-    return _xdg("XDG_CONFIG_HOME", ".config") / "callsubs"
+    return _app("XDG_CONFIG_HOME", ".config", "config")
 
 
 def config_file() -> Path:
@@ -26,7 +48,7 @@ def glossary_file() -> Path:
 
 
 def data_dir() -> Path:
-    return _xdg("XDG_DATA_HOME", ".local/share") / "callsubs"
+    return _app("XDG_DATA_HOME", ".local/share", "data")
 
 
 def models_dir() -> Path:
@@ -42,12 +64,18 @@ def transcripts_dir() -> Path:
 
 
 def state_dir() -> Path:
-    return _xdg("XDG_STATE_HOME", ".local/state") / "callsubs"
+    return _app("XDG_STATE_HOME", ".local/state", "state")
 
 
 def runtime_dir() -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/callsubs-{os.getuid()}"
-    return Path(base) / "callsubs"
+    base = os.environ.get("XDG_RUNTIME_DIR")
+    if base:
+        return Path(base) / "callsubs"
+    if sys.platform == "win32":
+        return data_dir() / "run"  # %LOCALAPPDATA%\\CallSubs\\run: the user's own, ACL-protected
+    if sys.platform == "darwin":
+        return Path(os.environ.get("TMPDIR") or f"/tmp/callsubs-{os.getuid()}") / "callsubs"
+    return Path(f"/tmp/callsubs-{os.getuid()}") / "callsubs"
 
 
 def ensure_runtime_dir() -> Path:
@@ -57,6 +85,9 @@ def ensure_runtime_dir() -> Path:
     local user could pre-create it or plant a symlink there.
     """
     d = runtime_dir()
+    if sys.platform == "win32":  # no POSIX modes: the per-user profile's ACL protects it
+        d.mkdir(parents=True, exist_ok=True)
+        return d
     d.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with contextlib.suppress(FileExistsError):
         d.mkdir(mode=0o700)

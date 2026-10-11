@@ -26,6 +26,8 @@ from typing import Any
 
 import numpy as np
 
+from callsubs import proc
+
 SR = 44100
 CH = 2
 TOO_SLOW = 3
@@ -99,7 +101,7 @@ class SeparatorProcess:
     def argv(source: str, outputs: list[tuple[str, float, float]], model: str, provider: str) -> list[str]:
         """``outputs``: (sink, voice gain, background gain) — my headphones, and the virtual microphone
         when lane 2 sends the same sound to the other side."""
-        argv = [sys.executable, "-m", "callsubs.audio.separate", "--source", source, "--model", model,
+        argv = [*proc.module_argv("callsubs.audio.separate"), "--source", source, "--model", model,
                 "--provider", provider]
         for sink, vg, bg in outputs:
             argv.append(f"--out={sink}={vg:.4f}:{bg:.4f}")

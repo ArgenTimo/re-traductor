@@ -33,6 +33,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from callsubs import localsock
+
 VERSION = 1
 Message = dict[str, Any]
 
@@ -82,11 +84,9 @@ class OverlayClient:
     def _run(self) -> None:
         delay = 0.05
         while not self._stop.is_set():
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
-                s.connect(str(self.path))
+                s = localsock.connect(self.path)
             except OSError:
-                s.close()
                 time.sleep(delay)
                 delay = min(delay * 2, 2.0)
                 continue

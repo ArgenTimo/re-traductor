@@ -1,4 +1,4 @@
-"""Overlay and control unix sockets (ARCHITECTURE §4), JSON Lines.
+"""Overlay and control sockets (ARCHITECTURE §4; unix sockets, on Windows local TCP — ``localsock``), JSON Lines.
 
 - ``OverlayServer`` — core is the server; on connect it sends ``hello`` and a state snapshot,
   then broadcasts updates; overlay replies ``ready`` (with monitors) / ``error``.
@@ -11,12 +11,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import socket
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from callsubs import logs, paths
+from callsubs import localsock, logs, paths
 from callsubs.overlay.protocol import Message, decode, encode
 
 log = logs.get("ipc")
@@ -28,26 +27,9 @@ class ControlError(RuntimeError):
 
 def _prepare(path: Path) -> None:
     paths.ensure_runtime_dir()
-    if path.exists() or path.is_symlink():
-        # a live server answers; a stale socket file is removed
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        try:
-            s.settimeout(0.3)
-            s.connect(str(path))
-        except OSError:
-            path.unlink(missing_ok=True)
-        else:
-            raise ControlError(f"another callsubs session is already running ({path})")
-        finally:
-            s.close()
-
-
-def _unlink_own(path: Path, inode: int) -> None:
-    """Remove the socket file only if it is still the one this process created: a second
-    instance that failed to start must never delete the running session's sockets."""
-    with contextlib.suppress(OSError):
-        if path.stat().st_ino == inode:
-            path.unlink()
+    if localsock.alive(path):
+        raise ControlError(f"another callsubs session is already running ({path})")
+    path.unlink(missing_ok=True)  # a stale socket or endpoint file
 
 
 class OverlayServer:
@@ -58,8 +40,7 @@ class OverlayServer:
         self.snapshot = snapshot or (lambda: [])
         self.on_message = on_message or (lambda m: None)
         self._clients: set[asyncio.StreamWriter] = set()
-        self._server: asyncio.AbstractServer | None = None
-        self._inode = 0
+        self._server: localsock.Server | None = None
 
     @property
     def connected(self) -> int:
@@ -67,9 +48,7 @@ class OverlayServer:
 
     async def start(self) -> None:
         _prepare(self.path)
-        self._server = await asyncio.start_unix_server(self._handle, path=str(self.path))
-        self.path.chmod(0o600)
-        self._inode = self.path.stat().st_ino
+        self._server = await localsock.serve(self._handle, self.path)
 
     async def close(self) -> None:
         for w in list(self._clients):
@@ -78,10 +57,7 @@ class OverlayServer:
                 await w.drain()
             w.close()
         if self._server is not None:
-            self._server.close()
-            with contextlib.suppress(Exception):
-                await self._server.wait_closed()
-            _unlink_own(self.path, self._inode)
+            await self._server.close()
 
     def broadcast(self, msg: Message) -> None:
         data = encode(msg)
@@ -116,21 +92,15 @@ class ControlServer:
     def __init__(self, handler: Handler, path: Path | None = None) -> None:
         self.path = path or paths.control_socket()
         self.handler = handler
-        self._server: asyncio.AbstractServer | None = None
-        self._inode = 0
+        self._server: localsock.Server | None = None
 
     async def start(self) -> None:
         _prepare(self.path)
-        self._server = await asyncio.start_unix_server(self._handle, path=str(self.path))
-        self.path.chmod(0o600)
-        self._inode = self.path.stat().st_ino
+        self._server = await localsock.serve(self._handle, self.path)
 
     async def close(self) -> None:
         if self._server is not None:
-            self._server.close()
-            with contextlib.suppress(Exception):
-                await self._server.wait_closed()
-            _unlink_own(self.path, self._inode)
+            await self._server.close()
 
     async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -152,12 +122,9 @@ class ControlServer:
 
 def control_request(msg: dict[str, Any], timeout: float = 2.0, path: Path | None = None) -> dict[str, Any]:
     p = path or paths.control_socket()
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
     try:
-        s.connect(str(p))
+        s = localsock.connect(p, timeout)
     except OSError as e:
-        s.close()
         raise ControlError(f"no running callsubs session ({p}): {e.strerror or e}") from e
     try:
         s.sendall((json.dumps(msg) + "\n").encode())

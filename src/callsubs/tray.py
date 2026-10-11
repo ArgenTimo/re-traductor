@@ -103,6 +103,9 @@ class Tray:
 
 
 def main() -> int:
+    from callsubs.proc import exit_with_parent
+
+    exit_with_parent()
     app = QApplication(sys.argv[:1])
     app.setQuitOnLastWindowClosed(False)
     if not QSystemTrayIcon.isSystemTrayAvailable():

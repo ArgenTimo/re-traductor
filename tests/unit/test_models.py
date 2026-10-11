@@ -15,7 +15,7 @@ def test_registry_default_set_and_lock_pins_everything() -> None:
     lock = json.loads(models.PINNED_LOCK.read_text())
     for name, spec in models.REGISTRY.items():
         if spec.kind == "bin":
-            assert len(lock[name]) == 2
+            assert set(lock[name]) == {models.llama_asset(v, system)[1] for system, v in models.LLAMA_ASSETS}
             continue
         if spec.url is not None:  # one archive, pinned by its file name
             assert len(lock[name][spec.url.rsplit("/", 1)[1]]) == 64, name

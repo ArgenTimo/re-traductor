@@ -1,6 +1,6 @@
 # Сборка и установка на любое устройство (план, после остальных задач)
 
-Статус: **Linux `.sh` — сделан (DL-82)**; Windows и macOS — запланировано. Из исходников по-прежнему работают `scripts/install-system-deps.sh` + `scripts/install-desktop.sh`.
+Статус: **Linux `.sh` — сделан (DL-82)**; Windows и macOS — в работе (DL-93: этап 1 — пути, сокеты, процессы, llama.cpp — сделан). Из исходников по-прежнему работают `scripts/install-system-deps.sh` + `scripts/install-desktop.sh`.
 
 ## 0. Linux: один файл-установщик (сделано)
 

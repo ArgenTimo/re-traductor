@@ -109,7 +109,7 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 
 Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
 
-Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент. Для панели: `status` (с `startup` — шаги подготовки, `refine`, `levels`/`speaking`, `session_log`), `history` (`since` — версия; куски истории дорожки с быстрым и уточнённым текстом), `reload` (перечитать config.toml, ответ `restart_needed`), `preview` (пример субтитров на 6 с). Сокеты удаляет только создавший их процесс (по inode): упавший второй экземпляр не ломает работающую сессию.
+Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент. Для панели: `status` (с `startup` — шаги подготовки, `refine`, `levels`/`speaking`, `session_log`), `history` (`since` — версия; куски истории дорожки с быстрым и уточнённым текстом), `reload` (перечитать config.toml, ответ `restart_needed`), `preview` (пример субтитров на 6 с). Сокеты удаляет только создавший их процесс (по inode): упавший второй экземпляр не ломает работающую сессию. На Windows (нет unix-сокетов в asyncio) вместо файла сокета — файл точки входа `{port, token}`: сервер слушает 127.0.0.1 на свободном порту, клиент первой строкой шлёт одноразовый токен сессии, без него соединение закрывается (`localsock.py`, DL-93).
 
 ## 5. Жизненный цикл высказывания
 
@@ -149,7 +149,9 @@ callsubs/
     __main__.py, cli.py     # typer: start, gui, ctl, doctor, models, bench
     config.py               # pydantic-settings, TOML, валидация
     bus.py                  # EventBus, типы событий
-    paths.py                # XDG-пути (конфиг, модели, сокеты)
+    paths.py                # пути: XDG / %APPDATA% / Application Support (конфиг, модели, сокеты)
+    localsock.py            # локальные сокеты: unix или 127.0.0.1 + токен (Windows)
+    proc.py                 # дочерние процессы: без shell, без сирот (PDEATHSIG / job object)
     logs.py                 # structlog; текст речи только через logs.speech()
     models.lock.json        # закреплённые sha256 моделей и llama.cpp
     audio/capture.py        # PipeWire capture (pw-record | parec), автопереподключение

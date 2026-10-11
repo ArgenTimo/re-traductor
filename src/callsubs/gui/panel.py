@@ -87,7 +87,7 @@ SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
               "utterance": ("Phrase", "everything since the last pause"),
               "turn": ("Turn", "everything until I answer"),
               "all": ("Everything", "everything from the start")}
-PANEL_KEY = f"callsubs-panel-{os.getuid()}"
+PANEL_KEY = f"callsubs-panel-{os.getuid() if hasattr(os, 'getuid') else os.environ.get('USERNAME', 'me')}"
 
 
 def get_path(cfg: BaseModel, path: str) -> Any:
@@ -124,10 +124,12 @@ def relaunch_panel() -> None:
     from PySide6.QtCore import QProcess
 
     env = dict(os.environ, CALLSUBS_PANEL_RELAUNCH="1")
+    from callsubs.proc import module_argv
+
+    argv = module_argv("callsubs", "gui", *(sys.argv[sys.argv.index("gui") + 1:] if "gui" in sys.argv else []))
     proc = QProcess()
-    proc.setProgram(sys.executable)
-    proc.setArguments(["-m", "callsubs", "gui", *sys.argv[sys.argv.index("gui") + 1:]] if "gui" in sys.argv
-                      else ["-m", "callsubs", "gui"])
+    proc.setProgram(argv[0])
+    proc.setArguments(argv[1:])
     from PySide6.QtCore import QProcessEnvironment
 
     pe = QProcessEnvironment()
@@ -1963,7 +1965,10 @@ class Panel(QMainWindow):
         p.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         p.readyReadStandardOutput.connect(lambda: out.appendPlainText(
             bytes(p.readAllStandardOutput().data()).decode(errors="replace").rstrip()))
-        p.start(sys.executable, ["-m", "callsubs", "doctor"])
+        from callsubs.proc import module_argv
+
+        argv = module_argv("callsubs", "doctor")
+        p.start(argv[0], argv[1:])
         dlg.exec()
         if p.state() != QProcess.ProcessState.NotRunning:
             p.kill()
