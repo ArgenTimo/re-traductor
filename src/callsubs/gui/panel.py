@@ -56,7 +56,7 @@ from callsubs import models
 from callsubs.config import SCOPES, Config, load_config, save_config
 from callsubs.gui.core import CoreController, core_log_path
 from callsubs.gui.i18n import Tr, ui_lang
-from callsubs.gui.icons import refresh_icon, swap_icon
+from callsubs.gui.icons import nav_icon, refresh_icon, swap_icon
 from callsubs.gui.providers_page import ProvidersPage, engine_items
 from callsubs.gui.widgets import (
     BAD,
@@ -352,24 +352,24 @@ class Panel(QMainWindow):
         body.addWidget(self.pages, 1)
         outer.addLayout(body, 1)
         self.setCentralWidget(root)
-        groups: list[tuple[str, list[tuple[str, str, Callable[[], QWidget]]]]] = [
-            ("", [("Home", "go-home", self._page_home),
-                  ("Claude console", "utilities-terminal", self._page_console),
-                  ("Session text", "text-x-generic", self._page_text)]),
-            ("Subtitles", [("Appearance", "preferences-desktop-theme", self._page_look),
-                           ("Visibility", "view-reveal", self._page_visibility),
-                           ("Broadcast", "video-display", self._page_broadcast)]),
-            ("Speech and translation", [("Input & output", "media-playlist-shuffle", self._page_lanes),
-                                        ("Recognition", "audio-input-microphone", self._page_asr),
-                                        ("My speech", "audio-input-microphone", self._page_mic),
-                                        ("Translation", "accessories-dictionary", self._page_translation),
-                                        ("Suggestions", "dialog-information", self._page_assist)]),
-            ("Voice", [("Dubbing", "audio-speakers", self._page_dub),
-                       ("Voice calibration", "audio-input-microphone", self._page_calibration)]),
-            ("System", [("Services (API)", "network-server", self._page_providers),
-                        ("Sharing & keys", "video-display", self._page_share),
-                        ("Session log", "document-save", self._page_log),
-                        ("System", "preferences-system", self._page_system)]),
+        groups: list[tuple[str, list[tuple[str, Callable[[], QWidget]]]]] = [
+            ("", [("Home", self._page_home),
+                  ("Claude console", self._page_console),
+                  ("Session text", self._page_text)]),
+            ("Subtitles", [("Appearance", self._page_look),
+                           ("Visibility", self._page_visibility),
+                           ("Broadcast", self._page_broadcast)]),
+            ("Speech and translation", [("Input & output", self._page_lanes),
+                                        ("Recognition", self._page_asr),
+                                        ("My speech", self._page_mic),
+                                        ("Translation", self._page_translation),
+                                        ("Suggestions", self._page_assist)]),
+            ("Voice", [("Dubbing", self._page_dub),
+                       ("Voice calibration", self._page_calibration)]),
+            ("System", [("Services (API)", self._page_providers),
+                        ("Sharing & keys", self._page_share),
+                        ("Session log", self._page_log),
+                        ("System", self._page_system)]),
         ]
         self._row_page: dict[int, int] = {}  # sidebar row → page (group headings have none, DL-90)
         self._page_builders: list[Callable[[], QWidget]] = []
@@ -378,14 +378,11 @@ class Panel(QMainWindow):
                 head = QListWidgetItem(t(heading).upper())
                 head.setFlags(Qt.ItemFlag.NoItemFlags)
                 self.nav.addItem(head)
-            for name, icon, build in items:
+            for name, build in items:
                 self._page_builders.append(build)
                 self._row_page[self.nav.count()] = self.pages.count()
-                ico = QIcon.fromTheme(icon)
-                if ico.isNull():  # the theme lacks it: an empty icon keeps the texts aligned (DL-90)
-                    blank = QPixmap(22, 22)
-                    blank.fill(Qt.GlobalColor.transparent)
-                    ico = QIcon(blank)
+                # the app's own line icons, one style (DL-91): the theme's colourful pictures looked like emoji
+                ico = nav_icon(build.__name__.removeprefix("_page_"))
                 self.nav.addItem(QListWidgetItem(ico, t(name)))
                 self.pages.addWidget(self._scroll(build()))
         self.nav.currentRowChanged.connect(self._nav_changed)
