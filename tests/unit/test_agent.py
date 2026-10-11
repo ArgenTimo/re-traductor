@@ -142,9 +142,9 @@ def test_diagnostics_give_state_and_problems_without_speech() -> None:
     status = {"ok": True, "translator": "local", "startup": {"phase": "ready"}, "levels": {"incoming": -30.0},
               "session_log": "/home/me/.local/share/callsubs/sessions/x", "pid": 42}
     stats = {"errors": {"translator": "llama-server crashed " + "x" * 400}, "state": "error"}
-    d = agent.diagnostics(Config(), status, stats, [Check("models", "asr", "fail", "not downloaded", ["callsubs "
-                                                                                                       "models download"]),
-                                                    Check("gpu", "nvidia", "ok", "RTX")])
+    checks = [Check("models", "asr", "fail", "not downloaded", ["callsubs models download"]),
+              Check("gpu", "nvidia", "ok", "RTX")]
+    d = agent.diagnostics(Config(), status, stats, checks)
     assert d["session"]["translator"] == "local" and "session_log" not in d["session"] and "pid" not in d["session"]
     assert len(d["errors"]["translator"]) == 160 and d["health"] == "error"
     assert d["system_check"] == [{"area": "models", "name": "asr", "status": "fail", "detail": "not downloaded",
