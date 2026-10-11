@@ -532,5 +532,6 @@
  "Copy all": "نسخ الكل",
  "Find in the text…": "البحث في النص…",
  "Subtitles or a transcript of a saved session (Session log)": "ترجمات أو نص جلسة محفوظة (سجل الجلسة)",
- "{n} found": "تم العثور على {n}"
+ "{n} found": "تم العثور على {n}",
+ "Me": "أنا"
 }

@@ -253,6 +253,7 @@ class Panel(QMainWindow):
         self._hist: dict[int, dict[str, Any]] = {}
         self._speaker_names: dict[str, str] = {}
         self._hist_open: dict[str, Any] | None = None
+        self._hist_out: dict[int, dict[str, Any]] = {}  # my lane's pieces (the dialogue view)
         self._last_backend = cfg.mt.backend if cfg.mt.backend != "none" else "local"
         self._quitting = False
         self._engine_combos: list[tuple[QComboBox, str, str]] = []  # (combo, config path, stage)
@@ -1801,6 +1802,7 @@ class Panel(QMainWindow):
         self.restart_needed = []
         self._show_banner()
         self._hist.clear()
+        self._hist_out.clear()
         self._hist_ver = 0
         self.core.restart()
         self.poll()
@@ -1825,6 +1827,7 @@ class Panel(QMainWindow):
         if on:
             self.restart_needed = []
             self._hist.clear()
+            self._hist_out.clear()
             self._hist_ver = 0
             if self.save_timer.isActive():
                 self.save_timer.stop()
@@ -1978,10 +1981,17 @@ class Panel(QMainWindow):
             set_skip_taskbar(int(self.winId()), want_skip)
 
     def _poll_history(self) -> None:
-        h = self.core.send({"cmd": "history", "lane": "incoming", "since": self._hist_ver}, 0.5)
+        since = self._hist_ver
+        h = self.core.send({"cmd": "history", "lane": "incoming", "since": since}, 0.5)
         if h is None or not h.get("ok"):
             return
         changed = bool(h.get("items")) or h.get("open") != self._hist_open
+        if self.cfg.lane_enabled("outgoing") and not self.cfg.mirrored("outgoing"):
+            # my side of the conversation too (DL-90): the session text reads as a dialogue
+            ho = self.core.send({"cmd": "history", "lane": "outgoing", "since": since}, 0.5)
+            for it in (ho or {}).get("items") or []:
+                self._hist_out[int(it["n"])] = it
+                changed = True
         for it in h.get("items") or []:
             self._hist[int(it["n"])] = it
         self._hist_ver = int(h.get("ver") or self._hist_ver)
@@ -2040,10 +2050,22 @@ class Panel(QMainWindow):
         rows = []
         asked: list[tuple[int, str]] = []
         last_speaker = None
-        for n in sorted(self._hist)[-400:]:
-            it = self._hist[n]
+        mine = self.cfg.overlay.outgoing
+        seq = [("in", n, self._hist[n]) for n in sorted(self._hist)[-400:]] + \
+            [("out", n, self._hist_out[n]) for n in sorted(self._hist_out)[-200:]]
+        if self._hist_out:
+            seq.sort(key=lambda x: float(x[2].get("at") or 0))
+        for side, n, it in seq:
             if it.get("refined") == "":
                 continue  # merged into the previous refined block
+            if side == "out":  # my phrase: what I said and what they read
+                said = str(it.get("refined") if it.get("refined") is not None else (it.get("fast") or ""))
+                rows.append(f"<div style='margin:4px 0 8px 28px'><span style='color:{MUTED}; font-size:11px'>"
+                            f"{html.escape(self.tr_('Me'))}</span><br><span style='color:{mine.color}'>"
+                            f"{self._esc(said)}</span><div style='color:#9AA0A6; font-size:11px'>"
+                            f"{self._esc(it.get('src') or '')}</div></div>")
+                last_speaker = None  # their next phrase gets its speaker heading again
+                continue
             spk = it.get("speaker")
             refined = it.get("refined")
             raw = refined if refined is not None else (it.get("fast") or it.get("src") or "")

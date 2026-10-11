@@ -532,5 +532,6 @@
  "Copy all": "Kopiuj wszystko",
  "Find in the text…": "Szukaj w tekście…",
  "Subtitles or a transcript of a saved session (Session log)": "Napisy lub transkrypcja zapisanej sesji (Dziennik sesji)",
- "{n} found": "znaleziono: {n}"
+ "{n} found": "znaleziono: {n}",
+ "Me": "Ja"
 }

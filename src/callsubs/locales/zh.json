@@ -532,5 +532,6 @@
  "Copy all": "全部复制",
  "Find in the text…": "在文本中查找…",
  "Subtitles or a transcript of a saved session (Session log)": "保存会话的字幕或文字记录（会话日志）",
- "{n} found": "找到 {n} 处"
+ "{n} found": "找到 {n} 处",
+ "Me": "我"
 }

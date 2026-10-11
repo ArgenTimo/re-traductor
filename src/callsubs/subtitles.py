@@ -808,7 +808,7 @@ class SubtitleStore:
         items = [{"n": off + k, "id": p.id, "src": p.src, "fast": p.dst, "refined": p.refined,
                   "done": p.refine_done, "untranslated": p.untranslated, "questions": p.questions,
                   "rise": None if p.rise is None else round(p.rise, 1), "speaker": p.speaker,
-                  "turns": [[round(f, 3), s] for f, s in p.turns]}
+                  "turns": [[round(f, 3), s] for f, s in p.turns], "at": round(p.at, 3)}
                  for k, p in enumerate(self.hist[ln]) if p.ver > since]
         cur = self.cur[ln]
         return {"ver": self.ver, "items": items, "names": {str(k): v for k, v in self.speaker_names[ln].items()},

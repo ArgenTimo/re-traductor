@@ -532,5 +532,6 @@
  "Copy all": "Tümünü kopyala",
  "Find in the text…": "Metinde ara…",
  "Subtitles or a transcript of a saved session (Session log)": "Kaydedilmiş bir oturumun altyazıları veya dökümü (Oturum günlüğü)",
- "{n} found": "{n} bulundu"
+ "{n} found": "{n} bulundu",
+ "Me": "Ben"
 }

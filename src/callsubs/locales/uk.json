@@ -532,5 +532,6 @@
  "Copy all": "Копіювати все",
  "Find in the text…": "Знайти в тексті…",
  "Subtitles or a transcript of a saved session (Session log)": "Субтитри або текст збереженого сеансу (Журнал сесії)",
- "{n} found": "знайдено: {n}"
+ "{n} found": "знайдено: {n}",
+ "Me": "Я"
 }

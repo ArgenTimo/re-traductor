@@ -321,3 +321,15 @@ def test_find_in_the_session_text(panel: Any) -> None:
     panel.find_box.setText("")
     assert panel.find_count.text() == "" and "#806600" not in panel.transcript.toHtml()
     assert panel._page_index("log") > 0
+
+
+@pytest.mark.gui
+def test_session_text_is_a_dialogue(panel: Any) -> None:
+    panel._hist = {0: {"n": 0, "id": 1, "src": "Hola", "fast": "Hi", "refined": None, "questions": [], "at": 1.0},
+                   1: {"n": 1, "id": 2, "src": "Adios", "fast": "Bye", "refined": None, "questions": [], "at": 3.0}}
+    panel._hist_out = {0: {"n": 0, "id": 1, "src": "How are you", "fast": "Como estas", "refined": None,
+                           "at": 2.0}}
+    panel._render_history()
+    text = panel.transcript.toPlainText()
+    assert text.index("Hi") < text.index("Como estas") < text.index("Bye")  # in the order it was said
+    assert panel.tr_("Me") in text

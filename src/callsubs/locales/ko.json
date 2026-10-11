@@ -532,5 +532,6 @@
  "Copy all": "모두 복사",
  "Find in the text…": "텍스트에서 찾기…",
  "Subtitles or a transcript of a saved session (Session log)": "저장된 세션의 자막 또는 대본 (세션 로그)",
- "{n} found": "{n}개 찾음"
+ "{n} found": "{n}개 찾음",
+ "Me": "나"
 }
