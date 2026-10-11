@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "आणि हा जलद मजकूर आहे, तो अजून बदलू शकतो",
  "The previous sentence": "मागील वाक्य",
  "Original speech is shown here": "मूळ बोलणे येथे दिसते",
- "suggestion": "सूचना"
+ "suggestion": "सूचना",
+ "Export a session": "सत्र निर्यात करा",
+ "Refresh the list": "यादी रीफ्रेश करा",
+ "Session": "सत्र",
+ "Format": "स्वरूप",
+ "Subtitles (.srt)": "उपशीर्षके (.srt)",
+ "Subtitles (.vtt)": "उपशीर्षके (.vtt)",
+ "Transcript (.txt)": "उतारा (.txt)",
+ "Transcript with questions (.md)": "प्रश्नांसह उतारा (.md)",
+ "Text": "मजकूर",
+ "Default (subtitles: translation; transcript: both)": "पूर्वनिर्धारित (उपशीर्षके: भाषांतर; उतारा: दोन्ही)",
+ "Both": "दोन्ही",
+ "Export…": "निर्यात…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "फक्त “मजकूर जतन करा” सह जतन केलेले सत्र निर्यात करता येतात; फाइल तुम्ही निवडलेल्या ठिकाणी जाते.",
+ "No saved sessions yet": "अद्याप जतन केलेले सत्र नाही",
+ "Original": "मूळ"
 }

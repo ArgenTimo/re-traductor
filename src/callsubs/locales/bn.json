@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "আর এটি দ্রুত লেখা, এটি এখনও বদলাতে পারে",
  "The previous sentence": "আগের বাক্য",
  "Original speech is shown here": "মূল কথা এখানে দেখানো হয়",
- "suggestion": "পরামর্শ"
+ "suggestion": "পরামর্শ",
+ "Export a session": "সেশন রপ্তানি",
+ "Refresh the list": "তালিকা হালনাগাদ",
+ "Session": "সেশন",
+ "Format": "ফরম্যাট",
+ "Subtitles (.srt)": "সাবটাইটেল (.srt)",
+ "Subtitles (.vtt)": "সাবটাইটেল (.vtt)",
+ "Transcript (.txt)": "প্রতিলিপি (.txt)",
+ "Transcript with questions (.md)": "প্রশ্নসহ প্রতিলিপি (.md)",
+ "Text": "লেখা",
+ "Default (subtitles: translation; transcript: both)": "ডিফল্ট (সাবটাইটেল: অনুবাদ; প্রতিলিপি: দুটোই)",
+ "Both": "দুটোই",
+ "Export…": "রপ্তানি…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "শুধু “লেখা সংরক্ষণ” দিয়ে সংরক্ষিত সেশন রপ্তানি করা যায়; ফাইল আপনার বেছে নেওয়া জায়গায় যায়।",
+ "No saved sessions yet": "এখনও কোনো সংরক্ষিত সেশন নেই",
+ "Original": "মূল"
 }

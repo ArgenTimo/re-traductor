@@ -21,6 +21,8 @@ bench_app = typer.Typer(no_args_is_help=True, help="Benchmarks")
 app.add_typer(ctl_app, name="ctl")
 app.add_typer(models_app, name="models")
 app.add_typer(bench_app, name="bench")
+sessions_app = typer.Typer(no_args_is_help=True, help="Saved sessions (session.save_transcript): list, export")
+app.add_typer(sessions_app, name="sessions")
 
 ConfigOpt = Annotated[Path | None, typer.Option("--config", help="config.toml path", dir_okay=False)]
 VerboseOpt = Annotated[bool, typer.Option("-v", "--verbose", help="DEBUG logging")]
@@ -414,3 +416,58 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---------------------------------------------------------------- saved sessions (DL-87)
+
+
+def _session_path(session: str) -> Path:
+    from callsubs.export import sessions
+    from callsubs.sessionlog import sessions_dir
+
+    found = sessions()
+    if session in ("latest", "last", ""):
+        if not found:
+            raise typer.BadParameter("no saved sessions (turn on session.save_transcript)")
+        return found[0]
+    p = sessions_dir() / session
+    if "/" in session or not (p / "transcript.jsonl").is_file():
+        raise typer.BadParameter(f"no such session: {session} (see: callsubs sessions list)")
+    return p
+
+
+@sessions_app.command("list")
+def sessions_list() -> None:
+    """Saved sessions, newest first: id, phrases, languages."""
+    from callsubs.export import load, sessions
+
+    for p in sessions():
+        start, entries = load(p, ("incoming", "outgoing"))
+        print(f"{p.name}  {len(entries):4d} phrases  {start.get('their', '?')} -> {start.get('mine', '?')}")
+
+
+@sessions_app.command("export")
+def sessions_export(
+    session: Annotated[str, typer.Argument(help="session id or 'latest'")] = "latest",
+    fmt: Annotated[str, typer.Option("--format", "-f", help="srt | vtt | txt | md")] = "srt",
+    lane: Annotated[str, typer.Option(help="incoming | outgoing | all")] = "incoming",
+    text: Annotated[str, typer.Option(help="translation | original | both (default: srt/vtt translation, "
+                                           "txt/md both)")] = "",
+    no_speakers: Annotated[bool, typer.Option("--no-speakers", help="no [Voice N] in subtitles")] = False,
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="file to write (default: stdout)")] = None,
+) -> None:
+    """Export a session as subtitles (srt, vtt) or a transcript with times, speakers and questions (txt, md)."""
+    from callsubs.export import FORMATS, export
+
+    if fmt not in FORMATS:
+        raise typer.BadParameter(f"format: {', '.join(FORMATS)}")
+    lanes = ("incoming", "outgoing") if lane == "all" else (lane,)
+    if lanes[0] not in ("incoming", "outgoing") or text not in ("", "translation", "original", "both"):
+        raise typer.BadParameter("lane: incoming | outgoing | all; text: translation | original | both")
+    body = export(_session_path(session), fmt, lanes, text or None, not no_speakers)  # type: ignore[arg-type]
+    if out is None:
+        sys.stdout.write(body)
+    else:
+        out.write_text(body, encoding="utf-8")
+        print(f"→ {out}")
+

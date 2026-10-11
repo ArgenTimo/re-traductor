@@ -1436,8 +1436,67 @@ class Panel(QMainWindow):
         self.session_label = self._hint("")
         c.add(self.session_label)
         v.addWidget(c)
+        e = Card(t("Export a session"))  # subtitles or a transcript (DL-87)
+        ef = self._form(e)
+        self.export_session = QComboBox()
+        refresh = QPushButton("↻")
+        refresh.setToolTip(t("Refresh the list"))
+        refresh.clicked.connect(self._fill_sessions)
+        srow = QHBoxLayout()
+        srow.addWidget(self.export_session, 1)
+        srow.addWidget(refresh)
+        ef.addRow(t("Session"), srow)
+        self.export_format = QComboBox()
+        for code, label in (("srt", "Subtitles (.srt)"), ("vtt", "Subtitles (.vtt)"),
+                            ("txt", "Transcript (.txt)"), ("md", "Transcript with questions (.md)")):
+            self.export_format.addItem(t(label), code)
+        ef.addRow(t("Format"), self.export_format)
+        self.export_text = QComboBox()
+        for code, label in (("", "Default (subtitles: translation; transcript: both)"),
+                            ("translation", "Translation"), ("original", "Original"), ("both", "Both")):
+            self.export_text.addItem(t(label), code)
+        ef.addRow(t("Text"), self.export_text)
+        go = QPushButton(t("Export…"))
+        go.clicked.connect(self._export_session)
+        e.add(go)
+        e.add(self._hint(t("Only sessions saved with “Save the text” can be exported; the file goes where you "
+                           "choose.")))
+        v.addWidget(e)
+        self._fill_sessions()
         v.addStretch(1)
         return w
+
+    def _fill_sessions(self) -> None:
+        from callsubs.export import sessions
+
+        self.export_session.clear()
+        for path in sessions()[:200]:
+            n = path.name
+            label = f"{n[:4]}-{n[4:6]}-{n[6:8]} {n[9:11]}:{n[11:13]}:{n[13:15]}" if len(n) == 15 else n
+            self.export_session.addItem(label, str(path))
+
+    def _export_session(self) -> None:
+        from PySide6.QtWidgets import QFileDialog
+
+        from callsubs.export import export
+
+        t = self.tr_
+        path = self.export_session.currentData()
+        if not path:
+            self.statusBar().showMessage(t("No saved sessions yet"), 5000)
+            return
+        fmt = str(self.export_format.currentData())
+        default = str(Path.home() / f"callsubs-{Path(path).name}.{fmt}")
+        out, _ = QFileDialog.getSaveFileName(self, t("Export a session"), default)
+        if not out:
+            return
+        try:
+            body = export(Path(path), fmt, ("incoming",), self.export_text.currentData() or None)
+            Path(out).write_text(body, encoding="utf-8")
+        except (OSError, ValueError) as err:
+            self.statusBar().showMessage(f"{t('Error')}: {err}"[:200], 8000)
+            return
+        self.statusBar().showMessage(t("Saved") + f": {out}", 6000)
 
     def _page_system(self) -> QWidget:
         t = self.tr_

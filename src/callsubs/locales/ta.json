@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "இது வேகமான உரை, இது இன்னும் மாறலாம்",
  "The previous sentence": "முந்தைய வாக்கியம்",
  "Original speech is shown here": "மூலப் பேச்சு இங்கே காட்டப்படும்",
- "suggestion": "பரிந்துரை"
+ "suggestion": "பரிந்துரை",
+ "Export a session": "அமர்வை ஏற்றுமதி செய்",
+ "Refresh the list": "பட்டியலைப் புதுப்பி",
+ "Session": "அமர்வு",
+ "Format": "வடிவம்",
+ "Subtitles (.srt)": "வசனங்கள் (.srt)",
+ "Subtitles (.vtt)": "வசனங்கள் (.vtt)",
+ "Transcript (.txt)": "எழுத்துப்படி (.txt)",
+ "Transcript with questions (.md)": "கேள்விகளுடன் எழுத்துப்படி (.md)",
+ "Text": "உரை",
+ "Default (subtitles: translation; transcript: both)": "இயல்புநிலை (வசனங்கள்: மொழிபெயர்ப்பு; எழுத்துப்படி: இரண்டும்)",
+ "Both": "இரண்டும்",
+ "Export…": "ஏற்றுமதி…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“உரையைச் சேமி” மூலம் சேமித்த அமர்வுகளை மட்டுமே ஏற்றுமதி செய்யலாம்; கோப்பு நீங்கள் தேர்ந்தெடுக்கும் இடத்துக்குச் செல்லும்.",
+ "No saved sessions yet": "இன்னும் சேமித்த அமர்வுகள் இல்லை",
+ "Original": "மூலம்"
 }

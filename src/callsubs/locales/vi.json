@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "Còn đây là văn bản nhanh, nó vẫn có thể thay đổi",
  "The previous sentence": "Câu trước",
  "Original speech is shown here": "Lời nói gốc hiển thị ở đây",
- "suggestion": "gợi ý"
+ "suggestion": "gợi ý",
+ "Export a session": "Xuất phiên",
+ "Refresh the list": "Làm mới danh sách",
+ "Session": "Phiên",
+ "Format": "Định dạng",
+ "Subtitles (.srt)": "Phụ đề (.srt)",
+ "Subtitles (.vtt)": "Phụ đề (.vtt)",
+ "Transcript (.txt)": "Bản ghi (.txt)",
+ "Transcript with questions (.md)": "Bản ghi kèm câu hỏi (.md)",
+ "Text": "Văn bản",
+ "Default (subtitles: translation; transcript: both)": "Mặc định (phụ đề: bản dịch; bản ghi: cả hai)",
+ "Both": "Cả hai",
+ "Export…": "Xuất…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Chỉ có thể xuất các phiên được lưu với “Lưu văn bản”; tệp được lưu ở nơi bạn chọn.",
+ "No saved sessions yet": "Chưa có phiên nào được lưu",
+ "Original": "Bản gốc"
 }

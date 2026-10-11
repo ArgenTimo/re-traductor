@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "А так — швидкий, він ще може змінитися",
  "The previous sentence": "Попередня фраза",
  "Original speech is shown here": "Тут показується оригінальне мовлення",
- "suggestion": "підказка"
+ "suggestion": "підказка",
+ "Export a session": "Експорт сесії",
+ "Refresh the list": "Оновити список",
+ "Session": "Сесія",
+ "Format": "Формат",
+ "Subtitles (.srt)": "Субтитри (.srt)",
+ "Subtitles (.vtt)": "Субтитри (.vtt)",
+ "Transcript (.txt)": "Текст розмови (.txt)",
+ "Transcript with questions (.md)": "Текст із запитаннями (.md)",
+ "Text": "Текст",
+ "Default (subtitles: translation; transcript: both)": "Типово (субтитри — переклад, текст — обидва)",
+ "Both": "Обидва",
+ "Export…": "Експорт…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Експортувати можна лише сесії, збережені з «Зберігати текст»; файл зберігається туди, куди ви оберете.",
+ "No saved sessions yet": "Збережених сесій поки немає",
+ "Original": "Оригінал"
 }

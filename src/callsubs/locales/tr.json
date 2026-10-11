@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "Bu da hızlı metin, hâlâ değişebilir",
  "The previous sentence": "Önceki cümle",
  "Original speech is shown here": "Orijinal konuşma burada gösterilir",
- "suggestion": "öneri"
+ "suggestion": "öneri",
+ "Export a session": "Oturumu dışa aktar",
+ "Refresh the list": "Listeyi yenile",
+ "Session": "Oturum",
+ "Format": "Biçim",
+ "Subtitles (.srt)": "Altyazı (.srt)",
+ "Subtitles (.vtt)": "Altyazı (.vtt)",
+ "Transcript (.txt)": "Döküm (.txt)",
+ "Transcript with questions (.md)": "Sorularla döküm (.md)",
+ "Text": "Metin",
+ "Default (subtitles: translation; transcript: both)": "Varsayılan (altyazı: çeviri; döküm: ikisi)",
+ "Both": "İkisi",
+ "Export…": "Dışa aktar…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Yalnızca “Metni kaydet” ile kaydedilen oturumlar dışa aktarılabilir; dosya seçtiğiniz yere gider.",
+ "No saved sessions yet": "Henüz kayıtlı oturum yok",
+ "Original": "Orijinal"
 }

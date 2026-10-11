@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "وهذا هو النص السريع، وقد يتغير بعد",
  "The previous sentence": "الجملة السابقة",
  "Original speech is shown here": "يظهر الكلام الأصلي هنا",
- "suggestion": "اقتراح"
+ "suggestion": "اقتراح",
+ "Export a session": "تصدير جلسة",
+ "Refresh the list": "تحديث القائمة",
+ "Session": "الجلسة",
+ "Format": "التنسيق",
+ "Subtitles (.srt)": "ترجمة نصية (.srt)",
+ "Subtitles (.vtt)": "ترجمة نصية (.vtt)",
+ "Transcript (.txt)": "نص المحادثة (.txt)",
+ "Transcript with questions (.md)": "نص المحادثة مع الأسئلة (.md)",
+ "Text": "النص",
+ "Default (subtitles: translation; transcript: both)": "افتراضي (الترجمة النصية: الترجمة؛ النص: كلاهما)",
+ "Both": "كلاهما",
+ "Export…": "تصدير…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "يمكن تصدير الجلسات المحفوظة بخيار «حفظ النص» فقط؛ ويُحفظ الملف حيث تختار.",
+ "No saved sessions yet": "لا توجد جلسات محفوظة بعد",
+ "Original": "الأصل"
 }

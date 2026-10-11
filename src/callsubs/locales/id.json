@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "Dan ini teks cepat, masih bisa berubah",
  "The previous sentence": "Kalimat sebelumnya",
  "Original speech is shown here": "Ucapan asli ditampilkan di sini",
- "suggestion": "saran"
+ "suggestion": "saran",
+ "Export a session": "Ekspor sesi",
+ "Refresh the list": "Segarkan daftar",
+ "Session": "Sesi",
+ "Format": "Format",
+ "Subtitles (.srt)": "Subtitel (.srt)",
+ "Subtitles (.vtt)": "Subtitel (.vtt)",
+ "Transcript (.txt)": "Transkrip (.txt)",
+ "Transcript with questions (.md)": "Transkrip dengan pertanyaan (.md)",
+ "Text": "Teks",
+ "Default (subtitles: translation; transcript: both)": "Bawaan (subtitel: terjemahan; transkrip: keduanya)",
+ "Both": "Keduanya",
+ "Export…": "Ekspor…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Hanya sesi yang disimpan dengan “Simpan teks” yang bisa diekspor; berkas disimpan di tempat pilihan Anda.",
+ "No saved sessions yet": "Belum ada sesi tersimpan",
+ "Original": "Asli"
 }

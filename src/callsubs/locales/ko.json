@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "이것은 빠른 텍스트이며 아직 바뀔 수 있습니다",
  "The previous sentence": "이전 문장",
  "Original speech is shown here": "원래 말이 여기에 표시됩니다",
- "suggestion": "제안"
+ "suggestion": "제안",
+ "Export a session": "세션 내보내기",
+ "Refresh the list": "목록 새로 고침",
+ "Session": "세션",
+ "Format": "형식",
+ "Subtitles (.srt)": "자막 (.srt)",
+ "Subtitles (.vtt)": "자막 (.vtt)",
+ "Transcript (.txt)": "대화록 (.txt)",
+ "Transcript with questions (.md)": "질문 포함 대화록 (.md)",
+ "Text": "텍스트",
+ "Default (subtitles: translation; transcript: both)": "기본값 (자막: 번역, 대화록: 둘 다)",
+ "Both": "둘 다",
+ "Export…": "내보내기…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“텍스트 저장”으로 저장된 세션만 내보낼 수 있으며, 파일은 선택한 위치에 저장됩니다.",
+ "No saved sessions yet": "저장된 세션이 아직 없습니다",
+ "Original": "원문"
 }

@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "و این متن سریع است، هنوز ممکن است تغییر کند",
  "The previous sentence": "جملهٔ قبلی",
  "Original speech is shown here": "گفتار اصلی اینجا نمایش داده می‌شود",
- "suggestion": "پیشنهاد"
+ "suggestion": "پیشنهاد",
+ "Export a session": "خروجی گرفتن از جلسه",
+ "Refresh the list": "تازه‌سازی فهرست",
+ "Session": "جلسه",
+ "Format": "قالب",
+ "Subtitles (.srt)": "زیرنویس (.srt)",
+ "Subtitles (.vtt)": "زیرنویس (.vtt)",
+ "Transcript (.txt)": "متن گفتگو (.txt)",
+ "Transcript with questions (.md)": "متن گفتگو همراه پرسش‌ها (.md)",
+ "Text": "متن",
+ "Default (subtitles: translation; transcript: both)": "پیش‌فرض (زیرنویس: ترجمه؛ متن: هر دو)",
+ "Both": "هر دو",
+ "Export…": "خروجی…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "فقط جلسه‌هایی که با «ذخیرهٔ متن» ذخیره شده‌اند قابل خروجی‌اند؛ پرونده جایی می‌رود که شما انتخاب کنید.",
+ "No saved sessions yet": "هنوز جلسهٔ ذخیره‌شده‌ای نیست",
+ "Original": "اصل"
 }

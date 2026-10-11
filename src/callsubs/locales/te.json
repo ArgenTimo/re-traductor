@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "ఇది వేగవంతమైన పాఠ్యం, ఇది ఇంకా మారవచ్చు",
  "The previous sentence": "మునుపటి వాక్యం",
  "Original speech is shown here": "అసలు మాటలు ఇక్కడ కనిపిస్తాయి",
- "suggestion": "సూచన"
+ "suggestion": "సూచన",
+ "Export a session": "సెషన్ ఎగుమతి",
+ "Refresh the list": "జాబితా రిఫ్రెష్",
+ "Session": "సెషన్",
+ "Format": "ఫార్మాట్",
+ "Subtitles (.srt)": "ఉపశీర్షికలు (.srt)",
+ "Subtitles (.vtt)": "ఉపశీర్షికలు (.vtt)",
+ "Transcript (.txt)": "లిఖిత ప్రతి (.txt)",
+ "Transcript with questions (.md)": "ప్రశ్నలతో లిఖిత ప్రతి (.md)",
+ "Text": "పాఠ్యం",
+ "Default (subtitles: translation; transcript: both)": "డిఫాల్ట్ (ఉపశీర్షికలు: అనువాదం; లిఖిత ప్రతి: రెండూ)",
+ "Both": "రెండూ",
+ "Export…": "ఎగుమతి…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "“పాఠ్యాన్ని సేవ్ చేయి”తో సేవ్ చేసిన సెషన్లను మాత్రమే ఎగుమతి చేయవచ్చు; ఫైల్ మీరు ఎంచుకున్న చోటికి వెళ్తుంది.",
+ "No saved sessions yet": "ఇంకా సేవ్ చేసిన సెషన్లు లేవు",
+ "Original": "అసలు"
 }

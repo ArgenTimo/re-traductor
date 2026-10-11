@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "А так — хуткі, ён яшчэ можа змяніцца",
  "The previous sentence": "Папярэдняя фраза",
  "Original speech is shown here": "Тут паказваецца арыгінальнае маўленне",
- "suggestion": "падказка"
+ "suggestion": "падказка",
+ "Export a session": "Экспарт сесіі",
+ "Refresh the list": "Абнавіць спіс",
+ "Session": "Сесія",
+ "Format": "Фармат",
+ "Subtitles (.srt)": "Субтытры (.srt)",
+ "Subtitles (.vtt)": "Субтытры (.vtt)",
+ "Transcript (.txt)": "Тэкст размовы (.txt)",
+ "Transcript with questions (.md)": "Тэкст з пытаннямі (.md)",
+ "Text": "Тэкст",
+ "Default (subtitles: translation; transcript: both)": "Па змаўчанні (субтытры — пераклад, тэкст — абодва)",
+ "Both": "Абодва",
+ "Export…": "Экспарт…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Экспартаваць можна толькі сесіі, захаваныя з «Захоўваць тэкст»; файл захоўваецца туды, куды вы выберацe.",
+ "No saved sessions yet": "Захаваных сесій пакуль няма",
+ "Original": "Арыгінал"
 }

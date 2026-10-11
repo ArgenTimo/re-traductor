@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "اور یہ تیز متن ہے، یہ ابھی بدل سکتا ہے",
  "The previous sentence": "پچھلا جملہ",
  "Original speech is shown here": "اصل گفتگو یہاں دکھائی جاتی ہے",
- "suggestion": "تجویز"
+ "suggestion": "تجویز",
+ "Export a session": "سیشن برآمد کریں",
+ "Refresh the list": "فہرست تازہ کریں",
+ "Session": "سیشن",
+ "Format": "فارمیٹ",
+ "Subtitles (.srt)": "سب ٹائٹلز (.srt)",
+ "Subtitles (.vtt)": "سب ٹائٹلز (.vtt)",
+ "Transcript (.txt)": "تحریری متن (.txt)",
+ "Transcript with questions (.md)": "سوالات کے ساتھ تحریری متن (.md)",
+ "Text": "متن",
+ "Default (subtitles: translation; transcript: both)": "طے شدہ (سب ٹائٹلز: ترجمہ؛ تحریری متن: دونوں)",
+ "Both": "دونوں",
+ "Export…": "برآمد…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "صرف “متن محفوظ کریں” کے ساتھ محفوظ سیشن برآمد ہو سکتے ہیں؛ فائل وہیں جاتی ہے جہاں آپ چنیں۔",
+ "No saved sessions yet": "ابھی کوئی محفوظ سیشن نہیں",
+ "Original": "اصل"
 }

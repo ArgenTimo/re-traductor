@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "这是快速文本，它还可能变化",
  "The previous sentence": "上一句",
  "Original speech is shown here": "原始语音显示在这里",
- "suggestion": "建议"
+ "suggestion": "建议",
+ "Export a session": "导出会话",
+ "Refresh the list": "刷新列表",
+ "Session": "会话",
+ "Format": "格式",
+ "Subtitles (.srt)": "字幕 (.srt)",
+ "Subtitles (.vtt)": "字幕 (.vtt)",
+ "Transcript (.txt)": "文字记录 (.txt)",
+ "Transcript with questions (.md)": "含问题的文字记录 (.md)",
+ "Text": "文本",
+ "Default (subtitles: translation; transcript: both)": "默认（字幕：译文；文字记录：两者）",
+ "Both": "两者",
+ "Export…": "导出…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "只有启用“保存文本”时保存的会话才能导出；文件保存到您选择的位置。",
+ "No saved sessions yet": "尚无已保存的会话",
+ "Original": "原文"
 }

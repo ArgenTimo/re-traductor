@@ -4,6 +4,7 @@ reacts to the core state."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Any, ClassVar
 
 import pytest
@@ -203,3 +204,24 @@ def test_broadcast_subtitles_slide_when_they_roll_up(panel: Any) -> None:
     assert "incoming" in b._rolls and b._rolls["incoming"][1] > 0
     b._timer.stop()
     b.close()
+
+
+@pytest.mark.gui
+def test_export_a_session_from_the_panel(panel: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from PySide6.QtWidgets import QFileDialog
+
+    from callsubs import sessionlog
+
+    d = tmp_path / "20261010-120000"
+    d.mkdir()
+    (d / "transcript.jsonl").write_text(json.dumps({"t": "2026-10-10T12:00:00", "type": "start"}) + "\n" + json.dumps(
+        {"type": "utt", "lane": "incoming", "utt": 1, "src": "Hi", "fast": "Hallo", "audio_t0": 0, "audio_t1": 1}))
+    monkeypatch.setattr(sessionlog, "sessions_dir", lambda: tmp_path)
+    out = tmp_path / "out.srt"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(out), "")))
+    panel._fill_sessions()
+    assert panel.export_session.count() == 1 and panel.export_session.itemText(0) == "2026-10-10 12:00:00"
+    panel._export_session()
+    assert out.read_text().startswith("1\n00:00:00,000 --> 00:00:01,000\nHallo")

@@ -17,6 +17,9 @@ callsubs ctl hide-all [on|off|toggle]     # спрятать все оверле
 callsubs ctl scope [line|sentence|utterance|turn|all|next] [--lane incoming|outgoing]
 callsubs ctl assist [on|off|toggle]       # подсказки ответов
 callsubs ctl move-mode [on|off|toggle]    # перетаскивать субтитры мышью; положение запоминается (DL-47)
+callsubs sessions list                      # сохранённые сессии (session.save_transcript), новые сверху (DL-87)
+callsubs sessions export [ID|latest] -f srt|vtt|txt|md [--lane incoming|outgoing|all]
+                         [--text translation|original|both] [--no-speakers] [-o файл]   # субтитры или текст разговора
 callsubs ctl speaker-name N [имя] [--lane incoming|outgoing]   # «Голос N» → имя на эту сессию; пусто — снова номер (DL-73)
 callsubs ctl broadcast [on|off|toggle]    # окно трансляции: копия окна с фильмом + субтитры для зрителя (DL-51)
 callsubs ctl pause|resume|quit|status|stats

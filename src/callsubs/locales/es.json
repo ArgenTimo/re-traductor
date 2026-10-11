@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "Y este es el texto rápido, todavía puede cambiar",
  "The previous sentence": "La frase anterior",
  "Original speech is shown here": "Aquí se muestra el habla original",
- "suggestion": "sugerencia"
+ "suggestion": "sugerencia",
+ "Export a session": "Exportar una sesión",
+ "Refresh the list": "Actualizar la lista",
+ "Session": "Sesión",
+ "Format": "Formato",
+ "Subtitles (.srt)": "Subtítulos (.srt)",
+ "Subtitles (.vtt)": "Subtítulos (.vtt)",
+ "Transcript (.txt)": "Transcripción (.txt)",
+ "Transcript with questions (.md)": "Transcripción con preguntas (.md)",
+ "Text": "Texto",
+ "Default (subtitles: translation; transcript: both)": "Predeterminado (subtítulos: traducción; transcripción: ambos)",
+ "Both": "Ambos",
+ "Export…": "Exportar…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "Solo se pueden exportar las sesiones guardadas con «Guardar el texto»; el archivo va donde usted elija.",
+ "No saved sessions yet": "Aún no hay sesiones guardadas",
+ "Original": "Original"
 }

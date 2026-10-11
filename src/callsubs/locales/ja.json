@@ -442,5 +442,20 @@
  "And this is fast text, it may still change": "こちらは速報テキストで、まだ変わることがあります",
  "The previous sentence": "前の文",
  "Original speech is shown here": "ここに元の発言が表示されます",
- "suggestion": "提案"
+ "suggestion": "提案",
+ "Export a session": "セッションを書き出す",
+ "Refresh the list": "一覧を更新",
+ "Session": "セッション",
+ "Format": "形式",
+ "Subtitles (.srt)": "字幕 (.srt)",
+ "Subtitles (.vtt)": "字幕 (.vtt)",
+ "Transcript (.txt)": "文字起こし (.txt)",
+ "Transcript with questions (.md)": "質問付き文字起こし (.md)",
+ "Text": "テキスト",
+ "Default (subtitles: translation; transcript: both)": "既定（字幕：訳文、文字起こし：両方）",
+ "Both": "両方",
+ "Export…": "書き出す…",
+ "Only sessions saved with “Save the text” can be exported; the file goes where you choose.": "「テキストを保存」で保存したセッションだけを書き出せます。ファイルは選んだ場所に保存されます。",
+ "No saved sessions yet": "保存されたセッションはまだありません",
+ "Original": "原文"
 }
