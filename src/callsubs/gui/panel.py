@@ -1328,7 +1328,11 @@ class Panel(QMainWindow):
 
         t = self.tr_
         try:
-            pair = portio.virtual_pair(portio.backend().devices())
+            b = portio.backend()
+            try:
+                pair = portio.virtual_pair(b.devices())
+            finally:
+                b.close()
         except Exception:
             pair = None
         name = "VB-Audio Virtual Cable" if sys.platform == "win32" else "BlackHole 2ch"

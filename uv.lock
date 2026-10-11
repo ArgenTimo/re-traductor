@@ -304,7 +304,7 @@ requires-dist = [
     { name = "onnxruntime", specifier = ">=1.18" },
     { name = "pyaudiowpatch", marker = "sys_platform == 'win32'", specifier = ">=0.2.12" },
     { name = "pycairo", marker = "extra == 'layershell'", specifier = ">=1.26" },
-    { name = "pycaw", marker = "sys_platform == 'win32'", specifier = ">=20240316" },
+    { name = "pycaw", marker = "sys_platform == 'win32'", specifier = ">=20260927" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pygobject", marker = "extra == 'layershell'", specifier = ">=3.48" },

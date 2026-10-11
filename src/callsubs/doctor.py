@@ -128,7 +128,6 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str]:
 def capture_level(device: str, seconds: float = 2.0, kind: str = "") -> float | None:
     """dBFS of ``seconds`` read from a pulse device with parec — or, on Windows / macOS, from the PortAudio
     worker (``kind`` sink or source, DL-94). None if it failed."""
-    import time
 
     if kind:
         from callsubs.proc import module_argv, no_console
@@ -146,9 +145,17 @@ def capture_level(device: str, seconds: float = 2.0, kind: str = "") -> float | 
         p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
     except OSError:
         return None
-    time.sleep(seconds)
-    p.terminate()
-    data, _ = p.communicate(timeout=3)
+    import threading
+
+    stopper = threading.Timer(seconds, p.terminate)  # read while recording: a Windows pipe holds only ~0.1 s
+    stopper.start()
+    try:
+        data, _ = p.communicate(timeout=seconds + 5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        data, _ = p.communicate()
+    finally:
+        stopper.cancel()
     if len(data) < 3200:
         return None
     a = np.frombuffer(data[: len(data) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768
@@ -279,6 +286,7 @@ class Doctor:
                      ["reinstall CallSubs"])
             return
         out, mic = b.default_output(), b.default_input()
+        b.close()
         self.add("audio", "output", "ok" if out else "fail", out.name if out else "no output device")
         self.add("audio", "microphone", "ok" if mic else "warn", mic.name if mic else "no microphone")
         cable = portio.virtual_pair(devs)

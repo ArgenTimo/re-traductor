@@ -134,6 +134,11 @@ class Backend:
         """An object with ``write(mono float32 at dev.rate)`` and ``close()``."""
         raise NotImplementedError
 
+    def close(self) -> None:
+        """Let PortAudio go: it lists the devices only when it starts, so a long-lived process that keeps
+        it would never see headphones plugged in or a cable installed later."""
+        return None
+
 
 class _QueueInput:
     def __init__(self) -> None:
@@ -158,7 +163,7 @@ class WasapiBackend(Backend):
         import pyaudiowpatch as pa  # type: ignore[import-not-found,unused-ignore]
 
         self.pa = pa
-        self.p = pa.PyAudio()
+        self.p = pa.PyAudio()  # a fresh device list each time (see Backend.close)
         self.api = self.p.get_host_api_info_by_type(pa.paWASAPI)
 
     def _dev(self, info: dict[str, Any]) -> PortDevice:
@@ -181,6 +186,10 @@ class WasapiBackend(Backend):
     def default_input(self) -> PortDevice | None:
         i = int(self.api.get("defaultInputDevice", -1))
         return self._dev(self.p.get_device_info_by_index(i)) if i >= 0 else None
+
+    def close(self) -> None:
+        with contextlib.suppress(Exception):
+            self.p.terminate()
 
     def loopback_of(self, output: PortDevice) -> PortDevice | None:
         if output.loopback:
@@ -232,6 +241,9 @@ class SoundDeviceBackend(Backend):
         import sounddevice as sd  # type: ignore[import-untyped,import-not-found,unused-ignore]
 
         self.sd = sd
+        if not getattr(sd, "_callsubs_streams", False):  # nothing open here: re-read the device list
+            sd._terminate()
+            sd._initialize()
 
     def _dev(self, i: int) -> PortDevice:
         info = self.sd.query_devices(i)
@@ -251,6 +263,7 @@ class SoundDeviceBackend(Backend):
 
     def open_input(self, dev: PortDevice, block: int) -> Iterator[F32 | None]:
         ch = max(1, min(2, dev.inputs))
+        self.sd._callsubs_streams = True
         qi = _QueueInput()
 
         def cb(data: Any, _frames: int, _t: Any, _status: Any) -> None:
@@ -262,6 +275,7 @@ class SoundDeviceBackend(Backend):
 
     def open_output(self, dev: PortDevice) -> Any:
         ch = max(1, min(2, dev.outputs))
+        self.sd._callsubs_streams = True
         stream = self.sd.OutputStream(device=dev.index, channels=ch, samplerate=dev.rate, dtype="float32",
                                       latency="low")
         stream.start()
@@ -417,8 +431,11 @@ def passthrough(src_name: str, dst_name: str, gain: float, ctl: Any = None) -> i
 
 def list_json() -> dict[str, Any]:
     b = backend()
-    devs = b.devices()
-    do, di = b.default_output(), b.default_input()
+    try:
+        devs = b.devices()
+        do, di = b.default_output(), b.default_input()
+    finally:
+        b.close()
     return {"default_sink": do.name if do else "", "default_source": di.name if di else "",
             "sinks": [d.name for d in devs if d.outputs > 0 and not d.loopback],
             "sources": [d.name for d in devs if d.inputs > 0 and not d.loopback]}

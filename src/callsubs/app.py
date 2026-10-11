@@ -282,9 +282,11 @@ class App:
                 await self.router.restore()
                 self.router = None
                 return
-            self.startup.done("dub")
-            await self._spawn_guard()
-            return
+            if not want:
+                self.startup.done("dub")
+                await self._spawn_guard()
+                return
+            # and lane 2 is dubbed too (into the virtual microphone): on to that below
         try:
             if "incoming" in want:
                 self.dub_sinks["incoming"] = await self.router.intercept_incoming(
@@ -402,7 +404,10 @@ class App:
             await asyncio.create_subprocess_exec(
                 *proc.module_argv("callsubs.audio.guard"), "--pid", str(os.getpid()),
                 "--state", str(self.router.path), stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True)
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                # Windows: out of the core's kill-on-close job (else it dies with the core) and windowless
+                **({"creationflags": 0x01000000 | 0x08000000} if sys.platform == "win32"
+                   else {"start_new_session": True}))
 
     async def _start_dubbers(self) -> None:
         for ln, dub in list(self.dubbers.items()):

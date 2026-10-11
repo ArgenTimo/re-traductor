@@ -174,6 +174,7 @@ class SourceWindow(QWidget):
         super().__init__(None, flags)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)  # macOS: stay when another app is active
         self.setWindowTitle(f"callsubs-{lane}-source")
         self._img: QImage | None = None
         self._ready = False
@@ -225,6 +226,7 @@ class LaneWindow(QWidget):
         self.owner = owner
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)  # macOS: stay when another app is active
         self.setWindowTitle(f"callsubs-{lane}")
         self.state = LaneState()
         self.style_: dict[str, Any] = {}

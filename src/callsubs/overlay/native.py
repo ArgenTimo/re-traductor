@@ -60,6 +60,7 @@ def _macos(view: int, exclude: bool) -> bool:
     behaviour = (1 << 0) | (1 << 8) | (1 << 4)  # canJoinAllSpaces | fullScreenAuxiliary | stationary
     call(window, "setCollectionBehavior:", ctypes.c_ulong(behaviour), restype=None, argtypes=[ctypes.c_ulong])
     call(window, "setLevel:", ctypes.c_long(25), restype=None, argtypes=[ctypes.c_long])  # status-bar level
+    call(window, "setHidesOnDeactivate:", ctypes.c_bool(False), restype=None, argtypes=[ctypes.c_bool])
     return exclude
 
 

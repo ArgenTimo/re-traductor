@@ -422,6 +422,7 @@ class MacHotkeys:
         spec = TypeSpec(code("keyb"), 5)  # kEventClassKeyboard, kEventHotKeyPressed
         handler = c.c_void_p()
         self.carbon.InstallEventHandler(target(), self._cb, 1, c.byref(spec), None, c.byref(handler))
+        self.handler = handler
         for i, (action, accel) in enumerate(bindings.items(), start=1):
             mods, key = parse_accel(accel)
             kc = mac_keycode(key)
@@ -443,3 +444,7 @@ class MacHotkeys:
             with contextlib.suppress(Exception):
                 self.carbon.UnregisterEventHotKey(ref)
         self.refs.clear()
+        if self.handler:  # before the callback object is freed
+            with contextlib.suppress(Exception):
+                self.carbon.RemoveEventHandler(self.handler)
+            self.handler = self.c.c_void_p()

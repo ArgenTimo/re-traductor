@@ -23,7 +23,7 @@ dependencies = [
     "soundfile>=0.12",
     # Windows / macOS sound without PipeWire (DL-94)
     "PyAudioWPatch>=0.2.12; sys_platform == 'win32'",
-    "pycaw>=20240316; sys_platform == 'win32'",
+    "pycaw>=20260927; sys_platform == 'win32'",
     "sounddevice>=0.5; sys_platform == 'darwin'",
 ]
 

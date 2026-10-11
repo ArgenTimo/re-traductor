@@ -268,3 +268,20 @@ def test_player_choice(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_asyncio_import_used() -> None:
     assert asyncio.iscoroutinefunction(portroute.restore_stale)
+
+
+async def test_a_failed_restore_keeps_the_state_for_the_next_try(router_env: dict[str, Any], tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    r = portroute.PortRouter(tmp_path / "routing-port.json")
+    await r.intercept_incoming(30)
+
+    def broken(_name: str) -> None:
+        raise OSError("CoInitialize has not been called")
+
+    monkeypatch.setattr(portroute, "set_default_output", broken)
+    await r.restore()
+    assert r.path.exists()  # the guard / the next start can still put the sound back
+    assert not await portroute.restore_stale(r.path) and r.path.exists()
+    monkeypatch.setattr(portroute, "set_default_output", lambda name: router_env.__setitem__("default", name))
+    assert await portroute.restore_stale(r.path)
+    assert router_env["default"] == "Speakers (Realtek Audio)" and not r.path.exists()

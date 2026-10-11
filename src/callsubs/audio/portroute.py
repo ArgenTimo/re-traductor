@@ -21,6 +21,7 @@ import contextlib
 import json
 import os
 import sys
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -51,7 +52,7 @@ def state_file() -> Path:
 
 @dataclass
 class PortState:
-    prev_default: str = ""  # the default output before (a device name)
+    prev_default: str = ""  # the default output before (macOS: a name; Windows: each role's device id)
     changed: bool = False
     cable: str = ""  # the cable we made the default
     real_output: str = ""
@@ -64,19 +65,46 @@ class PortState:
 # ---------------------------------------------------------------- the default output device
 
 
+@contextlib.contextmanager
+def _com() -> Iterator[None]:
+    """COM for this thread: pycaw is called from executor threads, and comtypes initialises COM only in
+    the thread that imported it first."""
+    import comtypes  # type: ignore[import-not-found,unused-ignore]
+
+    comtypes.CoInitialize()
+    try:
+        yield
+    finally:
+        comtypes.CoUninitialize()
+
+
+WIN_ROLES = ("eConsole", "eMultimedia", "eCommunications")
+
+
 def get_default_output() -> str:
+    """What to put back later: on Windows the device of each role (a user may have a headset for calls and
+    speakers for the rest), as ``win:{json}``; on macOS the device name."""
     if sys.platform == "win32":
+        from pycaw.constants import EDataFlow, ERole  # type: ignore[import-not-found,unused-ignore]
         from pycaw.pycaw import AudioUtilities  # type: ignore[import-not-found,unused-ignore]
 
-        return str(AudioUtilities.GetSpeakers().FriendlyName or "")
+        with _com():
+            en = AudioUtilities.GetDeviceEnumerator()
+            ids = {r: str(en.GetDefaultAudioEndpoint(EDataFlow.eRender.value, getattr(ERole, r).value).GetId())
+                   for r in WIN_ROLES}
+        return "win:" + json.dumps(ids)
     if sys.platform == "darwin":
         return _mac().default_output_name()
     raise RuntimeError("default output switching is for Windows and macOS")
 
 
 def set_default_output(name: str) -> None:
+    """``name``: a device name (all roles), or what ``get_default_output`` returned."""
     if sys.platform == "win32":
-        _win_set_default(name)
+        if name.startswith("win:"):
+            _win_restore(json.loads(name[4:]))
+        else:
+            _win_set_default(name)
     elif sys.platform == "darwin":
         _mac().set_default_output(name)
     else:
@@ -87,11 +115,21 @@ def _win_set_default(name: str) -> None:
     from pycaw.constants import EDataFlow, ERole  # type: ignore[import-not-found,unused-ignore]
     from pycaw.pycaw import AudioUtilities  # type: ignore[import-not-found,unused-ignore]
 
-    for dev in AudioUtilities.GetAllDevices(EDataFlow.eRender.value):
-        if str(dev.FriendlyName or "") == name and str(dev.state).endswith("Active"):
-            AudioUtilities.SetDefaultDevice(dev.id, [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
-            return
+    with _com():
+        for dev in AudioUtilities.GetAllDevices(EDataFlow.eRender.value):
+            if str(dev.FriendlyName or "") == name and str(dev.state).endswith("Active"):
+                AudioUtilities.SetDefaultDevice(dev.id, [ERole.eConsole, ERole.eMultimedia, ERole.eCommunications])
+                return
     raise RuntimeError(f"no active output device {name!r}")
+
+
+def _win_restore(ids: dict[str, str]) -> None:
+    from pycaw.constants import ERole  # type: ignore[import-not-found,unused-ignore]
+    from pycaw.pycaw import AudioUtilities  # type: ignore[import-not-found,unused-ignore]
+
+    with _com():
+        for role, dev_id in ids.items():
+            AudioUtilities.SetDefaultDevice(dev_id, [getattr(ERole, role)])
 
 
 class _CoreAudio:
@@ -209,7 +247,14 @@ class PortRouter:
     async def _devices(self) -> list[Any]:
         from callsubs.audio import portio
 
-        return await asyncio.get_running_loop().run_in_executor(None, lambda: portio.backend().devices())
+        def read() -> list[Any]:
+            b = portio.backend()
+            try:
+                return b.devices()
+            finally:
+                b.close()
+
+        return await asyncio.get_running_loop().run_in_executor(None, read)
 
     async def _cable(self) -> tuple[str, str]:
         from callsubs.audio import portio
@@ -225,7 +270,14 @@ class PortRouter:
         from callsubs.audio import portio
 
         loop = asyncio.get_running_loop()
-        real = await loop.run_in_executor(None, lambda: portio.real_output(portio.backend(), real_sink))
+        def find_real() -> portio.PortDevice | None:
+            b = portio.backend()
+            try:
+                return portio.real_output(b, real_sink)
+            finally:
+                b.close()
+
+        real = await loop.run_in_executor(None, find_real)
         if real is None:
             raise RuntimeError("cannot find my real audio output")
         play_into, record_from = await self._cable()
@@ -282,24 +334,27 @@ class PortRouter:
         for p in self.passes.values():
             await proc.terminate(p)
         self.passes.clear()
-        await restore_state(self.state)
+        done = await restore_state(self.state)
         self.state = PortState()
         self._used.clear()
-        with contextlib.suppress(OSError):
-            self.path.unlink()
+        if done:  # otherwise the guard and the next start try again from the file
+            with contextlib.suppress(OSError):
+                self.path.unlink()
 
 
-async def restore_state(s: PortState) -> None:
+async def restore_state(s: PortState) -> bool:
+    """True when nothing is left to undo; False keeps the state file for the guard / the next start."""
     if not s.changed:
-        return
+        return True
     loop = asyncio.get_running_loop()
     for back in dict.fromkeys(x for x in (s.prev_default, s.real_output) if x and x != s.cable):
         try:
             await loop.run_in_executor(None, set_default_output, back)
-            log.info("default output restored", device=back)
-            return
+            log.info("default output restored")
+            return True
         except Exception as e:  # the device is gone (headphones unplugged): the next one
-            log.warning("cannot restore the default output", device=back, error=str(e))
+            log.warning("cannot restore the default output", error=str(e))
+    return False
 
 
 def load_state(path: Path) -> PortState | None:
@@ -314,7 +369,8 @@ async def restore_stale(path: Path | None = None) -> bool:
     st = load_state(p)
     if st is None:
         return False
-    await restore_state(st)
+    if not await restore_state(st):
+        return False
     with contextlib.suppress(OSError):
         p.unlink()
     return True
