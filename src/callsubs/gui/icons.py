@@ -60,11 +60,18 @@ def status(kind: str, color: str, size: int = 14) -> QPixmap:
     return _done(pm, p)
 
 
-def swap_icon(color: str = "#5F6368", size: int = 18) -> QIcon:
+def theme_text() -> str:
+    """The theme's button text colour: drawn icons stay visible on light and dark themes alike."""
+    from PySide6.QtGui import QGuiApplication, QPalette
+
+    return QGuiApplication.palette().color(QPalette.ColorRole.ButtonText).name()
+
+
+def swap_icon(color: str = "", size: int = 18) -> QIcon:
     """Two opposite arrows: swap the two languages."""
     pm, p = _canvas(size)
     s = float(size)
-    pen = QPen(QColor(color), max(1.6, s / 10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+    pen = QPen(QColor(color or theme_text()), max(1.6, s / 10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     for y, sign in ((s * 0.36, 1), (s * 0.64, -1)):
@@ -75,11 +82,11 @@ def swap_icon(color: str = "#5F6368", size: int = 18) -> QIcon:
     return QIcon(_done(pm, p))
 
 
-def refresh_icon(color: str = "#5F6368", size: int = 18) -> QIcon:
+def refresh_icon(color: str = "", size: int = 18) -> QIcon:
     """An open circle with an arrowhead: reload."""
     pm, p = _canvas(size)
     s = float(size)
-    pen = QPen(QColor(color), max(1.6, s / 10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+    pen = QPen(QColor(color or theme_text()), max(1.6, s / 10), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     r = QRectF(s * 0.2, s * 0.2, s * 0.6, s * 0.6)
