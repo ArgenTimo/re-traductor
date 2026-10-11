@@ -57,12 +57,31 @@ Answer with ONE JSON object and nothing else:
 Rules:
 - Use only setting paths from <settings_reference> and values of the right type / allowed values; change only \
 what the request needs (fewer changes are better) and leave everything else as it is.
+- Programs, plugins, service addresses and API keys are not yours to change (they are not in the reference): \
+if the request needs a new service, tell the user to add it on the Services (API) page.
 - "actions" only from <actions>, in the order they must run (settings are applied before the actions).
 - Do not switch on, unless the user clearly asks for it: saving speech to disk (session.save_transcript, \
 session.save_audio), dubbing (it intercepts the computer's sound), cloud translation or recognition \
 (claude-*, provider:*), large downloads. If the request needs one of these, do it and say so in "reply".
 - If the request is unclear or impossible, change nothing and ask or explain in "reply".
 - "reply": one to three sentences, plain text, no markdown, no emoji; say what you changed."""
+
+# Settings the console never changes (security review of DL-89): what runs a program (binaries, commands,
+# plugins) and what decides where keys and speech are sent (service addresses, key sources). A plan from the
+# model is untrusted output: with these it could make the app run code or send a key or a file to a foreign
+# server. The user changes them by hand (Services page, config file).
+PROTECTED = re.compile(r"^(providers(\..*)?|ui\.assistant_\w+|dub\.(incoming|outgoing)\.(command|options)(\..*)?|"
+                       r".*\.(bin|server_bin|url|base_url|key_file|key_env))$")
+
+
+def protected(path: str, value: Any) -> str:
+    """Why the console may not make this change ('' = allowed)."""
+    if PROTECTED.match(path):
+        return f"{path} can only be changed by the user (it runs programs or decides where data is sent)"
+    if isinstance(value, str) and (value.startswith("plugin:") or value == "command"):
+        return f"{path} = {value!r}: plugins and external commands can only be set by the user"
+    return ""
+
 
 Engine = Literal["auto", "claude-cli", "claude-api"]
 Runner = Callable[[str, str], Awaitable[str]]  # (system, user message) → model text
@@ -131,6 +150,8 @@ def reference(model: type[BaseModel] = Config, prefix: str = "") -> list[str]:
             continue
         tp = f.annotation
         path = f"{prefix}{name}"
+        if PROTECTED.match(path):
+            continue  # not offered to the model at all
         sub = tp if isinstance(tp, type) and issubclass(tp, BaseModel) else None
         if sub is not None:
             doc = (sub.__doc__ or "").strip().split("\n\n")[0].replace("\n", " ")
@@ -202,17 +223,18 @@ def _flat(d: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 def apply_plan(cfg: Config, plan: Plan) -> tuple[Config, list[tuple[str, Any, Any]]]:
     """The settings with the plan applied, validated by the config schema; raises AgentError."""
     data = current(cfg)
+    refused = [why for path, value in plan.set.items() if (why := protected(path, value))]
+    if refused:
+        raise AgentError("; ".join(refused))
     for path, value in plan.set.items():
         parts = path.split(".")
         cur: Any = data
-        for depth, p in enumerate(parts[:-1]):
+        for p in parts[:-1]:
             if isinstance(cur, dict) and p in cur:
                 cur = cur[p]
-            elif isinstance(cur, dict) and parts[0] == "providers" and depth >= 1:
-                cur = cur.setdefault(p, {})  # a new service: [providers.<name>]
             else:
                 raise AgentError(f"unknown setting {path!r}")
-        if not isinstance(cur, dict) or (parts[-1] not in cur and parts[0] != "providers"):
+        if not isinstance(cur, dict) or parts[-1] not in cur:
             raise AgentError(f"unknown setting {path!r}")
         cur[parts[-1]] = value
     try:
