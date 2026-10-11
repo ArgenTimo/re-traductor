@@ -533,5 +533,7 @@
  "Find in the text…": "मजकुरात शोधा…",
  "Subtitles or a transcript of a saved session (Session log)": "जतन केलेल्या सत्राचे सबटायटल किंवा ट्रान्सक्रिप्ट (सत्र लॉग)",
  "{n} found": "{n} सापडले",
- "Me": "मी"
+ "Me": "मी",
+ "No services yet — add one with the button below": "अद्याप सेवा नाही — खालील बटणाने जोडा",
+ "The conversation appears here as soon as the subtitles are on.": "उपशीर्षके सुरू होताच संभाषण इथे दिसेल."
 }

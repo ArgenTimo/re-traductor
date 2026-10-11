@@ -533,5 +533,7 @@
  "Find in the text…": "টেক্সটে খুঁজুন…",
  "Subtitles or a transcript of a saved session (Session log)": "সংরক্ষিত সেশনের সাবটাইটেল বা ট্রান্সক্রিপ্ট (সেশন লগ)",
  "{n} found": "{n}টি পাওয়া গেছে",
- "Me": "আমি"
+ "Me": "আমি",
+ "No services yet — add one with the button below": "এখনও কোনো সেবা নেই — নিচের বোতাম দিয়ে যোগ করুন",
+ "The conversation appears here as soon as the subtitles are on.": "সাবটাইটেল চালু হলেই কথোপকথন এখানে দেখা যাবে।"
 }

@@ -751,6 +751,7 @@ class Panel(QMainWindow):
         txt.add(self.transcript, stretch=1)
         v.addWidget(txt, 1)
         qc = Card(t("Questions"))  # the session's questions, newest first (DL-80)
+        self.questions_card = qc
         self.questions = QListWidget()
         self.questions.setMaximumHeight(150)
         self.questions.itemClicked.connect(
@@ -758,6 +759,7 @@ class Panel(QMainWindow):
         qc.add(self.questions)
         qc.add(self._hint(t("Click a question to find it in the text.")))
         v.addWidget(qc)
+        qc.setVisible(False)  # shown once there is a question
         return w
 
     def _scenarios_card(self) -> Card:
@@ -2110,7 +2112,9 @@ class Panel(QMainWindow):
                         "</i></div>")
         bar = self.transcript.verticalScrollBar()
         at_end = bar.value() >= bar.maximum() - 8
-        self.transcript.setHtml("".join(rows) or f"<span style='color:{MUTED}'>…</span>")
+        self.transcript.setHtml("".join(rows) or (  # an empty state that says what will be here (DL-90)
+            f"<p style='color:#9AA0A6; margin-top:40px' align='center'>"
+            f"{html.escape(self.tr_('The conversation appears here as soon as the subtitles are on.'))}</p>"))
         query = self.find_box.text().strip()
         self.find_count.setText(self.tr_("{n} found", n=self._found) if query else "")
         if query and self._found:
@@ -2120,6 +2124,7 @@ class Panel(QMainWindow):
         shown = [(self.questions.item(i).data(Qt.ItemDataRole.UserRole), self.questions.item(i).text())
                  for i in range(self.questions.count())]
         want = [(f"h{n}", q) for n, q in reversed(asked[-50:])]
+        self.questions_card.setVisible(bool(want))
         if shown != want:
             self.questions.clear()
             for anchor_name, q in want:

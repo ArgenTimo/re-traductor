@@ -533,5 +533,7 @@
  "Find in the text…": "جست‌وجو در متن…",
  "Subtitles or a transcript of a saved session (Session log)": "زیرنویس یا متن یک نشست ذخیره‌شده (گزارش نشست)",
  "{n} found": "{n} مورد یافت شد",
- "Me": "من"
+ "Me": "من",
+ "No services yet — add one with the button below": "هنوز سرویسی نیست — با دکمهٔ پایین اضافه کنید",
+ "The conversation appears here as soon as the subtitles are on.": "به‌محض روشن شدن زیرنویس، گفتگو اینجا نمایش داده می‌شود."
 }

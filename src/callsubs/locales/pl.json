@@ -533,5 +533,7 @@
  "Find in the text…": "Szukaj w tekście…",
  "Subtitles or a transcript of a saved session (Session log)": "Napisy lub transkrypcja zapisanej sesji (Dziennik sesji)",
  "{n} found": "znaleziono: {n}",
- "Me": "Ja"
+ "Me": "Ja",
+ "No services yet — add one with the button below": "Brak usług — dodaj przyciskiem poniżej",
+ "The conversation appears here as soon as the subtitles are on.": "Tu pojawi się rozmowa, gdy tylko napisy zaczną działać."
 }

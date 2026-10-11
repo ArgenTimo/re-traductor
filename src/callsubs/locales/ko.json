@@ -533,5 +533,7 @@
  "Find in the text…": "텍스트에서 찾기…",
  "Subtitles or a transcript of a saved session (Session log)": "저장된 세션의 자막 또는 대본 (세션 로그)",
  "{n} found": "{n}개 찾음",
- "Me": "나"
+ "Me": "나",
+ "No services yet — add one with the button below": "아직 서비스가 없습니다. 아래 버튼으로 추가하세요",
+ "The conversation appears here as soon as the subtitles are on.": "자막이 켜지면 여기에 대화가 표시됩니다."
 }

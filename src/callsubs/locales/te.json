@@ -533,5 +533,7 @@
  "Find in the text…": "టెక్స్ట్‌లో వెతకండి…",
  "Subtitles or a transcript of a saved session (Session log)": "సేవ్ చేసిన సెషన్ సబ్‌టైటిల్స్ లేదా ట్రాన్స్క్రిప్ట్ (సెషన్ లాగ్)",
  "{n} found": "{n} దొరికాయి",
- "Me": "నేను"
+ "Me": "నేను",
+ "No services yet — add one with the button below": "ఇంకా సేవలు లేవు — కింది బటన్‌తో జోడించండి",
+ "The conversation appears here as soon as the subtitles are on.": "ఉపశీర్షికలు ఆన్ కాగానే సంభాషణ ఇక్కడ కనిపిస్తుంది."
 }

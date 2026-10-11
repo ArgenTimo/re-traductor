@@ -533,5 +533,7 @@
  "Find in the text…": "Cari di teks…",
  "Subtitles or a transcript of a saved session (Session log)": "Subtitel atau transkrip sesi tersimpan (Log sesi)",
  "{n} found": "{n} ditemukan",
- "Me": "Saya"
+ "Me": "Saya",
+ "No services yet — add one with the button below": "Belum ada layanan — tambahkan dengan tombol di bawah",
+ "The conversation appears here as soon as the subtitles are on.": "Percakapan muncul di sini begitu subtitel aktif."
 }

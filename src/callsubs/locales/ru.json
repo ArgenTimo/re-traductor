@@ -533,5 +533,7 @@
  "Find in the text…": "Найти в тексте…",
  "Subtitles or a transcript of a saved session (Session log)": "Субтитры или текст сохранённой сессии (Журнал)",
  "{n} found": "найдено: {n}",
- "Me": "Я"
+ "Me": "Я",
+ "No services yet — add one with the button below": "Сервисов пока нет — добавьте кнопкой ниже",
+ "The conversation appears here as soon as the subtitles are on.": "Здесь появится текст разговора, как только субтитры заработают."
 }

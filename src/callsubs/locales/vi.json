@@ -533,5 +533,7 @@
  "Find in the text…": "Tìm trong văn bản…",
  "Subtitles or a transcript of a saved session (Session log)": "Phụ đề hoặc bản ghi của phiên đã lưu (Nhật ký phiên)",
  "{n} found": "Tìm thấy {n}",
- "Me": "Tôi"
+ "Me": "Tôi",
+ "No services yet — add one with the button below": "Chưa có dịch vụ — thêm bằng nút bên dưới",
+ "The conversation appears here as soon as the subtitles are on.": "Cuộc trò chuyện sẽ hiện ở đây ngay khi phụ đề được bật."
 }

@@ -164,6 +164,13 @@ class ProvidersPage(QWidget):
         self.list.clear()
         for name in sorted(self.cfg.providers):
             self.list.addItem(name)
+        if not self.cfg.providers:  # an empty state that says what to do (DL-90)
+            from PySide6.QtCore import Qt
+            from PySide6.QtWidgets import QListWidgetItem
+
+            hint = QListWidgetItem(self.t("No services yet — add one with the button below"))
+            hint.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.list.addItem(hint)
         self.list.blockSignals(False)
         names = sorted(self.cfg.providers)
         target = select if select in names else (names[0] if names else None)

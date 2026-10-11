@@ -533,5 +533,7 @@
  "Find in the text…": "உரையில் தேடு…",
  "Subtitles or a transcript of a saved session (Session log)": "சேமித்த அமர்வின் வசனங்கள் அல்லது எழுத்துப்படி (அமர்வுப் பதிவு)",
  "{n} found": "{n} கிடைத்தன",
- "Me": "நான்"
+ "Me": "நான்",
+ "No services yet — add one with the button below": "இன்னும் சேவைகள் இல்லை — கீழே உள்ள பொத்தானால் சேர்க்கவும்",
+ "The conversation appears here as soon as the subtitles are on.": "வசனங்கள் இயங்கியதும் உரையாடல் இங்கே தோன்றும்."
 }

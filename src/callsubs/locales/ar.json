@@ -533,5 +533,7 @@
  "Find in the text…": "البحث في النص…",
  "Subtitles or a transcript of a saved session (Session log)": "ترجمات أو نص جلسة محفوظة (سجل الجلسة)",
  "{n} found": "تم العثور على {n}",
- "Me": "أنا"
+ "Me": "أنا",
+ "No services yet — add one with the button below": "لا توجد خدمات بعد — أضف واحدة بالزر أدناه",
+ "The conversation appears here as soon as the subtitles are on.": "ستظهر المحادثة هنا فور تشغيل الترجمة النصية."
 }

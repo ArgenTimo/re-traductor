@@ -533,5 +533,7 @@
  "Find in the text…": "テキスト内を検索…",
  "Subtitles or a transcript of a saved session (Session log)": "保存したセッションの字幕または文字起こし（セッションログ）",
  "{n} found": "{n} 件見つかりました",
- "Me": "自分"
+ "Me": "自分",
+ "No services yet — add one with the button below": "サービスはまだありません。下のボタンで追加してください",
+ "The conversation appears here as soon as the subtitles are on.": "字幕をオンにすると、ここに会話が表示されます。"
 }
