@@ -81,9 +81,20 @@ def popen_flags(nice: int = 0) -> dict[str, Any]:
 async def spawn(argv: list[str], nice: int = 0, **kwargs: Any) -> asyncio.subprocess.Process:
     """``asyncio.create_subprocess_exec`` with the binary resolved via PATH, no orphans and niceness."""
     exe = shutil.which(argv[0]) or argv[0]
+    check_batch_args(exe, argv[1:])
     for k, v in popen_flags(nice).items():
         kwargs.setdefault(k, v)
     return await asyncio.create_subprocess_exec(exe, *argv[1:], **kwargs)
+
+
+_BATCH_UNSAFE = set('"%^&|<>!\r\n')
+
+
+def check_batch_args(exe: str, args: list[str]) -> None:
+    """Windows runs ``.cmd`` / ``.bat`` through cmd.exe, which re-parses the arguments: a quote, ``%`` or
+    ``&`` in one could run something else ("BatBadBut"). Such a launch is refused (DL-96)."""
+    if exe.lower().endswith((".cmd", ".bat")) and any(_BATCH_UNSAFE & set(a) for a in args):
+        raise RuntimeError(f"refusing to pass special characters to the batch file {exe}")
 
 
 _job: Any = None

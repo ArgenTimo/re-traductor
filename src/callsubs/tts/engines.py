@@ -17,6 +17,7 @@ import numpy as np
 
 from callsubs import logs, models
 from callsubs.config import Config, DubLane, Lane, ProviderConfig, provider_ref
+from callsubs.proc import no_console
 from callsubs.tts.base import PCM, Speech, TTSEngine, TTSError
 
 log = logs.get("tts")
@@ -146,7 +147,8 @@ class CommandEngine:
 
     async def synthesize(self, text: str, speed: float = 1.0) -> Speech:
         p = await asyncio.create_subprocess_exec(*self.argv, stdin=asyncio.subprocess.PIPE,
-                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                                                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                                                 **no_console())
         try:
             out, _ = await asyncio.wait_for(p.communicate(text.encode()), self.timeout)
         except TimeoutError as e:

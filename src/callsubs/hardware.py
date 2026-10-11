@@ -12,8 +12,11 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from typing import Any, Literal
+
+from callsubs.proc import no_console
 
 Tier = Literal["low", "medium", "high", "ultra"]
 
@@ -37,7 +40,7 @@ def _nvidia() -> tuple[str, int]:
         return "", 0
     try:
         out = subprocess.run([exe, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=10).stdout.strip().splitlines()
+                             capture_output=True, text=True, timeout=10, **no_console()).stdout.strip().splitlines()
     except (OSError, subprocess.SubprocessError):
         return "", 0
     if not out:
@@ -50,6 +53,27 @@ def _nvidia() -> tuple[str, int]:
 
 
 def _ram_gb() -> float:
+    if sys.platform == "win32":
+        import ctypes
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = (("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong))
+
+        m = MemStatus()
+        m.dwLength = ctypes.sizeof(m)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):  # type: ignore[attr-defined,unused-ignore]
+            return round(m.ullTotalPhys / 1024**3, 1)
+        return 0.0
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout
+            return round(int(out.strip()) / 1024**3, 1)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return 0.0
     try:
         with open("/proc/meminfo") as f:
             for line in f:

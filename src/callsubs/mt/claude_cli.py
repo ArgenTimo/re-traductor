@@ -50,6 +50,24 @@ def user_message(req: MTRequest) -> str:
     return "\n".join(parts)
 
 
+def system_args(system: str) -> list[str]:
+    """The system prompt as an argument — on Windows from a private file instead: ``claude`` there is often
+    ``claude.cmd``, and cmd.exe would mangle line breaks, quotes and ``%`` in an argument (DL-96)."""
+    import sys
+
+    if sys.platform != "win32":
+        return ["--system-prompt", system]
+    import hashlib
+
+    from callsubs import paths
+
+    d = paths.ensure_runtime_dir()
+    f = d / f"claude-system-{hashlib.sha256(system.encode()).hexdigest()[:16]}.txt"
+    if not f.is_file():
+        f.write_text(system, encoding="utf-8")
+    return ["--system-prompt-file", str(f)]
+
+
 def cli_argv(cfg: MtClaudeCliConfig, system: str) -> list[str]:
     """Exact flags verified on claude 2.1.295 (DL-9)."""
     return [
@@ -63,7 +81,7 @@ def cli_argv(cfg: MtClaudeCliConfig, system: str) -> list[str]:
         "--no-session-persistence",
         "--safe-mode",
         "--strict-mcp-config",
-        "--system-prompt", system,
+        *system_args(system),
     ]
 
 

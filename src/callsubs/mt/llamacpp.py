@@ -22,6 +22,7 @@ from callsubs.bus import TranslatorTag
 from callsubs.config import MtLocalConfig
 from callsubs.mt import languages
 from callsubs.mt.base import MTRequest, TranslatorError, clean_output, max_tokens_for
+from callsubs.proc import no_console
 
 log = logs.get("mt.local")
 
@@ -63,7 +64,8 @@ def list_devices(binary: Path) -> list[tuple[str, str]]:
     import subprocess
 
     try:
-        out = subprocess.run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=20)
+        out = subprocess.run([str(binary), "--list-devices"], capture_output=True, text=True, timeout=20,
+                             **no_console())
     except (OSError, subprocess.SubprocessError):
         return []
     devs = []

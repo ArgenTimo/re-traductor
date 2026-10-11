@@ -24,6 +24,7 @@ from typing import Any, Literal
 import httpx
 
 from callsubs import logs, paths
+from callsubs.proc import no_console
 
 log = logs.get("models")
 
@@ -462,13 +463,28 @@ def vulkan_devices() -> tuple[str, ...]:
     """
     exe = shutil.which("vulkaninfo")
     if not exe:
-        return ()
+        return _windows_gpus() if sys.platform == "win32" else ()
     try:
-        out = subprocess.run([exe, "--summary"], capture_output=True, text=True, timeout=30).stdout
+        out = subprocess.run([exe, "--summary"], capture_output=True, text=True, timeout=30,
+                             **no_console()).stdout
     except (OSError, subprocess.SubprocessError) as e:
         log.warning("vulkaninfo failed", error=str(e))
         return ()
     return tuple(ln.split("=", 1)[1].strip() for ln in out.splitlines() if "deviceName" in ln)
+
+
+def _windows_gpus() -> tuple[str, ...]:
+    """Windows without vulkaninfo: the display adapters, if a Vulkan driver (vulkan-1.dll) is installed."""
+    system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
+    if not (system / "vulkan-1.dll").is_file():
+        return ()
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                              "Get-CimInstance Win32_VideoController | ForEach-Object Name"],
+                             capture_output=True, text=True, timeout=20, **no_console()).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(n.strip() for n in out.splitlines() if n.strip() and "basic display" not in n.lower())
 
 
 def nvidia_ok() -> bool:
@@ -477,7 +493,7 @@ def nvidia_ok() -> bool:
     if not exe:
         return False
     try:
-        return subprocess.run([exe, "-L"], capture_output=True, timeout=10).returncode == 0
+        return subprocess.run([exe, "-L"], capture_output=True, timeout=10, **no_console()).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

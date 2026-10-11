@@ -26,6 +26,7 @@ from pathlib import Path
 import httpx
 
 from callsubs import logs, paths, proc
+from callsubs.proc import no_console
 from callsubs.tts.base import Speech, TTSError
 from callsubs.tts.engines import decode_wav
 
@@ -65,7 +66,7 @@ async def install(progress: Callable[[str], None] | None = None) -> None:
 
     async def run(*argv: str) -> None:
         p = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE,
-                                                 stderr=asyncio.subprocess.STDOUT)
+                                                 stderr=asyncio.subprocess.STDOUT, **no_console())
         assert p.stdout is not None
         async for line in p.stdout:
             text = line.decode(errors="replace").strip()
@@ -173,7 +174,7 @@ async def once(voice: str, lang: str, text: str, out: Path) -> str:
     p = await asyncio.create_subprocess_exec(
         str(venv_python()), str(worker_script()), "once", "--voices", str(voices_dir()), "--voice", voice,
         "--lang", lang, "--text", text, "--out", str(out),
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **no_console())
     stdout, _ = await p.communicate()
     if p.returncode != 0:
         raise TTSError(f"voice cloning failed (exit {p.returncode})")

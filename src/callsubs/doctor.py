@@ -23,6 +23,7 @@ import numpy as np
 
 from callsubs import models, paths
 from callsubs.config import Config
+from callsubs.proc import no_console
 
 DISTRO_PKGS: dict[str, dict[str, str]] = {
     "debian": {
@@ -118,7 +119,7 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str]:
     if exe is None:
         return 127, ""
     try:
-        p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, timeout=timeout, **no_console())
     except (OSError, subprocess.SubprocessError) as e:
         return 1, str(e)
     return p.returncode, p.stdout + p.stderr

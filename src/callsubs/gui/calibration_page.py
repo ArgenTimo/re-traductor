@@ -253,7 +253,7 @@ class CalibrationPage(QWidget):
                 wav.write_bytes(wav_bytes(pcm, rate))
                 p = await asyncio.create_subprocess_exec(
                     *proc.module_argv("callsubs", "transcribe", str(wav), "--lang", lang),
-                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, **proc.no_console())
                 out, _ = await p.communicate()
             text = out.decode(errors="replace").strip().splitlines()[-1] if out.strip() else ""
             self.b.recorded.emit(text)

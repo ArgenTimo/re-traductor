@@ -200,3 +200,22 @@ def test_choose_backend_off_linux(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(sys, "platform", "darwin")
     assert choose_backend("layershell")[0] == "x11"
+
+
+def test_claude_system_prompt_goes_through_a_file_on_windows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from callsubs.mt.claude_cli import system_args
+
+    assert system_args('line one\nsays "100%" & more') == ["--system-prompt", 'line one\nsays "100%" & more']
+    monkeypatch.setattr(sys, "platform", "win32")
+    flag, path = system_args('line one\nsays "100%" & more')
+    assert flag == "--system-prompt-file"
+    assert Path(path).read_text(encoding="utf-8") == 'line one\nsays "100%" & more'
+    assert system_args('line one\nsays "100%" & more')[1] == path  # the same prompt, the same file
+
+
+def test_batch_files_never_get_special_characters() -> None:
+    proc.check_batch_args("C:/npm/claude.cmd", ["-p", "--model", "sonnet", "--tools", ""])
+    for bad in ('say "hi"', "50%", "a & b", "x\ny"):
+        with pytest.raises(RuntimeError, match="batch file"):
+            proc.check_batch_args("C:/npm/claude.CMD", ["-p", bad])
+    proc.check_batch_args("/usr/bin/claude", ["a & b"])  # a real program gets its arguments as they are

@@ -332,11 +332,13 @@ def engine_for(cfg: Config) -> str:
 
 
 async def run_cli(cfg: Config, system: str, message: str, timeout: float = 120.0) -> str:
+    from callsubs.mt.claude_cli import system_args
+
     exe = shutil.which(cfg.mt.claude_cli.bin)
     if exe is None:
         raise AgentError(f"{cfg.mt.claude_cli.bin} not found")
     argv = [exe, "-p", "--output-format", "json", "--model", cfg.ui.assistant_model_cli, "--tools", "",
-            "--no-session-persistence", "--safe-mode", "--strict-mcp-config", "--system-prompt", system]
+            "--no-session-persistence", "--safe-mode", "--strict-mcp-config", *system_args(system)]
     p = await proc.spawn(argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                          stderr=asyncio.subprocess.PIPE)
     try:
