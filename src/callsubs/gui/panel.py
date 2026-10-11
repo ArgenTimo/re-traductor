@@ -227,6 +227,9 @@ QPushButton#cardToggle { font-size: 14px; font-weight: 600; text-align: left; bo
 #banner { background: #FFF4D6; border: 1px solid #E9C46A; border-radius: 10px; color: #4A3B00; }
 #sidebar::item:disabled { color: palette(placeholder-text); font-size: 11px; font-weight: 600;
   padding: 14px 14px 3px 14px; margin: 0 8px; background: transparent; }
+QPushButton#headerToggle { padding: 5px 10px; }
+QPushButton#headerToggle:checked { background: palette(highlight); color: palette(highlighted-text);
+  border: 1px solid palette(highlight); border-radius: 4px; }
 #tile { border: 1px solid palette(mid); border-radius: 10px; background: palette(button); }
 #tile:hover, #tile:focus { border-color: palette(highlight); }
 #tileTitle { font-weight: 600; }
@@ -302,22 +305,29 @@ class Panel(QMainWindow):
         hl.addLayout(col, 1)
         self.move_btn = QPushButton(t("Move subtitles"))
         self.move_btn.setCheckable(True)
+        self.move_btn.setObjectName("headerToggle")
         self.move_btn.setToolTip(t("Drag the subtitles with the mouse; press again to lock them"))
+        self.move_btn.setProperty("tip", self.move_btn.toolTip())
         self.move_btn.clicked.connect(self._toggle_move)
         hl.addWidget(self.move_btn)
         self.share_btn = QPushButton(t("Screen sharing"))
         self.share_btn.setCheckable(True)
+        self.share_btn.setObjectName("headerToggle")
         self.share_btn.setToolTip(t("Apply the screen-sharing visibility (section «Visibility»)"))
+        self.share_btn.setProperty("tip", self.share_btn.toolTip())
         self.share_btn.clicked.connect(lambda on: self.core.send({"cmd": "share_mode", "arg": "on" if on else "off"}))
         hl.addWidget(self.share_btn)
         self.bc_btn = QPushButton(t("Broadcast"))
         self.bc_btn.setCheckable(True)
+        self.bc_btn.setObjectName("headerToggle")
         self.bc_btn.setToolTip(t("The window to share: a copy of the film window with the viewers' subtitles"))
         self.bc_btn.clicked.connect(self._toggle_broadcast)
         hl.addWidget(self.bc_btn)
         self.hide_btn = QPushButton(t("Hide everything"))
         self.hide_btn.setCheckable(True)
+        self.hide_btn.setObjectName("headerToggle")
         self.hide_btn.setToolTip(t("Hide everything (screen sharing, screenshots)"))
+        self.hide_btn.setProperty("tip", self.hide_btn.toolTip())
         self.hide_btn.clicked.connect(lambda on: self.core.send({"cmd": "hide_all", "arg": "on" if on else "off"}))
         hl.addWidget(self.hide_btn)
         outer.addWidget(header)
@@ -1970,6 +1980,10 @@ class Panel(QMainWindow):
         st = self.core.poll(self.cfg.ui.keep_warm_min)
         state = self.core.state
         self.switch.set_quiet(self.core.switch_checked)
+        live = state in ("on", "paused")  # these act on running subtitles only (DL-91)
+        for btn in (self.move_btn, self.share_btn, self.hide_btn):
+            btn.setEnabled(live)
+            btn.setToolTip(btn.property("tip") if live else self.tr_("Switch the subtitles on first"))
         self.switch.busy = state in ("starting", "stopping")
         self.switch.update()
         self.poll_timer.setInterval(400 if state in ("starting", "stopping") else 1000)
