@@ -55,8 +55,9 @@ def test_every_panel_string_is_translated() -> None:
     import ast
     from pathlib import Path
 
-    src = "".join(Path(i18n.__file__).with_name("gui").joinpath(f).read_text()
-                  for f in ("panel.py", "calibration_page.py", "providers_page.py"))
+    pkg = Path(i18n.__file__).parent
+    src = "".join(pkg.joinpath(f).read_text()
+                  for f in ("gui/panel.py", "gui/calibration_page.py", "gui/providers_page.py", "chat/window.py"))
     used: set[str] = set()
     for node in ast.walk(ast.parse(src)):
         if not isinstance(node, ast.Call):

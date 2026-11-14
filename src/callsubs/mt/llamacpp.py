@@ -42,7 +42,7 @@ BACKGROUND_TMPL = (
 
 
 def build_prompt(req: MTRequest, use_context: bool) -> str:
-    lang = languages.name(req.dst_lang)
+    lang = languages.hymt2_name(req.dst_lang)
     if req.glossary:
         terms = "\n".join(f"{a} translates to {b}" for a, b in req.glossary.items())
         return TERMS_TMPL.format(terms=terms, lang=lang, text=req.text)

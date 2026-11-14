@@ -35,16 +35,18 @@ from callsubs.audio.capture import AudioCapture, DefaultDeviceWatcher, Frame
 from callsubs.audio.routing import IN_SINK, AudioRouter, restore_stale
 from callsubs.audio.vad import EnergyVad, SherpaSileroVad, SileroVad, VadModel
 from callsubs.bus import AsrFinal, AsrPartial, Event, MtResult, SpeechEnd, SpeechStart
+from callsubs.chatfeed import LANG_KEYS, SETTING_KEYS, SHARES, ChatFeed, SelfCheck
 from callsubs.config import LANES, Config, Lane
 from callsubs.dub import Dubber, PausePolicy, make_player
 from callsubs.health import Health
 from callsubs.hotkeys import HotkeyManager
+from callsubs.i18n import ui_lang
 from callsubs.ipc import ControlError, ControlServer, OverlayServer
-from callsubs.mt import hybrid
+from callsubs.mt import hybrid, languages
 from callsubs.mt.glossary import Glossary
 from callsubs.mt.providers import OpenAIChatTranslator
-from callsubs.mt.refine import Refiner, RefineRecord
-from callsubs.mt.scheduler import LaneTranslator, PriorityGate, SchedParams
+from callsubs.mt.refine import ExtraSource, Refiner, RefineRecord
+from callsubs.mt.scheduler import LaneTranslator, PriorityGate, SchedParams, TranslatorSet
 from callsubs.segment import PipelineParams, SegmentParams, SpeechPipeline
 from callsubs.sessionlog import SessionLog, prune
 from callsubs.sharewatch import ShareWatcher
@@ -150,7 +152,23 @@ class App:
         self.plan: hybrid.MtPlan | None = None  # of the first enabled lane (status line)
         self.plans: dict[Lane, hybrid.MtPlan] = {}
         self.started = time.monotonic()
-        self.startup = Startup(self.store.set_notice if cfg.ui.startup_notice else None,
+        # conversation panel (DL-98): its own socket and window process; the feed projects the store
+        self.chat_server = OverlayServer(paths.chat_socket(), snapshot=self._chat_snapshot, on_message=self._on_chat)
+        self.chat = ChatFeed(self.store, cfg, self.chat_server.broadcast)
+        self.chat.lang = ui_lang(cfg.ui.language, cfg.session.mine)
+        self.chat.capture = "heuristic" if sys.platform.startswith("linux") else "excluded"
+        # the other side's copy in their language (DL-99): a second feed, socket and window process
+        self.their_server = OverlayServer(paths.chat_socket("their"), snapshot=lambda: self.their.snapshot(),
+                                          on_message=self._on_their)
+        self.their = ChatFeed(self.store, cfg, self.their_server.broadcast, role="their")
+        self.their.lang = ui_lang("auto", cfg.chat.their_lang)
+        self.their.capture = "shared"
+        self.store.on_change = self._chat_changed
+        self.store.on_removed = self._chat_removed
+        self._chat_tasks: dict[str, asyncio.Task[None]] = {}
+        self._share_saved: dict[str, Any] = {}  # settings a share mode changed for the session, to restore
+        self.chat_ver = 0  # bumped when the core saved chat settings (the panel re-reads them)
+        self.startup = Startup(self._notice if cfg.ui.startup_notice else None,
                                mine=cfg.session.mine, ui_language=cfg.ui.language)
 
     # ================================================================== startup
@@ -160,6 +178,8 @@ class App:
         await self.control.start()
         # the overlay first: start-up progress is shown where the subtitles will appear
         await self.overlay_server.start()
+        await self.chat_server.start()
+        await self.their_server.start()
         if self.want_overlay:
             self._spawn_child("overlay", self.overlay_cmd or [
                 *proc.module_argv("callsubs.overlay"), "--backend", self.cfg.overlay.backend,
@@ -232,6 +252,10 @@ class App:
                 on_recovered=partial(self._cap_recovered, ln),
             )
             self.lanes[ln] = LaneRuntime(ln, cap, pipe, tr, ex)
+        self._setup_selfcheck(glossary)
+        self._setup_theirs(glossary)
+        self.chat.shares = [m for m in SHARES if (m != "subtitles" or "outgoing" in self.lanes)
+                            and (m != "theirs" or "incoming" in self.lanes)]
         if "outgoing" in self.lanes and "incoming" in self.lanes:
             inc, out = self.lanes["incoming"].pipeline, self.lanes["outgoing"].pipeline
             gate_db = self.cfg.audio.mic_gate_dbfs
@@ -444,6 +468,11 @@ class App:
             ]
         for ln, mtr in self.mirrors.items():
             self._tasks.append(asyncio.create_task(mtr.run(), name=f"mt-{ln}"))
+        for name, feed in (("selfcheck", self.chat), ("theirs", self.their)):
+            if feed.selfcheck is not None and feed.selfcheck.translator is not None:
+                self._tasks.append(asyncio.create_task(feed.selfcheck.translator.run(), name=f"mt-{name}"))
+        if self.cfg.chat.enabled:
+            self._chat_set(True, persist=False)
         sm = self.cfg.share_mode
         if sm.auto_detect and (os.environ.get("DISPLAY") or os.environ.get("XDG_SESSION_TYPE") == "wayland"):
             self.share_watcher = ShareWatcher(self._on_share_detected, sm.detect_patterns)
@@ -523,11 +552,12 @@ class App:
             elif self.cfg.audio.bleed_filter and self._is_bleed(lane, ev.utt_id, ev.text):
                 return
             self.health.asr_partial(ln, ev.utt_id)
-            if self.assistant is not None and ln == "incoming" and self.store._is_new(ln, ev.utt_id):
-                self.assistant.them_speaking()
+            if self._assist_live() and ln == "incoming" and self.store._is_new(ln, ev.utt_id):
+                self.assistant.them_speaking()  # type: ignore[union-attr]
             self.store.on_asr(ev)
             lane.translator.on_partial(ev)
             self._mirror(ln, ev)
+            self._self_check(ln, ev)
         elif isinstance(ev, AsrFinal):
             if ev.revision == 0:
                 lane.utt_end_wall[ev.utt_id] = lane.speech_end_wall if lane.speech_end_wall > \
@@ -543,7 +573,9 @@ class App:
             self.store.on_asr(ev)
             lane.translator.on_final(ev)
             self._mirror(ln, ev)
-            if self.assistant is not None and ev.revision == 0 and ev.text:
+            self._self_check(ln, ev)
+            if self._assist_live() and ev.revision == 0 and ev.text:
+                assert self.assistant is not None
                 if ln == "incoming":
                     self.assistant.heard(ev.text)
                 else:  # I answered: the suggestion has served its purpose
@@ -604,7 +636,7 @@ class App:
 
     def _on_question(self, ln: Lane, utt: int, src: str) -> None:
         """A phrase of the other side turned out to be a question (DL-80): a suggestion that answers it."""
-        if ln == "incoming" and self.assistant is not None:
+        if ln == "incoming" and self.assistant is not None and self._assist_live():
             self.assistant.asked(src)
 
     def _setup_speakers(self) -> None:
@@ -695,6 +727,20 @@ class App:
         elif isinstance(ev, AsrFinal) and ev.revision == 0 and ev.text \
                 and self.voice.finish(ev.utt_id, ev.text, lag) is not None:
             log.debug("voice sample saved", utt=ev.utt_id)
+
+    def _assist_live(self) -> bool:
+        """Reply suggestions are generated: not while the conversation panel is on (unless allowed)."""
+        return self.assistant is not None and not (self.chat.on and not self.cfg.chat.assist)
+
+    def _self_check(self, ln: Lane, ev: AsrPartial | AsrFinal) -> None:
+        """My speech, also translated into the language I read (conversation panel, DL-98); theirs into
+        their language while their copy is shown (DL-99)."""
+        if self.store.paused:
+            return
+        for feed in (self.chat, self.their):
+            sc = feed.selfcheck
+            if ln == feed.own and sc is not None and feed.on:
+                sc.heard(ev)
 
     def _mirror(self, ln: Lane, ev: AsrPartial | AsrFinal) -> None:
         """The first lane's speech also goes to lanes that translate it into another language."""
@@ -855,6 +901,7 @@ class App:
         elif self._auto_share:
             self.store.hide_all("off") if hide else self.store.share_mode("off")
             self._auto_share = False
+        self._sync_chat_view()
 
     def _on_hotkey(self, action: str) -> None:
         cmd = {"toggle_incoming": {"cmd": "toggle", "lane": "incoming"},
@@ -865,6 +912,7 @@ class App:
                "scope": {"cmd": "scope", "arg": "next"},
                "assist": {"cmd": "assist", "arg": "toggle"},
                "move": {"cmd": "move_mode", "arg": "toggle"},
+               "chat": {"cmd": "chat", "arg": "toggle"},
                "quit": {"cmd": "quit"}}.get(action)
         if cmd is not None:
             self._background(self._on_control(cmd))
@@ -887,17 +935,43 @@ class App:
             arg = str(req.get("arg") or "toggle")
             if arg not in ("on", "off", "toggle"):
                 return {"ok": False, "error": "share_mode arg must be on|off|toggle"}
-            return {"ok": True, "share_mode": self.store.share_mode(arg)}
+            on = self.store.share_mode(arg)
+            self._sync_chat_view()
+            return {"ok": True, "share_mode": on}
         if cmd in ("hide_all", "assist"):
             arg = str(req.get("arg") or "toggle")
             if arg not in ("on", "off", "toggle"):
                 return {"ok": False, "error": f"{cmd} arg must be on|off|toggle"}
             if cmd == "hide_all":
-                return {"ok": True, "hidden_all": self.store.hide_all(arg)}
+                hidden = self.store.hide_all(arg)
+                self._sync_chat_view()
+                return {"ok": True, "hidden_all": hidden}
             if self.assistant is None:
                 return {"ok": False, "error": "reply suggestions are off: `callsubs models download "
                         f"{self.cfg.assist.model}` and [assist] enabled = true"}
             return {"ok": True, "assist": self.store.set_assist(arg)}
+        if cmd == "chat_share":
+            mode = str(req.get("arg") or "")
+            if mode not in SHARES:
+                return {"ok": False, "error": f"chat_share arg must be one of {'|'.join(SHARES)}"}
+            if not self.chat.on and mode != "off":
+                return {"ok": False, "error": "the conversation panel is off"}
+            if mode not in self.chat.shares:
+                return {"ok": False, "error": f"{mode} is not available (my microphone lane is off?)"}
+            return {"ok": True, "chat_share": self._chat_share(mode)}
+        if cmd in ("chat", "chat_share_out"):
+            arg = str(req.get("arg") or "toggle")
+            if arg not in ("on", "off", "toggle"):
+                return {"ok": False, "error": f"{cmd} arg must be on|off|toggle"}
+            if cmd == "chat":
+                return {"ok": True, "chat": self._chat_set(not self.chat.on if arg == "toggle" else arg == "on")}
+            if not self.chat.on:
+                return {"ok": False, "error": "the conversation panel is off"}
+            if "outgoing" not in self.lanes:
+                return {"ok": False, "error": "my microphone lane is off"}
+            on = not self.chat.share_out if arg == "toggle" else arg == "on"
+            self._chat_share("subtitles" if on else "off" if self.chat.share_out else self.chat.share)
+            return {"ok": True, "chat_share_out": self.chat.share_out}
         if cmd == "scope":
             lanes = [lane] if lane in LANES else list(self._translators())
             try:
@@ -920,6 +994,11 @@ class App:
                        "langs": {ln: list(self.cfg.lane_langs(ln)) for ln in self._translators()},
                        "uptime_sec": round(time.monotonic() - self.started),
                        "overlay_clients": self.overlay_server.connected,
+                       "chat_clients": self.chat_server.connected,
+                       "chat_share_out": self.chat.share_out,
+                       "chat_share": self.chat.share,
+                       "chat_their_clients": self.their_server.connected,
+                       "chat_ver": self.chat_ver,
                        "sharing_detected": bool(self.share_watcher and self.share_watcher.sharing),
                        "startup": self.startup.state(),
                        "refine": self.refiner.stats() if self.refiner else None,
@@ -993,7 +1072,7 @@ class App:
             log.warning("cannot save the subtitle position", error=str(e))
 
     # settings that apply without a restart; the rest is reported back as "restart_needed"
-    LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging", "broadcast")
+    LIVE_SECTIONS = ("overlay", "segment", "share_mode", "ui", "logging", "broadcast", "chat")
 
     def _reload(self) -> dict[str, Any]:
         """Re-read config.toml (the control panel saved it) and apply what can change live."""
@@ -1011,8 +1090,22 @@ class App:
         if old.assist.model_copy(update={"show_sec": new.assist.show_sec, "enabled": new.assist.enabled}) \
                 != new.assist:
             restart.append("assist")
+        if old.chat.selfcheck_lang != new.chat.selfcheck_lang:
+            restart.append("chat.selfcheck_lang")
+        geometry = {k: getattr(old.chat, k) for k in ("monitor", "x", "y", "width", "height")}
+        new.chat.selfcheck_lang = old.chat.selfcheck_lang  # applies after a restart
+        for key in self._share_saved:  # session-only changes stay until switched off in the panel window
+            section, _, rest = key.partition(".")
+            obj_new, obj_old = getattr(new, section), getattr(old, section)
+            *path, attr = rest.split(".")
+            for name in path:
+                obj_new, obj_old = getattr(obj_new, name), getattr(obj_old, name)
+            setattr(obj_new, attr, getattr(obj_old, attr))
+        langs_before = {ln: old.lane_langs(ln) for ln in LANES}, old.chat.their_lang
         for name in self.LIVE_SECTIONS:
             setattr(old, name, getattr(new, name))
+        for k, v in geometry.items():  # the window reports where it is; the panel may hold an older copy
+            setattr(old.chat, k, v)
         old.mt.refine = new.mt.refine
         old.assist.show_sec = new.assist.show_sec
         if self.refiner is not None:
@@ -1021,6 +1114,13 @@ class App:
             old.assist.enabled = new.assist.enabled
             self.store.set_assist("on" if new.assist.enabled else "off")
         self.store.restyle()
+        if self.chat.on:
+            self.store.set_chat_mode(True, self._chat_keep())
+            self.chat_server.broadcast({"t": "chat_style", "style": self.chat.style()})
+        if old.chat.enabled != self.chat.on:
+            self._chat_set(old.chat.enabled, persist=False)
+        elif langs_before != ({ln: old.lane_langs(ln) for ln in LANES}, old.chat.their_lang):
+            restart += self._apply_langs()
         log.info("settings reloaded", restart_needed=restart)
         return {"restart_needed": restart}
 
@@ -1101,6 +1201,28 @@ class App:
         self.store.refine_lanes = set(translators)
         self.store.on_finished = lambda ln: self.refiner.kick() if self.refiner else None
         log.info("careful pass on", engines=engines)
+        writes: tuple[tuple[str, ChatFeed, Lane], ...] = (("selfcheck", self.chat, "incoming"),
+                                                         ("theirs", self.their, "outgoing"))
+        for name, feed, wl in writes:
+            sc = feed.selfcheck
+            if sc is None or sc.translator is None:
+                continue
+            # the careful engine of the lane that already writes the reader's language, if it does; else
+            # the local model
+            careful = translators.get(wl) if self.cfg.lane_langs(wl)[1] == sc.dst else None
+            careful = careful or local
+            if careful is not None:
+                sc.careful = True
+                self.refiner.extra.append(ExtraSource(name, careful, (sc.src, sc.dst), sc.job, sc.apply,
+                                                      engines.get(wl, "local")))
+                sc.on_change = partial(self._self_changed, feed)
+
+    def _self_changed(self, feed: ChatFeed, utt: int) -> None:
+        feed.self_changed(utt)
+        if self.refiner is not None:
+            st = feed.selfcheck.texts.get(utt) if feed.selfcheck else None
+            if st is not None and st.final and not st.done:
+                self.refiner.kick()
 
     def _careful_translator(self, ln: Lane, engine: str, local: Any) -> Any:
         from callsubs.config import provider_ref
@@ -1142,6 +1264,362 @@ class App:
         self._bg.add(task)
         task.add_done_callback(self._bg.discard)
 
+    # ================================================================== conversation panel (DL-98)
+
+    def _notice(self, text: str | None) -> None:
+        self.store.set_notice(text)
+        self.chat.notice(text)
+
+    def _setup_selfcheck(self, glossary: Glossary) -> None:
+        """My utterances in my own language for the conversation panel: a translator of their own on the
+        fastest engine that takes any language pair (the local model, or a translation service)."""
+        if not self.chat.outgoing_me or "outgoing" not in self.lanes:
+            return
+        src, dst = self.cfg.selfcheck_langs()
+        sc = SelfCheck(src, dst, self.chat.self_changed)
+        self.chat.selfcheck = sc
+        sc.translator = self._check_translator(src, dst, sc, glossary)
+        if sc.translator is not None:
+            log.info("self-check translation", src=src, dst=dst)
+
+    def _setup_theirs(self, glossary: Glossary) -> None:
+        """The other side's utterances in their own language, for their copy of the panel (DL-99)."""
+        if "incoming" not in self.lanes:
+            return
+        src, dst = self.cfg.theirs_langs()
+        sc = SelfCheck(src, dst, self.their.self_changed, lane="incoming")
+        self.their.selfcheck = sc
+        sc.translator = self._check_translator(src, dst, sc, glossary)
+
+    def _check_translator(self, src: str, dst: str, sc: SelfCheck, glossary: Glossary) -> LaneTranslator | None:
+        """A translator of its own for a reader's view, below both lanes in priority (it is scheduled as
+        the second lane: it waits for the first lane's partials). Built even when the languages are the
+        same now: the switch to native languages may change that during the call."""
+        tset: TranslatorSet | None = None
+        plans = [p.mode for p in self.plans.values()]
+        if hybrid.local_available(self.cfg) and any(m in ("local", "hybrid") for m in plans):
+            loc = self.factory.local()
+            tset = TranslatorSet(loc, loc, debounce_ms=self.factory.local_debounce())
+        else:
+            from callsubs.config import provider_ref
+
+            name = next((n for m in plans if (n := provider_ref(m)) is not None), None)
+            if name is not None:
+                pt = self.factory.provider(name, "outgoing")
+                self._background(pt.start())
+                tset = TranslatorSet(pt, pt, debounce_ms=self.cfg.mt.debounce_ms_claude)
+        if tset is None:
+            log.info("no translator for any language pair: the recognised text is shown", reader=sc.lane)
+            return None
+        sched = SchedParams(min_words=self.cfg.mt.min_words_partial, final_timeout_sec=self.cfg.mt.final_timeout_sec,
+                            context_turns=self.cfg.mt.context_turns, partials_enabled=True)
+        tr = LaneTranslator("outgoing", src, dst, tset, sc.on_mt, sched, glossary, self.gate,
+                            lambda comp, ok, msg: None)
+        tr.set_langs(src, dst)
+        return tr
+
+    def _chat_snapshot(self) -> list[dict[str, Any]]:
+        return self.chat.snapshot()
+
+    def _chat_changed(self, ln: Lane) -> None:
+        self.chat.changed(ln)
+        self.their.changed(ln)
+
+    def _chat_removed(self, ln: Lane, utt: int) -> None:
+        self.chat.removed(ln, utt)
+        self.their.removed(ln, utt)
+
+    def _on_chat(self, m: dict[str, Any]) -> None:
+        t = m.get("t")
+        if t == "chat_ready":
+            log.info("conversation panel connected")
+        elif t == "chat_closed":
+            log.info("conversation panel closed by the user")
+            self._chat_set(False)
+        elif t == "chat_share":
+            mode = str(m.get("mode") or "off")
+            if mode in self.chat.shares:
+                self._chat_share(mode)
+        elif t == "share_out":  # the window before DL-99
+            self._chat_share("subtitles" if m.get("on") else "off")
+        elif t in ("chat_moved", "chat_geom"):
+            try:
+                geo = {k: int(m.get(k) or 0) for k in ("x", "y", "width", "height")}
+            except (TypeError, ValueError):
+                return
+            geo["width"], geo["height"] = max(0, geo["width"]), max(0, geo["height"])
+            self.their.geometry = geo
+            if self.their.on:
+                self.their_server.broadcast({"t": "follow", **geo})
+            if t == "chat_moved":
+                c = self.cfg.chat
+                c.monitor = str(m.get("monitor") or "")[:64]
+                c.x, c.y, c.width, c.height = geo["x"], geo["y"], geo["width"], geo["height"]
+                self._persist_chat(("monitor", "x", "y", "width", "height"))
+        elif t == "chat_setting":
+            key = str(m.get("key") or "")
+            if key not in SETTING_KEYS and key not in LANG_KEYS:
+                return
+            try:
+                setattr(self.cfg.chat, key, m.get("value"))
+            except ValueError as e:
+                log.warning("bad chat setting", key=key, error=str(e))
+                return
+            if key in LANG_KEYS:
+                restart = self._apply_langs()
+                if restart:
+                    self.chat.notice(self.startup.tr("The new languages need a restart of the subtitles: {what}",
+                                                     what=", ".join(restart)))
+            else:
+                self.chat_server.broadcast({"t": "chat_style", "style": self.chat.style()})
+                self.their_server.broadcast({"t": "chat_style", "style": self.their.style()})
+            self._persist_chat((key,))
+
+    def _on_their(self, m: dict[str, Any]) -> None:
+        if m.get("t") == "chat_ready":
+            self.chat_server.broadcast({"t": "raise"})  # my window above their copy (Windows / macOS)
+
+    def _apply_langs(self) -> list[str]:
+        """The call's languages changed (the panel's languages, the native switch, the panel on or off):
+        recognition hints from the next pause, translation from the next request (DL-99). Returns what
+        cannot change without a restart."""
+        restart: list[str] = []
+        for ln, lane in self.lanes.items():
+            src, dst = self.cfg.lane_langs(ln)
+            lane.pipeline.set_language(src)
+            tr = lane.translator
+            if (src, dst) == (tr.src, tr.dst):
+                continue
+            fixed = any(t.name in ("claude-cli", "claude-api") for t in tr.t.all())
+            if (dst != tr.dst and fixed) or (tr.t.passthrough and not languages.same(src, dst)):
+                restart.append(f"lanes.{ln}")  # a Claude prompt names one pair; no translator at all
+            tr.set_langs(src, dst)
+        for ln, mtr in self.mirrors.items():
+            mtr.set_langs(*self.cfg.lane_langs(ln))
+        if self.refiner is not None:
+            for ln in list(self.refiner.langs):
+                self.refiner.langs[ln] = self.cfg.lane_langs(ln)
+        for feed, langs in ((self.chat, self.cfg.selfcheck_langs()), (self.their, self.cfg.theirs_langs())):
+            sc = feed.selfcheck
+            if sc is None:
+                continue
+            sc.set_langs(*langs)
+            if self.refiner is not None:
+                for ex in self.refiner.extra:
+                    if ex.apply == sc.apply:
+                        ex.langs = langs
+        lang = ui_lang("auto", self.cfg.chat.their_lang)
+        if lang != self.their.lang:
+            self.their.lang = lang
+            if self.their.on:
+                self.their_server.broadcast(self.their.hello())
+        if self.chat.on:
+            self.chat_server.broadcast({"t": "langs", "langs": self.chat.langs()})
+        log.info("call languages", langs={ln: self.cfg.lane_langs(ln) for ln in self.lanes}, restart_needed=restart)
+        return restart
+
+    def _chat_set(self, on: bool, persist: bool = True) -> bool:
+        """Conversation panel on/off: the window, the hidden bottom subtitles, the paused suggestions."""
+        if on == self.chat.on:
+            return on
+        if on:
+            self.cfg.chat.enabled = True  # the call's languages follow the panel's (DL-99)
+            self._apply_langs()
+            self.chat.start()
+            if self.chat.selfcheck is not None:  # an utterance being spoken: the self-check starts with it
+                cur = self.store.cur["outgoing"]
+                if cur is not None and cur.src:
+                    self.chat.selfcheck.heard(AsrPartial("outgoing", cur.id, cur.src, len(cur.src), 0.0))
+            self.store.set_chat_mode(True, self._chat_keep())
+            if self.assistant is not None and not self.cfg.chat.assist:
+                self.assistant.cancel()
+                self.store.clear_assist()
+            for m in self.chat.snapshot():
+                self.chat_server.broadcast(m)
+            self._sync_chat_view()
+            self._supervise("me")
+        else:
+            if self.chat.share != "off":
+                self._chat_share("off")
+            self.chat.stop()
+            self.chat_server.broadcast({"t": "quit"})
+            self._unsupervise("me")
+            self.store.set_chat_mode(False)
+            self.cfg.chat.enabled = False
+            self._apply_langs()
+        log.info("conversation panel", on=on)
+        if persist:
+            self._persist_chat(("enabled",))
+        return on
+
+    def _chat_keep(self) -> set[str]:
+        keep: set[str] = {"assist"} if self.cfg.chat.assist else set()
+        if self.chat.share_out and not sys.platform.startswith("linux"):
+            keep.add("outgoing")
+        return keep
+
+    def _supervise(self, role: str) -> None:
+        task = self._chat_tasks.get(role)
+        if self.want_overlay and (task is None or task.done()):
+            self._chat_tasks[role] = asyncio.ensure_future(self._supervise_chat(role))
+
+    def _unsupervise(self, role: str) -> None:
+        task = self._chat_tasks.pop(role, None)
+        if task is not None:
+            task.cancel()
+
+    async def _supervise_chat(self, role: str = "me") -> None:
+        """A chat window process; restarted after a crash, not after the user closed it."""
+        feed, server = (self.chat, self.chat_server) if role == "me" else (self.their, self.their_server)
+        argv = [*proc.module_argv("callsubs.chat"), "--socket", str(server.path), "--role", role]
+        name = "chat" if role == "me" else f"chat-{role}"
+        backoff = 0.5
+        p: asyncio.subprocess.Process | None = None
+        try:
+            while feed.on and not self.stop_event.is_set():
+                started = time.monotonic()
+                try:
+                    p = await proc.spawn(argv, stdin=asyncio.subprocess.DEVNULL)
+                except OSError as e:
+                    log.warning("cannot start the conversation panel", role=role, error=str(e))
+                    return
+                self.children[name] = p
+                code = await p.wait()
+                if code == 0 or not feed.on:
+                    if feed.on and role == "me":  # it closed itself without a word: off as well
+                        self._chat_set(False)
+                    return
+                log.warning("conversation panel exited, restarting", role=role, code=code)
+                backoff = 0.5 if time.monotonic() - started > 30 else min(backoff * 2, 5.0)
+                await asyncio.sleep(backoff)
+        finally:
+            self.children.pop(name, None)
+            if p is not None and p.returncode is None:
+                self._background(proc.terminate(p, grace=2.0))
+
+    def _sync_chat_view(self) -> None:
+        """Hide-all and the share preset apply to the panel as to their subtitles (Linux cannot leave a
+        window out of a screen share; Windows / macOS do, so only hide-all hides it there). Shown to the
+        other side on purpose (``mirror``, or their copy in the broadcast window): only hide-all."""
+        if not self.chat.on:
+            return
+        visible = not self.store.hidden_all
+        monitor = ""
+        if sys.platform.startswith("linux") and self.store.share_active and self.chat.share in ("off", "subtitles"):
+            v = self.store.views["incoming"]
+            visible = visible and v.visible
+            monitor = v.monitor
+        if visible != self.chat.visible:
+            self.chat.visible = visible
+            self.chat_server.broadcast({"t": "visibility", "visible": visible})
+        self.chat_server.broadcast({"t": "placement", "monitor": monitor})
+        their = not self.store.hidden_all
+        if self.their.on and their != self.their.visible:
+            self.their.visible = their
+            self.their_server.broadcast({"t": "visibility", "visible": their})
+
+    def _chat_share(self, mode: str) -> str:
+        """What the other side is shown (session only, off by default, DL-99): nothing; my speech
+        translated, as subtitles; this window; a copy of it in their language."""
+        if mode == self.chat.share or (mode != "off" and (not self.chat.on or mode not in self.chat.shares)):
+            return self.chat.share
+        old = self.chat.share
+        if old == "subtitles":
+            self._share_out(False)
+        elif old == "theirs":
+            self._their_set(False)
+        self.chat.share = mode
+        if mode == "subtitles":
+            self._share_out(True)
+        elif mode == "theirs":
+            self._their_set(True)
+        self._restore_shared(keep=mode)
+        self.chat_server.broadcast({"t": "share", "mode": mode})
+        self._sync_chat_view()
+        log.info("shown to the other side", mode=mode)
+        return mode
+
+    def _save_shared(self, key: str, value: Any) -> None:
+        """Change a setting for a share mode, remembering the value to restore (``section.field…``)."""
+        obj: Any = self.cfg
+        *path, attr = key.split(".")
+        for name in path:
+            obj = getattr(obj, name)
+        self._share_saved.setdefault(key, getattr(obj, attr))
+        setattr(obj, attr, value)
+
+    def _restore_shared(self, keep: str) -> None:
+        if keep != "off":
+            return
+        for key, value in self._share_saved.items():
+            obj: Any = self.cfg
+            *path, attr = key.split(".")
+            for name in path:
+                obj = getattr(obj, name)
+            setattr(obj, attr, value)
+        self._share_saved.clear()
+
+    def _share_out(self, on: bool) -> None:
+        """My translation as subtitles for the other side: Linux — my lane in the broadcast window (which
+        the call app shares); Windows / macOS — my lane's window in the shared picture (it is on my screen
+        too: the system cannot show a window to the share only)."""
+        linux = sys.platform.startswith("linux")
+        if on:
+            if linux:
+                self._save_shared("broadcast.outgoing.visible", True)
+                self._save_shared("broadcast.enabled", True)
+            else:
+                self._save_shared("overlay.outgoing.in_screen_share", True)
+        else:
+            self._restore_shared("off")
+        self.chat.share = "subtitles" if on else "off"
+        if linux:
+            self.store.set_broadcast("on" if self.cfg.broadcast.enabled else "off")
+        else:
+            self.store.restyle()
+            self.store.set_chat_mode(True, self._chat_keep())
+
+    def _their_set(self, on: bool) -> None:
+        """Their copy of the panel, in their language, lying exactly under mine: Windows / macOS leave
+        my window out of the share, so the share shows theirs; X11 cannot, so the broadcast window (which
+        the call app shares instead of the screen) paints theirs where mine is (DL-99)."""
+        if on:
+            if sys.platform.startswith("linux"):
+                self._save_shared("broadcast.source", "screen")
+                self._save_shared("broadcast.incoming.visible", False)
+                self._save_shared("broadcast.outgoing.visible", False)
+                self._save_shared("broadcast.enabled", True)
+                self.store.set_broadcast("on")
+            self.their.start()
+            sc = self.their.selfcheck
+            cur = self.store.cur["incoming"]
+            if sc is not None and cur is not None and cur.src:  # an utterance being spoken starts with it
+                sc.heard(AsrPartial("incoming", cur.id, cur.src, len(cur.src), 0.0))
+            self.their.visible = not self.store.hidden_all
+            for m in self.their.snapshot():
+                self.their_server.broadcast(m)
+            self._supervise("their")
+        else:
+            self.their.stop()
+            self.their_server.broadcast({"t": "quit"})
+            self._unsupervise("their")
+            self._restore_shared("off")
+            if sys.platform.startswith("linux"):
+                self.store.set_broadcast("on" if self.cfg.broadcast.enabled else "off")
+
+    def _persist_chat(self, keys: tuple[str, ...]) -> None:
+        """Write chat settings into config.toml (only those keys: the panel may have other edits)."""
+        from callsubs.config import load_config, save_config
+
+        try:
+            on_disk = load_config(self.config_path)
+            for k in keys:
+                setattr(on_disk.chat, k, getattr(self.cfg.chat, k))
+            save_config(on_disk, self.config_path)
+            self.chat_ver += 1
+        except Exception as e:  # a broken config file: keep it for this session only
+            log.warning("cannot save the conversation panel settings", error=str(e))
+
     # ================================================================== children
 
     def _spawn_child(self, name: str, argv: list[str], restart: bool = True) -> None:
@@ -1178,7 +1656,11 @@ class App:
         if self.watcher is not None:
             await self.watcher.stop()
         await self.overlay_server.close()
-        for name, p in self.children.items():
+        await self.chat_server.close()
+        await self.their_server.close()
+        for task in self._chat_tasks.values():
+            task.cancel()
+        for name, p in list(self.children.items()):
             await proc.terminate(p, grace=2.0)
             log.debug("child stopped", child=name)
         for t in self._tasks:

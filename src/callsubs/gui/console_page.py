@@ -179,7 +179,7 @@ class ConsolePage(QWidget):
     def run_action(self, name: str, args: dict[str, Any], tries: int = 0) -> None:
         p = self.panel
         needs_core = name not in ("subtitles_on", "subtitles_off", "apply_recommended", "download_model",
-                                  "move_mode_on", "move_mode_off", "open_page")
+                                  "move_mode_on", "move_mode_off", "open_page", "chat_on", "chat_off")
         if needs_core and p.core.state != "on":
             if tries < 120:  # the subtitles are still starting: try again in a moment (up to a minute)
                 QTimer.singleShot(500, lambda: self.run_action(name, args, tries + 1))
@@ -190,6 +190,8 @@ class ConsolePage(QWidget):
             p.switch.setChecked(False)
         elif name in ("broadcast_on", "broadcast_off"):
             p._toggle_broadcast(name == "broadcast_on")
+        elif name in ("chat_on", "chat_off"):
+            p._toggle_chat(name == "chat_on")
         elif name in ("move_mode_on", "move_mode_off"):
             p._toggle_move(name == "move_mode_on")
         elif name in ("share_mode_on", "share_mode_off"):

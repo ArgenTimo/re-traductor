@@ -650,7 +650,10 @@ class BroadcastWindow(QWidget):
         if now >= self._layers_at:
             self._layers_at = now + 0.5  # window positions are re-read twice a second, the pictures every frame
             try:
-                self._screen_layers = visible_layers(stacked_windows(), area)
+                # ours meant for the other side (their copy of the conversation panel, DL-99) on top, as
+                # mine is on my screen; their copy lies under everything, so it is never seen here
+                shared = stacked_windows(shared=True)
+                self._screen_layers = visible_layers(stacked_windows() + shared, area)
             except Exception:
                 self._screen_layers = []
         max_w = int(self.cfg.get("max_width", 1920))

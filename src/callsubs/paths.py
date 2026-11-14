@@ -116,5 +116,10 @@ def overlay_socket() -> Path:
     return runtime_dir() / "overlay.sock"
 
 
+def chat_socket(role: str = "me") -> Path:
+    """The conversation panel's socket; ``their``: the other side's copy in their language (DL-99)."""
+    return runtime_dir() / ("chat.sock" if role == "me" else f"chat-{role}.sock")
+
+
 def control_socket() -> Path:
     return runtime_dir() / "control.sock"

@@ -230,6 +230,7 @@ class SpeechPipeline:
         self._t = 0.0
         self._stream_audio = 0.0
         self._last_speech_end = 0.0
+        self._language: str | None = None  # a new language hint, applied in the next pause (DL-99)
 
     @property
     def speaking(self) -> bool:
@@ -277,11 +278,28 @@ class SpeechPipeline:
             self._stream_audio += chunk.size / 16000
             if upd is not None:
                 events.extend(self._filter(self.seg.text(upd.text, upd.stable_len, t_end)))
-        if self._should_reset(t_end):
+        if self._language is not None and not self.gate.speaking and self.seg.current_id is None \
+                and t_end - self._last_speech_end >= self.p.segment.late_tail_ms / 1000:
+            self._switch_language(self._language)  # after the late tail of the last utterance
+        elif self._should_reset(t_end):
             self.asr.reset()
             self.seg.asr_reset()
             self._stream_audio = 0.0
         return events
+
+    def set_language(self, language: str) -> None:
+        """The language hint of the recogniser, from the next pause on (thread-safe: only stored here)."""
+        if language != getattr(self.asr, "language", None):
+            self._language = language
+
+    def _switch_language(self, language: str) -> None:
+        self._language = None
+        setter = getattr(self.asr, "set_language", None)
+        if setter is None or not setter(language):
+            return
+        self.asr.reset()
+        self.seg.asr_reset()
+        self._stream_audio = 0.0
 
     def _end_utterance(self, t: float) -> list[Event]:
         if self.asr.continuous:

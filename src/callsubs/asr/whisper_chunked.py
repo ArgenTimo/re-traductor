@@ -70,6 +70,12 @@ class WhisperChunkedASR:
         self._hyp = ""
         self._committed = ""  # text of audio trimmed from the front of an over-long buffer
 
+    def set_language(self, language: str) -> bool:
+        if not supports(language):
+            return False
+        self.language = language.split("-")[0].lower()
+        return True
+
     def _transcribe(self, audio: PCM) -> str:
         with self._rtf.timed() as t:
             t.audio = audio.size / SR

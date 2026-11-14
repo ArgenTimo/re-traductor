@@ -80,7 +80,8 @@ SESSION_LANGS = ("en", "ru", "uk", "de", "fr", "es", "it", "pt", "pl", "cs", "nl
 LANGS = [(c, native_name(c)) for c in SESSION_LANGS]
 HOTKEY_LABELS = {"toggle_incoming": "Toggle their lane", "toggle_outgoing": "Toggle my lane",
                  "share_mode": "Sharing preset", "hide_all": "Hide all", "scope": "Next display mode",
-                 "assist": "Suggestions on/off", "move": "Move subtitles", "pause": "Pause", "quit": "Quit"}
+                 "assist": "Suggestions on/off", "move": "Move subtitles", "chat": "Conversation panel",
+                 "pause": "Pause", "quit": "Quit"}
 FADES = [0.0, 30.0, 15.0, 6.0, 3.0]
 SCOPE_TEXT = {"line": ("One line", "one live line, constantly updated"),
               "sentence": ("Sentence", "the last sentence"),
@@ -328,6 +329,14 @@ class Panel(QMainWindow):
         self.bc_btn.clicked.connect(self._toggle_broadcast)
         hl.addWidget(self.bc_btn)
         self.bc_btn.setVisible(LINUX)  # elsewhere a lane is simply shown in screen sharing (DL-95)
+        self.chat_btn = QPushButton(t("Conversation panel"))
+        self.chat_btn.setCheckable(True)
+        self.chat_btn.setObjectName("headerToggle")
+        self.chat_btn.setToolTip(t("Everyone's speech in my language in a side window, like a messenger; the "
+                                   "subtitles at the bottom hide meanwhile"))
+        self.chat_btn.setProperty("tip", self.chat_btn.toolTip())
+        self.chat_btn.clicked.connect(self._toggle_chat)
+        hl.addWidget(self.chat_btn)
         self.hide_btn = QPushButton(t("Hide everything"))
         self.hide_btn.setCheckable(True)
         self.hide_btn.setObjectName("headerToggle")
@@ -672,6 +681,22 @@ class Panel(QMainWindow):
         self._sync_all()
         if self.core.send({"cmd": "broadcast", "arg": "on" if on else "off"}) is None and on:
             self.statusBar().showMessage(self.tr_("Switch the subtitles on first"), 3000)
+
+    def _toggle_chat(self, on: bool) -> None:
+        """Conversation panel (DL-98): remembered in the settings; a running session switches at once."""
+        self._changed("chat.enabled", on)
+        self._sync_all()
+        if self.core.send({"cmd": "chat", "arg": "on" if on else "off"}) is None and on:
+            self.statusBar().showMessage(self.tr_("The conversation panel opens when the subtitles start"), 5000)
+
+    def _reload_chat(self) -> None:
+        """The core saved chat settings (the window was moved, its view changed): take them over."""
+        try:
+            disk = load_config(self.config_path)
+        except Exception:
+            return
+        self.cfg.chat = disk.chat
+        self._sync_all()
 
     def _toggle_move(self, on: bool) -> None:
         r = self.core.send({"cmd": "move_mode", "arg": "on" if on else "off"})
@@ -1085,8 +1110,38 @@ class Panel(QMainWindow):
         sel.changed.connect(lambda ln: stack.setCurrentIndex([x for x, _ in lanes].index(ln)))
         sel.set_value("incoming")
         v.addWidget(stack)
+        v.addWidget(self._chat_card())
         v.addStretch(1)
         return w
+
+    def _chat_card(self) -> Card:
+        """Conversation panel (DL-98): a side window instead of the subtitles at the bottom."""
+        t = self.tr_
+        c = Card(t("Conversation panel"))
+        c.add(self._hint(t("A side window like a messenger: what the other side says and what I say, all in my "
+                           "language — my own words translated back, to check that I said what I meant. The "
+                           "subtitles at the bottom hide while it is on; recognition, translation, dubbing and "
+                           "the session log work as usual. The text is kept only in the window and is gone when "
+                           "it closes.")))
+        f = self._form(c)
+        f.addRow(self.check("chat.enabled", "Conversation panel instead of the subtitles"))
+        f.addRow(t("Translate my speech into"), self.combo(
+            "chat.selfcheck_lang", [("auto", "Auto: the interface language / my language"), *LANGS]))
+        f.addRow(t("Text size"), self.spin("chat.font_px", 9, 40, suffix=" px"))
+        f.addRow(t("Theme"), self.combo("chat.theme", [("system", "As the system"), ("light", "Light"),
+                                                        ("dark", "Dark")]))
+        f.addRow(t("Background opacity"), self.spin("chat.opacity", 0.3, 1.0, 0.05, 2))
+        f.addRow(t("Density"), self.combo("chat.density", [("comfortable", "Comfortable"), ("compact", "Compact")]))
+        f.addRow(self.check("chat.show_originals", "Show the original under every message"))
+        f.addRow(t("A new message of the same person after silence, s"), self.spin("chat.turn_gap_sec", 2, 600))
+        f.addRow(self.check("chat.assist", "Reply suggestions while the panel is on"))
+        c.add(self._hint(t("Linux cannot leave this window out of a screen share: it hides or moves to another "
+                           "monitor with the share preset and when sharing is detected — check before sharing.")
+                         if LINUX else
+                         t("Left out of screen sharing; some capture apps on macOS 15+ ignore this — check "
+                           "before sharing.") if sys.platform == "darwin" else
+                         t("Left out of screen sharing and screenshots (Windows 10 version 2004 and newer).")))
+        return c
 
     def _lane_card(self, lane: str, title: str, prefix: str = "overlay") -> Card:
         t = self.tr_
@@ -2082,6 +2137,11 @@ class Panel(QMainWindow):
             if ver != self._placement_ver:
                 self._placement_ver = ver
                 self._reload_positions()
+            self.chat_btn.setChecked(bool(st.get("chat")))
+            cver = int(st.get("chat_ver") or 0)
+            if cver != getattr(self, "_chat_ver", 0):
+                self._chat_ver = cver
+                self._reload_chat()
             if st.get("session_log"):
                 self.session_label.setText(str(st["session_log"]))
             if state in ("on", "paused"):
@@ -2091,6 +2151,7 @@ class Panel(QMainWindow):
             self.speech_label.setText("")
         if st is None:
             self.bc_btn.setChecked(self.cfg.broadcast.enabled)
+            self.chat_btn.setChecked(self.cfg.chat.enabled)
             self.share_btn.setChecked(False)
             self.move_btn.setChecked(False)
         self._apply_app_visibility(st)

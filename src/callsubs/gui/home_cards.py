@@ -208,6 +208,34 @@ def _call(c: Config, _v: str) -> Config:
     return n
 
 
+def _interview(c: Config, _v: str) -> Config:
+    """Interview / work call (DL-98): the conversation panel at full speed — everyone in my language, my own
+    words translated back; I may speak their language or switch to mine (recognised either way). This
+    computer's recommended performance settings, the careful pass, questions and voices on; reply
+    suggestions off: the panel only translates and shows speech."""
+    from callsubs import hardware
+
+    n = c.model_copy(deep=True)
+    rec = hardware.recommend(hardware.tier(hardware.detect()))
+    hardware.apply(n, {k: v for k, v in rec.items() if k.startswith(("asr.", "mt."))})
+    n.session.incoming_enabled = n.session.outgoing_enabled = True
+    n.lanes.outgoing.source = "own"
+    n.lanes.outgoing.src = "auto"  # their language, or mine when it is easier to explain
+    n.lanes.outgoing.dst = ""  # into their language (shown to them only on request)
+    n.mt.backend = "local" if n.mt.backend == "none" else n.mt.backend
+    n.mt.translate_outgoing_partials = True
+    r = n.mt.refine
+    r.enabled = r.questions = r.questions_fast = True
+    r.settle_sec = min(r.settle_sec, 0.8)  # the careful text sooner
+    n.speakers.enabled = n.speakers.incoming = True
+    n.assist.enabled = False
+    n.chat.enabled = True
+    n.chat.assist = False
+    n.broadcast.enabled = False
+    n.share_mode.auto_detect = True
+    return n
+
+
 def _video(c: Config, _v: str) -> Config:
     n = c.model_copy(deep=True)
     n.session.incoming_enabled, n.session.outgoing_enabled = True, False
@@ -247,6 +275,9 @@ def _subs_only(c: Config, _v: str) -> Config:
 
 SCENARIOS: tuple[Scenario, ...] = (
     Scenario("call", "Call", "Their speech in my language, mine in theirs", _call),
+    Scenario("interview", "Interview or work call",
+             "Everyone's speech in my language in a side window; my own words translated back to check them",
+             _interview),
     Scenario("video", "Video or stream", "Everything the computer plays, in my language", _video),
     Scenario("together", "Film with a friend",
              "Subtitles for me; for the viewer of my shared screen in their language (the broadcast window)"

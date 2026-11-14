@@ -29,7 +29,7 @@ from callsubs.config import HotkeysConfig
 log = logs.get("hotkeys")
 
 ACTIONS = ("toggle_incoming", "toggle_outgoing", "share_mode", "pause", "quit", "hide_all", "scope", "assist",
-           "move")
+           "move", "chat")
 DESCRIPTIONS = {
     "toggle_incoming": "CallSubs: show/hide incoming subtitles",
     "toggle_outgoing": "CallSubs: show/hide outgoing subtitles",
@@ -40,6 +40,7 @@ DESCRIPTIONS = {
     "scope": "CallSubs: next display mode (line … everything)",
     "assist": "CallSubs: reply suggestions on/off",
     "move": "CallSubs: move subtitles with the mouse on/off",
+    "chat": "CallSubs: conversation panel on/off",
 }
 CTL_COMMANDS = {
     "toggle_incoming": "callsubs ctl toggle incoming",
@@ -51,6 +52,7 @@ CTL_COMMANDS = {
     "scope": "callsubs ctl scope next",
     "assist": "callsubs ctl assist",
     "move": "callsubs ctl move-mode",
+    "chat": "callsubs ctl chat",
 }
 
 OnAction = Callable[[str], None]

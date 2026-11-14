@@ -54,6 +54,8 @@ def start(
     mic: Annotated[str | None, typer.Option(help="default|<node>")] = None,
     overlay: Annotated[str | None, typer.Option(help="auto|layershell|x11")] = None,
     no_tray: Annotated[bool, typer.Option("--no-tray", help="no tray icon (the control panel has its own)")] = False,
+    chat_panel: Annotated[bool, typer.Option(
+        "--chat-panel", help="conversation panel instead of the subtitles at the bottom")] = False,
     config: ConfigOpt = None,
     verbose: VerboseOpt = False,
 ) -> None:
@@ -70,6 +72,7 @@ def start(
         "overlay.backend": overlay,
         "overlay.incoming.scope": scope,
         "assist.enabled": False if no_assist else None,
+        "chat.enabled": True if chat_panel else None,
     }
     cfg = _load(config, overrides, verbose)
     from callsubs.app import run
@@ -167,6 +170,25 @@ def ctl_scope(
 def ctl_broadcast(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
     """The broadcast window: a copy of the film window with the viewers' subtitles (share it)."""
     _ctl({"cmd": "broadcast", "arg": state})
+
+
+@ctl_app.command("chat")
+def ctl_chat(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Conversation panel: everyone's speech in my language in a side window (the bottom subtitles hide)."""
+    _ctl({"cmd": "chat", "arg": state})
+
+
+@ctl_app.command("chat-share-out")
+def ctl_chat_share_out(state: Annotated[str, typer.Argument(help="on|off|toggle")] = "toggle") -> None:
+    """Conversation panel: show my translated speech to the other side (broadcast window / shared screen)."""
+    _ctl({"cmd": "chat_share_out", "arg": state})
+
+
+@ctl_app.command("chat-share")
+def ctl_chat_share(mode: Annotated[str, typer.Argument(help="off|subtitles|mirror|theirs")] = "off") -> None:
+    """Conversation panel: what the other side sees — nothing, my speech as subtitles, this window, or a
+    copy of it in their language (for this session)."""
+    _ctl({"cmd": "chat_share", "arg": mode})
 
 
 @ctl_app.command("move-mode")
@@ -530,6 +552,7 @@ def _run_action(a: dict[str, Any]) -> None:
            "broadcast_on": {"cmd": "broadcast", "arg": "on"}, "broadcast_off": {"cmd": "broadcast", "arg": "off"},
            "share_mode_on": {"cmd": "share_mode", "arg": "on"}, "share_mode_off": {"cmd": "share_mode", "arg": "off"},
            "move_mode_on": {"cmd": "move_mode", "arg": "on"}, "move_mode_off": {"cmd": "move_mode", "arg": "off"},
+           "chat_on": {"cmd": "chat", "arg": "on"}, "chat_off": {"cmd": "chat", "arg": "off"},
            "preview": {"cmd": "preview"}, "dub_test": {"cmd": "dub_test", "lane": args.get("lane", "incoming")},
            }.get(name)
     if msg is not None:

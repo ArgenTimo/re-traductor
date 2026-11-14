@@ -298,7 +298,7 @@ def test_hotkey_field_refuses_plain_keys_and_conflicts(panel: Any) -> None:
     from callsubs.gui.widgets import HotkeyEdit
 
     eds = panel.findChildren(HotkeyEdit)
-    assert len(eds) == 9
+    assert len(eds) == 10  # incl. the conversation panel (DL-98)
     ed = eds[0]
     ed.edit.setKeySequence(QKeySequence("A"))  # a plain key: refused
     ed._finished()

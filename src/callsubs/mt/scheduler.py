@@ -122,6 +122,7 @@ class LaneTranslator:
                  clock: Callable[[], float] = time.monotonic) -> None:
         self.lane = lane
         self.src, self.dst = src, dst
+        self.same = False  # switched live into the reader's own language: shown as recognised (DL-99)
         self.t = tset
         self.publish = publish
         self.p = params or SchedParams()
@@ -153,6 +154,18 @@ class LaneTranslator:
         self._rev = 0  # monotonic per lane: a late final of an older utterance is never "stale"
         self._finalized: set[int] = set()
 
+    @property
+    def passthrough(self) -> bool:
+        return self.t.passthrough or self.same
+
+    def set_langs(self, src: str, dst: str) -> None:
+        """New languages from the next request on (the call's languages changed, DL-99)."""
+        from callsubs.mt.languages import same
+
+        self.src, self.dst = src, dst
+        self.same = same(src, dst)
+        self.context.clear()  # the previous pairs would mislead the model
+
     # ------------------------------------------------------------------ inputs
 
     def on_partial(self, ev: AsrPartial) -> None:
@@ -161,7 +174,7 @@ class LaneTranslator:
         if ev.utt_id != self._utt:
             self._new_utterance(ev.utt_id, ev.t)
         self._src, self._stable = ev.text, ev.stable_len
-        if self.t.passthrough:  # subtitles without translation: the recognised text IS the subtitle
+        if self.passthrough:  # subtitles without translation: the recognised text IS the subtitle
             self._emit(ev.utt_id, ev.text, ev.text, final=False, translator="none",
                        unstable_from=ev.stable_len if ev.stable_len < len(ev.text) else None)
             return
@@ -206,7 +219,7 @@ class LaneTranslator:
 
     def _partial_ready(self) -> float | None:
         """None → nothing to do; 0 → start now; >0 → seconds to wait (debounce)."""
-        if self.t.passthrough or self.t.partial is None or not self.p.partials_enabled:
+        if self.passthrough or self.t.partial is None or not self.p.partials_enabled:
             return None
         if self._utt in self._finalized or not self._src:
             return None
@@ -375,7 +388,7 @@ class LaneTranslator:
         if not src.strip():
             self._emit(utt, src, "", final=True, translator="none")
             return
-        if self.t.passthrough:
+        if self.passthrough:
             self._emit(utt, src, src, final=True, translator="none")
             return
         cached = self._completed.get((utt, norm_key(src)))

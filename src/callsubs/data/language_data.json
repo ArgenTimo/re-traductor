@@ -28,7 +28,13 @@
   "te": "తెలుగు",
   "ta": "தமிழ்",
   "fa": "فارسی",
-  "be": "Беларуская"
+  "be": "Беларуская",
+  "es-ar": "Español (Argentina)",
+  "es-mx": "Español (México)",
+  "es-es": "Español (España)",
+  "pt-br": "Português (Brasil)",
+  "en-us": "English (US)",
+  "en-gb": "English (UK)"
  },
  "letter_folding": {
   "ё": "е"

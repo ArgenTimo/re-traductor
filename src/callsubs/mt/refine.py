@@ -15,7 +15,8 @@ Engines (``[mt.refine] backend``):
 - ``claude-cli`` / ``claude-api`` — Claude (opt-in: uses the user's subscription/key);
 - ``provider:<name>`` — any OpenAI-compatible LLM API or DeepL (``mt/providers.py``).
 
-Each lane has its own engine (``[lanes.<lane>] careful``, DL-49).
+Each lane has its own engine (``[lanes.<lane>] careful``, DL-49). Extra job sources (``extra``) come
+after both lanes: the self-check of the conversation panel (DL-98).
 """
 
 from __future__ import annotations
@@ -24,10 +25,11 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from callsubs import logs
 from callsubs.config import LANES, Lane
+from callsubs.mt import languages
 from callsubs.mt.base import MTRequest, Translator
 from callsubs.subtitles import RefineJob, SubtitleStore
 
@@ -42,6 +44,20 @@ class RefineRecord:
     refined: str | None
     ms: float
     engine: str
+
+
+@dataclass
+class ExtraSource:
+    """Careful jobs outside the store's lanes (lowest priority): ``job`` gives the next one, ``apply``
+    takes the result (None = failed)."""
+
+    name: str
+    translator: Translator
+    langs: tuple[str, str]
+    job: Callable[[], RefineJob | None]
+    apply: Callable[[list[int], str | None], None]
+    engine: str = ""
+    done: int = field(default=0)
 
 
 class Refiner:
@@ -62,6 +78,7 @@ class Refiner:
         self.done = 0
         self.failed = 0
         self.latency_ms: list[float] = []
+        self.extra: list[ExtraSource] = []
 
     def kick(self) -> None:
         self._kick.set()
@@ -81,16 +98,29 @@ class Refiner:
                     await self._do(job)
                     self._kick.set()  # more may be waiting
                     break
+            else:
+                for ex in self.extra:
+                    job = ex.job()
+                    if job is not None:
+                        await self._do_extra(ex, job)
+                        self._kick.set()
+                        break
 
-    async def _do(self, job: RefineJob) -> None:
+    async def _do_extra(self, ex: ExtraSource, job: RefineJob) -> None:
         await self.idle()
-        src, dst = self.langs[job.lane]
+        if self.slow():
+            return
+        src, dst = ex.langs
         req = MTRequest(job.lane, job.ids[-1], 0, src, dst, job.src, True, context=job.context, draft=job.fast)
+        out = await self._run(ex.translator, req)
+        ex.done += out is not None
+        ex.apply(job.ids, out)
+
+    async def _run(self, tr: Translator, req: MTRequest) -> str | None:
         out: str | None = None
         self.busy = True
-        t0 = time.monotonic()
         try:
-            async for piece in self.t[job.lane].translate(req):
+            async for piece in tr.translate(req):
                 out = piece
         except asyncio.CancelledError:
             raise
@@ -99,8 +129,19 @@ class Refiner:
             out = None
         finally:
             self.busy = False
+        return out if out and out.strip() else None
+
+    async def _do(self, job: RefineJob) -> None:
+        src, dst = self.langs[job.lane]
+        if languages.same(src, dst):  # spoken in the reader's language (DL-99): nothing to re-translate
+            self.store.apply_refined(job.lane, job.ids, None)
+            return
+        await self.idle()
+        req = MTRequest(job.lane, job.ids[-1], 0, src, dst, job.src, True, context=job.context, draft=job.fast)
+        t0 = time.monotonic()
+        out = await self._run(self.t[job.lane], req)
         ms = (time.monotonic() - t0) * 1000
-        ok = bool(out and out.strip())
+        ok = out is not None
         if ok:
             self.done += 1
             self.latency_ms = [*self.latency_ms[-199:], ms]

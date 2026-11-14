@@ -192,6 +192,13 @@ class SubtitleStore:
         self.hotkeys: dict[str, str] = {}  # macOS: global hotkeys registered by the overlay (DL-95)
         self.broadcast_lost = False  # the broadcast source window closed (the panel asks to choose again)
         self.placement_ver = 0  # bumped when a drag changed a saved position (the panel re-reads it)
+        # conversation panel (DL-98): the overlay lanes are hidden while it is on (the views are kept,
+        # so switching it off restores exactly what was there); lanes in chat_keep stay (Windows / macOS:
+        # my translation shown in the shared picture on request)
+        self.chat_mode = False
+        self.chat_keep: set[str] = set()
+        self.on_change: Callable[[Lane], None] | None = None  # the lane's text changed (conversation panel)
+        self.on_removed: Callable[[Lane, int], None] | None = None  # an utterance was dropped (echo)
 
     def _label(self, lane: Lane) -> str | None:
         st = self.cfg.overlay.lane(lane)
@@ -278,7 +285,8 @@ class SubtitleStore:
                 "max_lines": 2, "label": False}
 
     def _notice_visible(self) -> bool:
-        return not self.hidden_all and not (self.share_active and self.cfg.share_mode.notice == "hide")
+        return not self.hidden_all and not self.chat_mode \
+            and not (self.share_active and self.cfg.share_mode.notice == "hide")
 
     def _notice_msgs(self) -> list[Message]:
         v = self.views["incoming"]
@@ -387,6 +395,8 @@ class SubtitleStore:
                 return
             self.hist[lane].remove(p)
             self.ver += 1
+        if self.on_removed is not None:
+            self.on_removed(lane, utt_id)
         self._emit(lane)
 
     def _ensure(self, ln: Lane, utt_id: int) -> Shown | None:
@@ -764,6 +774,8 @@ class SubtitleStore:
         return latest if how == "utterance" else last_sentence(latest)[0]
 
     def _emit(self, ln: Lane) -> None:
+        if self.on_change is not None:
+            self.on_change(ln)
         sub = self._sub(ln)
         if sub is not None:
             self.send(sub)
@@ -865,11 +877,12 @@ class SubtitleStore:
         return True
 
     def _effective(self, ln: Lane) -> bool:
-        return self.views[ln].visible and not self.hidden_all
+        return self.views[ln].visible and not self.hidden_all and (not self.chat_mode or ln in self.chat_keep)
 
     def _assist_visible(self) -> bool:
         hide_in_share = self.share_active and self.cfg.share_mode.assist == "hide"
-        return self.assist_on and self.cfg.overlay.assist.visible and not self.hidden_all and not hide_in_share
+        return self.assist_on and self.cfg.overlay.assist.visible and not self.hidden_all and not hide_in_share \
+            and (not self.chat_mode or "assist" in self.chat_keep)
 
     def set_visible(self, ln: Lane, visible: bool) -> None:
         if not self.cfg.lane_enabled(ln):
@@ -886,6 +899,17 @@ class SubtitleStore:
         if self.notice_text:
             self.send({"t": "visibility", "lane": "notice", "visible": self._notice_visible()})
         return self.hidden_all
+
+    def set_chat_mode(self, on: bool, keep: set[str] | None = None) -> None:
+        """Conversation panel on/off: hide or restore the bottom subtitles, the suggestions and the
+        start-up line; the pipeline is not touched."""
+        self.chat_mode = on
+        self.chat_keep = set(keep or ()) if on else set()
+        for ln in LANES:
+            self.send({"t": "visibility", "lane": ln, "visible": self._effective(ln)})
+        self.send({"t": "visibility", "lane": "assist", "visible": self._assist_visible()})
+        if self.notice_text:
+            self.send({"t": "visibility", "lane": "notice", "visible": self._notice_visible()})
 
     def set_scope(self, lanes: list[Lane], scope: str) -> dict[str, str]:
         for ln in lanes:
@@ -995,6 +1019,7 @@ class SubtitleStore:
             "broadcast_lost": self.broadcast_lost,
             "placement_ver": self.placement_ver,
             "paused": self.paused,
+            "chat": self.chat_mode,
             "status": {"state": self.status[0], "msg": self.status[1]},
             "monitors": [m.get("name") for m in self.monitors],
         }

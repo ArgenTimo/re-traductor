@@ -19,6 +19,8 @@ class WinInfo:
 
 
 OWN = re.compile(r"^(callsubs-|CallSubs)")
+# our windows meant for the other side (DL-99): the conversation panel shown on purpose, their copy of it
+SHARED_TITLE = "CallSubs · shared"
 
 
 def list_windows() -> list[WinInfo]:
@@ -70,8 +72,9 @@ def resolve_source(windows: list[WinInfo], window_id: int, wm_class: str, title:
 Rect = tuple[int, int, int, int]  # x, y, w, h
 
 
-def stacked_windows() -> list[WinInfo]:
-    """Viewable managed windows, bottom → top (_NET_CLIENT_LIST_STACKING), ours excluded."""
+def stacked_windows(shared: bool = False) -> list[WinInfo]:
+    """Viewable managed windows, bottom → top (_NET_CLIENT_LIST_STACKING), ours excluded; ``shared``:
+    only ours that are meant for the other side (``SHARED_TITLE``)."""
     if not os.environ.get("DISPLAY"):
         return []
     from Xlib import X, display
@@ -89,7 +92,7 @@ def stacked_windows() -> list[WinInfo]:
                     continue  # minimised or on another workspace
                 p = w.get_full_property(name, utf8)
                 title = p.value.decode(errors="replace") if p else str(w.get_wm_name() or "")
-                if OWN.match(title):
+                if (title != SHARED_TITLE) if shared else bool(OWN.match(title)):
                     continue
                 g = w.get_geometry()
                 pos = w.translate_coords(root, 0, 0)

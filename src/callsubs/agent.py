@@ -38,6 +38,9 @@ ACTIONS: dict[str, str] = {
     "share_mode_off": "screen-sharing mode off",
     "move_mode_on": "let the user drag the subtitles with the mouse",
     "move_mode_off": "end the drag mode",
+    "chat_on": "conversation panel on: a side window with everyone's speech in my language (my own speech "
+               "translated back for a self-check); the subtitles at the bottom hide meanwhile",
+    "chat_off": "conversation panel off: the subtitles at the bottom come back",
     "preview": "show example subtitles for a few seconds (to judge the look)",
     "dub_test": "speak a test phrase with the dubbing voice; args: {\"lane\": \"incoming\"|\"outgoing\"}",
     "apply_recommended": "apply the recommended performance settings for this computer's hardware",

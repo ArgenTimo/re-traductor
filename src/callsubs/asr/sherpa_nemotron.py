@@ -197,5 +197,13 @@ class SherpaNemotronASR:
         self._stream = self._new_stream()
         self._last = ""
 
+    def set_language(self, language: str) -> bool:
+        """For the next stream (the caller resets in a pause, DL-99); False = not supported."""
+        key = language_key(language)
+        if key is None:
+            return False
+        self.language, self._key = language, key
+        return True
+
     def realtime_factor(self) -> float:
         return self._rtf.value

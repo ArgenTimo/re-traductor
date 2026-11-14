@@ -80,6 +80,9 @@ def _worker(conn: Connection, chunk_ms: int) -> None:  # pragma: no cover - need
             elif op == "reset":
                 lanes[lane] = new_state(lanes[lane]["lang"])
                 conn.send(("ok", None))
+            elif op == "lang":
+                lanes[lane] = new_state(msg[2])
+                conn.send(("ok", None))
             elif op == "accept":
                 st = lanes[lane]
                 audio = torch.from_numpy(msg[2]).float().cuda()[None, :]
@@ -198,6 +201,12 @@ class NemoGpuASR:
     def reset(self) -> None:
         self._w.call("reset", self.lane)
         self._text = self._last = ""
+
+    def set_language(self, language: str) -> bool:
+        self.language = language
+        self._w.call("lang", self.lane, language)
+        self._text = self._last = ""
+        return True
 
     def realtime_factor(self) -> float:
         return self._rtf.value

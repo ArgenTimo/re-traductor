@@ -296,6 +296,7 @@ class HotkeysConfig(_Section):
     scope: str = "<Ctrl><Alt>l"
     assist: str = "<Ctrl><Alt>a"
     move: str = "<Ctrl><Alt>m"
+    chat: str = "<Ctrl><Alt>c"  # conversation panel on/off
 
 
 class AssistConfig(_Section):
@@ -550,6 +551,49 @@ class UiConfig(_Section):
     hide_all_hides_app: bool = False  # "hide everything" also hides the panel window and the tray icon
 
 
+class ChatConfig(_Section):
+    """Conversation panel (DL-98): a side window like a messenger — every speaker's lines in my language,
+    my own lines translated back for a self-check. While it is on, the subtitles at the bottom are hidden
+    (the pipeline runs as usual). The text lives only in the window's memory."""
+
+    enabled: bool = False
+    # language my own speech is translated into for the self-check: auto = my language below if set, else
+    # the interface language if set explicitly, else my language ([session] mine)
+    selfcheck_lang: str = "auto"
+    # the call's languages while the panel is on (DL-99): they override [session] / [lanes.*] src and dst.
+    # my native language ("" = [session] mine), the other side's, and the one we speak to each other
+    # ("auto" = recognised); native = each speaks their own language (the switch in the window)
+    my_lang: str = ""
+    their_lang: str = "es-ar"
+    dialogue_lang: str = "en"
+    native: bool = False
+    font_px: int = Field(16, ge=9, le=40)
+    theme: Literal["system", "light", "dark"] = "system"
+    opacity: float = Field(0.94, ge=0.3, le=1.0)  # of the window background (text stays opaque)
+    density: Literal["compact", "comfortable"] = "comfortable"
+    show_originals: bool = False  # under every message; each message has its own toggle too
+    # a new message of the same speaker only after this much silence (otherwise the turn grows)
+    turn_gap_sec: float = Field(25.0, ge=2.0, le=600.0)
+    assist: bool = False  # reply suggestions stay off while the panel is on
+    # window geometry; "" monitor = docked at the right edge of the incoming lane's monitor
+    monitor: str = ""
+    x: int = 0
+    y: int = 0
+    width: int = Field(0, ge=0)
+    height: int = Field(0, ge=0)
+
+    @field_validator("selfcheck_lang", "my_lang", "their_lang", "dialogue_lang")
+    @classmethod
+    def _lang(cls, v: str, info: ValidationInfo) -> str:
+        v = v.strip().lower()
+        if info.field_name == "my_lang" and v == "":
+            return v
+        auto = info.field_name in ("selfcheck_lang", "dialogue_lang")
+        if not v or not re.fullmatch(r"auto|[a-z]{2,3}(-[a-z0-9]{2,8})?", v) or (v == "auto" and not auto):
+            raise ValueError(f"{info.field_name}: {'auto or ' if auto else ''}a language code such as ru")
+        return v
+
+
 class LoggingConfig(_Section):
     level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     log_text: bool = False
@@ -580,6 +624,7 @@ class Config(BaseSettings):
     speakers: SpeakersConfig = SpeakersConfig()
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     ui: UiConfig = UiConfig()
+    chat: ChatConfig = ChatConfig()
     logging: LoggingConfig = LoggingConfig()
 
     @classmethod
@@ -629,6 +674,9 @@ class Config(BaseSettings):
     def lane_langs(self, lane: Lane) -> tuple[str, str]:
         """(source, destination) language for a lane (TRANSLATION §3); [lanes.*] src/dst override."""
         s = self.session
+        chat = self.chat_langs()
+        if chat is not None and not self.mirrored(lane):
+            return (chat[2], chat[0]) if lane == "incoming" else (chat[3], chat[1])
         if lane == "incoming":
             src, dst = s.their, s.mine
         else:
@@ -652,6 +700,28 @@ class Config(BaseSettings):
         if stage == "fast":
             return self.mt.backend
         return self.mt.refine.backend if self.mt.refine.enabled else "off"
+
+    def chat_langs(self) -> tuple[str, str, str, str] | None:
+        """While the conversation panel is on (DL-99): (my language, theirs, what they speak, what I speak).
+        Dialogue: both speak the dialogue language; native: each speaks their own."""
+        c = self.chat
+        if not c.enabled:
+            return None
+        mine = c.my_lang or self.session.mine
+        if c.native:
+            return mine, c.their_lang, c.their_lang, mine
+        return mine, c.their_lang, c.dialogue_lang, c.dialogue_lang
+
+    def selfcheck_langs(self) -> tuple[str, str]:
+        """(source, destination) of the self-check: my speech → the language I read best (DL-98)."""
+        dst = self.chat.selfcheck_lang
+        if dst == "auto":
+            dst = self.chat.my_lang or (self.ui.language if self.ui.language != "auto" else self.session.mine)
+        return self.lane_langs("outgoing")[0], dst
+
+    def theirs_langs(self) -> tuple[str, str]:
+        """(source, destination) of the other side's own view (DL-99): their speech → their language."""
+        return self.lane_langs("incoming")[0], self.chat.their_lang
 
     def lane_enabled(self, lane: Lane) -> bool:
         return self.session.incoming_enabled if lane == "incoming" else self.session.outgoing_enabled

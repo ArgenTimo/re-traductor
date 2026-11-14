@@ -43,6 +43,7 @@ PipeWire         │                                                            
 | Озвучка (`dub.py`, `tts/`, `audio/routing.py`) | в core: очередь предложений на дорожку, синтез в своём потоке (под nice), воспроизведение `pacat`; перехват — временные модули pipewire-pulse; сторож `audio/guard.py` — отдельный процесс | docs/DUB.md |
 | Вдумчивый перевод (`mt/refine.py`) | asyncio-задача в core, самый низкий приоритет у переводчика | DL-42 |
 | Журнал сессии (`sessionlog.py`) | запись в core (текст JSONL, звук FLAC) | DL-43 |
+| Чат разговора (`chat/`, окно) | отдельный Qt-процесс `python -m callsubs.chat`, клиент `chat.sock`; в core — только проекция `SubtitleStore` (`chatfeed.py`) и переводчик самопроверки моей речи | DL-98 |
 
 Приоритет: если оба ASR-потока отстают, `outgoing` пропускает промежуточные декоды (только финальные), `incoming` — никогда.
 
@@ -109,6 +110,30 @@ Unix socket `$XDG_RUNTIME_DIR/callsubs/overlay.sock`, JSON Lines, core — се�
 ```
 
 Overlay — «тупой» рендер: никакой логики сегментации/таймаутов, только отрисовка последнего состояния и затухание по `clear`. `rev` — монотонный счётчик на дорожку (не сбрасывается между высказываниями), поэтому запоздавший финал предыдущей фразы не считается устаревшим. Раскладка текста — `overlay/layout.py` (общая для бэкендов). Сокеты создаются с правами 0600 в каталоге 0700; второй экземпляр отказывается стартовать, «мёртвый» файл сокета удаляется.
+
+**Чат разговора** (DL-98) — третий сокет `$XDG_RUNTIME_DIR/callsubs/chat.sock` (тот же класс сервера и те же права/токен), клиент — окно `callsubs.chat`. Протокол — в docstring `chatfeed.py`:
+
+```jsonc
+// core → chat
+{"t":"chat_hello","v":1,"role":"me|their","lang":"ru","style":{…},"outgoing":true,"selfcheck":["auto","ru"],
+ "capture":"heuristic|excluded","share":"off","shares":["off","subtitles","mirror","theirs"],
+ "langs":{"mine":"ru","my_lang":"","their":"es-ar","dialogue":"en","native":false}}
+{"t":"msg","id":"in:42","lane":"incoming","order":17,"at":1760870000.1,"end":null,"state":"typing|final|refined|merged",
+ "text":"…","src":"…","sent":null,"untranslated":false,"parts":[[0,2,"Анна","#06D6A0"]],"questions":[[a,b]]}
+{"t":"msg_remove","id":"out:7"}   {"t":"notice","text":"…"}   {"t":"chat_style","style":{…}}
+{"t":"visibility","visible":false}   {"t":"placement","monitor":"HDMI-1"}   {"t":"quit"}
+{"t":"share","mode":"off|subtitles|mirror|theirs"}   {"t":"langs","langs":{…}}   {"t":"raise"}
+{"t":"follow","x":…,"y":…,"width":…,"height":…}      // копии собеседника: лечь ровно под моё окно
+// chat → core
+{"t":"chat_ready"}  {"t":"chat_closed"}  {"t":"chat_share","mode":"theirs"}
+{"t":"chat_setting","key":"font_px|…|my_lang|their_lang|dialogue_lang|native","value":…}
+{"t":"chat_moved","monitor":"eDP-1","x":…,"y":…,"width":…,"height":…}   // сохраняется
+{"t":"chat_geom","x":…,"y":…,"width":…,"height":…}                     // на лету, для копии собеседника
+```
+
+**Копия для собеседника** (DL-99) — четвёртый сокет `chat-their.sock`, второй процесс того же окна с `--role their`: вторая `ChatFeed(role="their")` показывает его речь, переведённую на его язык (своя «самопроверка» дорожки 1 → `chat.their_lang`), справа как «Я», и мою — перевод дорожки 2 — слева; строки окна на его языке, без кнопок, мышь сквозь него. Окно лежит ровно под моим (`chat_geom` → `follow`): Windows/macOS исключают из захвата только моё, и демонстрация показывает его копию; на X11 копия лежит под всеми окнами (`_NET_WM_STATE_BELOW`), а окно трансляции (весь экран, без прожжённых субтитров — на время режима) рисует её поверх по заголовку `CallSubs · shared` из её собственной картинки композитора.
+
+`id` — дорожка + номер высказывания, сообщение пересылается целиком при любом изменении (окно обновляет его на месте); `order` назначается при первом появлении и не меняется — ничего не прыгает. Для `outgoing` текст — самопроверка (моя речь → `chat.selfcheck_lang`, свой `LaneTranslator` на локальной модели или сервисе, вдумчивый проход — источник заданий `Refiner.extra` ниже обеих дорожек), `sent` — что получает собеседник. Окно группирует сообщения в реплики (`chat/model.py`). Языки разговора (DL-99): пока чат включён, `Config.lane_langs` берёт их из `[chat]` — подсказка распознавания меняется со следующей паузы (`SpeechPipeline.set_language`), переводчики — со следующего запроса (`LaneTranslator.set_langs`); речь на языке читающего показывается как есть. Пока чат включён, `SubtitleStore.chat_mode` скрывает дорожки оверлея, подсказки и строку подготовки, не трогая сохранённые `views`, — выключение возвращает ровно прежнее.
 
 Управление — второй сокет `$XDG_RUNTIME_DIR/callsubs/control.sock`, команды JSON Lines `{"cmd":"toggle","lane":"incoming"}`; CLI `callsubs ctl toggle incoming` — тонкий клиент. Для панели: `status` (с `startup` — шаги подготовки, `refine`, `levels`/`speaking`, `session_log`), `history` (`since` — версия; куски истории дорожки с быстрым и уточнённым текстом), `reload` (перечитать config.toml, ответ `restart_needed`), `preview` (пример субтитров на 6 с). Сокеты удаляет только создавший их процесс (по inode): упавший второй экземпляр не ломает работающую сессию. На Windows (нет unix-сокетов в asyncio) вместо файла сокета — файл точки входа `{port, token}`: сервер слушает 127.0.0.1 на свободном порту, клиент первой строкой шлёт одноразовый токен сессии, без него соединение закрывается (`localsock.py`, DL-93).
 
@@ -190,6 +215,8 @@ callsubs/
       layout.py             # раскладка без GUI: перенос, max_lines, курсив хвоста, «…» слева
       layershell_gtk.py     # GTK4 + gtk4-layer-shell (PyGObject)
       x11_qt.py             # PySide6, xcb
+    chatfeed.py             # чат разговора: проекция SubtitleStore в сообщения, самопроверка моей речи (DL-98)
+    chat/                   # окно чата (Qt, свой процесс): model.py (реплики, без Qt), render.py, window.py
     gui/panel.py            # панель управления: свитчер, подготовка, текст сессии, настройки, трей
     gui/core.py             # процесс core глазами панели (без Qt): старт, пауза «в тепле», остановка
     gui/widgets.py, gui/i18n.py, gui/providers_page.py, gui/x11.py

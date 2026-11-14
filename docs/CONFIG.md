@@ -5,7 +5,7 @@
 ```
 callsubs start [--their en] [--mine ru] [--no-outgoing] [--no-incoming]
                [--translator auto|local|claude-cli|claude-api|hybrid|none] [--scope line|sentence|utterance|turn|all]
-               [--no-assist] [--no-tray]
+               [--no-assist] [--no-tray] [--chat-panel]
                [--asr auto|sherpa-nemotron|nemo-gpu|whisper-chunked]
                [--incoming-source default|app:<name>|<node>] [--mic default|<node>]
                [--overlay auto|layershell|x11] [--config PATH] [-v]
@@ -23,6 +23,10 @@ callsubs sessions export [ID|latest] -f srt|vtt|txt|md [--lane incoming|outgoing
                          [--text translation|original|both] [--no-speakers] [-o файл]   # субтитры или текст разговора
 callsubs ctl speaker-name N [имя] [--lane incoming|outgoing]   # «Голос N» → имя на эту сессию; пусто — снова номер (DL-73)
 callsubs ctl broadcast [on|off|toggle]    # окно трансляции: копия окна с фильмом + субтитры для зрителя (DL-51)
+callsubs ctl chat [on|off|toggle]         # чат разговора: боковое окно вместо субтитров внизу (DL-98; --chat-panel при старте)
+callsubs ctl chat-share off|subtitles|mirror|theirs   # чат: что видит собеседник — ничего, мою речь субтитрами, это окно,
+                                          # копию окна на его языке (DL-99; только на эту сессию)
+callsubs ctl chat-share-out [on|off|toggle]   # то же, что chat-share subtitles / off (DL-98)
 callsubs ctl pause|resume|quit|status|stats
 # только по сокету (панель): {"cmd":"history","lane":"incoming","since":N}, {"cmd":"reload"}, {"cmd":"preview"}
 callsubs doctor [--setup-echo-cancel] [--json]
@@ -230,6 +234,7 @@ hide_all = "<Ctrl><Alt>h"
 scope = "<Ctrl><Alt>l"
 assist = "<Ctrl><Alt>a"
 move = "<Ctrl><Alt>m"        # режим перемещения субтитров мышью
+chat = "<Ctrl><Alt>c"        # чат разговора вкл/выкл (DL-98)
 
 [ui]                         # панель управления
 language = "auto"            # auto (мой язык session.mine, если он есть в интерфейсе, иначе en) | код из 24 (DL-79):
@@ -243,6 +248,27 @@ close_to_tray = true         # закрытие окна не выключает
 show_tray = true             # значок в трее
 show_in_taskbar = true       # окно панели в панели задач / доке
 hide_all_hides_app = false   # «Скрыть всё» прячет и окно панели, и значок
+
+[chat]                       # чат разговора (DL-98, docs/UI.md §6d): боковое окно-мессенджер вместо субтитров внизу
+enabled = false              # включается и на лету: кнопка в панели, Ctrl+Alt+C, ctl chat; состояние запоминается
+selfcheck_lang = "auto"      # на какой язык переводить мою речь для самопроверки: auto = my_lang, если задан, иначе ui.language, если задан, иначе session.mine
+# языки разговора (DL-99), пока чат включён, — вместо [session] / [lanes.*] src и dst; меняются в окне на лету
+my_lang = ""                 # мой родной язык; "" = session.mine
+their_lang = "es-ar"         # родной язык собеседника (региональный вариант называется переводчику: es-ar — аргентинский испанский)
+dialogue_lang = "en"         # на каком языке мы говорим друг с другом; "auto" — распознавать
+native = false               # «Родные языки»: каждый говорит на своём, оба читают всё на своём (со следующей фразы)
+font_px = 16                 # 9…40
+theme = "system"             # system | light | dark
+opacity = 0.94               # непрозрачность фона окна (текст всегда непрозрачный), 0.3…1
+density = "comfortable"      # comfortable | compact
+show_originals = false       # оригинал под каждым сообщением (у каждого сообщения ещё и своя кнопка)
+turn_gap_sec = 25.0          # реплики одного человека — одно сообщение; новое — после такой тишины (или смены говорящего)
+assist = false               # подсказки ответов, пока чат включён (по умолчанию молчат: чат только переводит)
+monitor = ""                 # положение окна (пишет само окно после перетаскивания); "" = у правого края монитора субтитров
+x = 0
+y = 0
+width = 0
+height = 0
 
 [speakers]                   # кто говорит (DL-69): у каждого голоса свой цвет; модель wespeaker-resnet34 (27 МБ)
 enabled = true

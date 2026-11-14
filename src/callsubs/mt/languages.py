@@ -23,6 +23,14 @@ OTHER: dict[str, str] = {
 }
 
 
+# Regional variants named in prompts (the model writes that variety: "vos", local words)
+REGIONAL: dict[str, str] = {
+    "es-ar": "Spanish (Argentina, Rioplatense)", "es-mx": "Spanish (Mexico)", "es-es": "Spanish (Spain)",
+    "pt-br": "Portuguese (Brazil)", "pt-pt": "Portuguese (Portugal)", "en-us": "English (US)",
+    "en-gb": "English (UK)", "fr-ca": "French (Canada)",
+}
+
+
 def _key(code: str) -> str:
     return code.lower()
 
@@ -31,7 +39,14 @@ def name(code: str) -> str:
     k = _key(code)
     if k == "auto":
         return "the speaker's language"
-    return HYMT2.get(k) or OTHER.get(k) or HYMT2.get(k.split("-")[0]) or OTHER.get(k.split("-")[0]) or code
+    base = k.split("-")[0]
+    return REGIONAL.get(k) or HYMT2.get(k) or OTHER.get(k) or HYMT2.get(base) or OTHER.get(base) or code
+
+
+def hymt2_name(code: str) -> str:
+    """Hy-MT2 was trained on its own list of names: a regional variant is named as its language."""
+    k = _key(code)
+    return HYMT2.get(k) or name(k.split("-")[0])
 
 
 def hymt2_supports(code: str) -> bool:
@@ -39,6 +54,11 @@ def hymt2_supports(code: str) -> bool:
     if k == "auto":
         return True  # Hy-MT2 prompts name only the target language
     return k in HYMT2 or k.split("-")[0] in HYMT2
+
+
+def same(src: str, dst: str) -> bool:
+    """Speech already in the reader's language (a regional variant counts as the same language)."""
+    return src != "auto" and src.split("-")[0].lower() == dst.split("-")[0].lower()
 
 
 def short_tag(code: str) -> str:

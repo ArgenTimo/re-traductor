@@ -318,3 +318,154 @@ async def test_speaker_name_over_control(fake_app: app_mod.App) -> None:
         assert h["names"] == {"2": "Anna"}
     finally:
         await app.shutdown()
+
+
+async def test_conversation_panel_hides_subtitles_feeds_the_chat_and_restores(
+        fake_app: app_mod.App, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DL-98: `ctl chat on` hides the overlay lanes (the pipeline goes on), the chat socket gets everyone's
+    speech — mine translated back into my language — and `off` brings the overlay back as it was."""
+    app = fake_app
+    app.cfg.session.their = "en"
+    app.cfg.lanes.outgoing.src = "en"  # I speak their language; the self-check translates it into mine (ru)
+    selfcheck_tr = FakeTr(delay=0.005, prefix="S:")
+    monkeypatch.setattr(hybrid, "local_available", lambda cfg: True)
+    monkeypatch.setattr(hybrid.TranslatorFactory, "local", lambda self: selfcheck_tr)
+    monkeypatch.setattr(hybrid.TranslatorFactory, "local_debounce", lambda self: 0)
+    overlay: list[dict[str, Any]] = []
+    chat: list[dict[str, Any]] = []
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()
+    ov = OverlayClient(app.overlay_server.path, overlay.append, lambda: {"t": "ready", "monitors": []})
+    ch = OverlayClient(app.chat_server.path, chat.append, lambda: {"t": "chat_ready"})
+    ov.start()
+    ch.start()
+    loop = asyncio.get_running_loop()
+    try:
+        await asyncio.sleep(0.3)
+        assert chat == [{"t": "quit"}] or chat == []  # off: a chat window that connects is told to go
+        chat.clear()
+        r = await loop.run_in_executor(None, control_request, {"cmd": "chat", "arg": "on"})
+        assert r == {"ok": True, "chat": True}
+        await asyncio.sleep(0.1)
+        vis = {m["lane"]: m["visible"] for m in overlay if m["t"] == "visibility"}
+        assert vis["incoming"] is False and vis["outgoing"] is False and vis["assist"] is False
+        assert chat[0]["t"] == "chat_hello" and chat[0]["outgoing"] and chat[0]["selfcheck"] == ["en", "ru"]
+        pcm = tone_bursts([(0.3, 2.0)], total=3.5)
+        await feed(app, "incoming", pcm)
+        await feed(app, "outgoing", pcm * 0.8)
+        await asyncio.sleep(1.0)
+        theirs = [m for m in chat if m["t"] == "msg" and m["lane"] == "incoming"]
+        mine = [m for m in chat if m["t"] == "msg" and m["lane"] == "outgoing"]
+        assert theirs and theirs[-1]["state"] in ("final", "refined") and theirs[-1]["text"].startswith("T:")
+        assert mine and mine[-1]["state"] in ("final", "refined") and mine[-1]["text"].startswith("S:")
+        assert {r.dst_lang for r in selfcheck_tr.reqs} == {"ru"}
+        assert len({m["id"] for m in theirs}) == 1 and len({m["order"] for m in theirs}) == 1
+        assert any(m["t"] == "sub" and m["lane"] == "incoming" for m in overlay)  # the store still works
+        st = await loop.run_in_executor(None, control_request, {"cmd": "status"})
+        assert st["chat"] is True and st["chat_clients"] == 1
+        if sys.platform.startswith("linux"):
+            app.cfg.broadcast.outgoing.visible = False
+            r = await loop.run_in_executor(None, control_request, {"cmd": "chat_share_out", "arg": "on"})
+            assert r["chat_share_out"] and app.cfg.broadcast.enabled and app.cfg.broadcast.outgoing.visible
+            assert {"t": "share", "mode": "subtitles"} in chat
+            await loop.run_in_executor(None, control_request, {"cmd": "chat_share_out", "arg": "off"})
+            assert not app.cfg.broadcast.enabled and not app.cfg.broadcast.outgoing.visible  # as before
+        overlay.clear()
+        app._on_chat({"t": "chat_closed"})  # the user closed the window
+        await asyncio.sleep(0.1)
+        vis = {m["lane"]: m["visible"] for m in overlay if m["t"] == "visibility"}
+        assert vis["incoming"] is True and vis["outgoing"] is True
+        assert {"t": "quit"} in chat and not app.chat.on
+        from callsubs.config import load_config
+
+        assert load_config(None).chat.enabled is False  # remembered
+    finally:
+        ov.stop()
+        ch.stop()
+        await app.shutdown()
+    assert not app.chat_server.path.exists()
+
+
+async def test_their_copy_in_their_language_and_native_languages(
+        fake_app: app_mod.App, monkeypatch: pytest.MonkeyPatch) -> None:
+    """DL-99: "this window in their language" feeds a second window — their speech translated into their
+    language on the right, mine (the second lane) on the left — follows my window, and on X11 switches the
+    broadcast to the whole screen without burnt-in lanes (restored after). The native switch moves the
+    recognition hints and the translators to each side's own language."""
+    app = fake_app
+    app.cfg.chat.enabled = True
+    check_tr = FakeTr(delay=0.005, prefix="S:")
+    monkeypatch.setattr(hybrid, "local_available", lambda cfg: True)
+    monkeypatch.setattr(hybrid.TranslatorFactory, "local", lambda self: check_tr)
+    monkeypatch.setattr(hybrid.TranslatorFactory, "local_debounce", lambda self: 0)
+    their: list[dict[str, Any]] = []
+    await app.setup()
+    await app.start()
+    for lane in app.lanes.values():
+        await lane.capture.stop()
+    assert app.cfg.lane_langs("incoming") == ("en", "ru") and app.cfg.lane_langs("outgoing") == ("en", "es-ar")
+    assert app.chat.shares == ["off", "subtitles", "mirror", "theirs"]
+    th = OverlayClient(app.their_server.path, their.append, lambda: {"t": "chat_ready"})
+    th.start()
+    try:
+        await asyncio.sleep(0.2)
+        assert their == [{"t": "quit"}] or their == []  # not shown: a window that connects is told to go
+        their.clear()
+        app.cfg.broadcast.source = "window"
+        app._on_chat({"t": "chat_share", "mode": "theirs"})
+        app._on_chat({"t": "chat_geom", "x": 10, "y": 20, "width": 400, "height": 700})
+        await asyncio.sleep(0.2)
+        hello = next(m for m in their if m["t"] == "chat_hello")
+        assert hello["role"] == "their" and hello["lang"] == "es"
+        assert {"t": "follow", "x": 10, "y": 20, "width": 400, "height": 700} in their
+        if sys.platform.startswith("linux"):
+            b = app.cfg.broadcast
+            assert b.enabled and b.source == "screen" and not b.incoming.visible and not b.outgoing.visible
+        pcm = tone_bursts([(0.3, 2.0)], total=3.5)
+        await feed(app, "incoming", pcm)
+        await asyncio.sleep(0.5)
+        await feed(app, "outgoing", pcm * 0.8)
+        await asyncio.sleep(1.0)
+        own = [m for m in their if m["t"] == "msg" and m["lane"] == "outgoing"]  # their speech, as "Me"
+        other = [m for m in their if m["t"] == "msg" and m["lane"] == "incoming"]  # mine, in their language
+        assert own and own[-1]["text"].startswith("S:") and own[-1]["id"].startswith("out:")
+        assert other and other[-1]["text"].startswith("T:") and other[-1]["parts"] == [[0, None, None, None]]
+        assert "es-ar" in {r.dst_lang for r in check_tr.reqs}
+        app._on_chat({"t": "chat_setting", "key": "native", "value": True})
+        assert app.lanes["incoming"].translator.src == "es-ar" and app.lanes["outgoing"].translator.src == "ru"
+        assert app.lanes["incoming"].pipeline._language == "es-ar"
+        assert app.chat.selfcheck is not None and app.chat.selfcheck.translator.passthrough  # ru → ru
+        assert app.their.selfcheck is not None and app.their.selfcheck.translator.passthrough  # es-ar → es-ar
+        app._on_chat({"t": "chat_share", "mode": "off"})
+        await asyncio.sleep(0.1)
+        assert {"t": "quit"} in their and not app.their.on
+        if sys.platform.startswith("linux"):
+            assert app.cfg.broadcast.source == "window" and not app.cfg.broadcast.enabled  # as before
+        app._on_chat({"t": "chat_setting", "key": "native", "value": False})
+        app._chat_set(False, persist=False)
+        assert app.lanes["outgoing"].translator.dst == "en"  # the panel's languages are gone with it
+    finally:
+        th.stop()
+        await app.shutdown()
+    assert not app.their_server.path.exists()
+
+
+async def test_hotkey_and_assist_pause_while_the_panel_is_on(fake_app: app_mod.App) -> None:
+    app = fake_app
+    await app.setup()
+    try:
+        app._on_hotkey("chat")
+        await asyncio.sleep(0.05)
+        assert app.chat.on and app.store.chat_mode
+        app.assistant = type("A", (), {"cancel": lambda self: None})()  # type: ignore[assignment]
+        assert not app._assist_live()  # suggestions stay off in this mode by default
+        app.cfg.chat.assist = True
+        assert app._assist_live()
+        app._on_hotkey("chat")
+        await asyncio.sleep(0.05)
+        assert not app.chat.on and not app.store.chat_mode
+    finally:
+        app.assistant = None
+        await app.shutdown()
