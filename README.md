@@ -1,146 +1,162 @@
-# CallSubs — живые переведённые субтитры для звонков (Linux, Windows, macOS)
+# CallSubs
 
-CallSubs слушает два аудиопотока на Linux-десктопе и показывает поверх экрана переведённые субтитры:
+Live translated subtitles and voice dubbing for calls, running locally on your computer.
 
-- **Входящий поток** (всё, что играет в колонки/наушники — голос собеседника в Zoom/Meet/Discord/Telegram) → распознавание → перевод на **мой** язык → жёлтые субтитры «для меня» внизу экрана.
-- **Исходящий поток** (мой микрофон) → распознавание → перевод на **язык собеседника** → белые субтитры «для собеседника» (видны ему при демонстрации экрана).
+CallSubs listens to the call audio, recognises speech in both directions and translates it, so two people without a shared language can talk over Zoom, Meet, Discord, Telegram or any other call app. Speech recognition and translation run on your own machine by default (CPU or GPU) and nothing leaves it; Claude or other cloud services are used only if you switch them on. The app only reads a copy of the audio and does not change what the call app sends or receives, unless you turn on dubbing.
 
-Управление — **панель** с большим свитчером вкл/выкл (ярлык в меню или `callsubs gui`, docs/UI.md): ход подготовки при запуске, языки, режим показа — от одной живой строки до всего текста с начала, исчезать ли субтитрам и когда, текст сессии, все настройки от вида до движков. Сначала показывается **быстрый** перевод (жёлтый), затем законченные предложения переводятся **вдумчиво** — целиком, с контекстом — и заменяются на экране (светло-зелёный). Ваш перевод для собеседника — приглушённый. По умолчанию субтитры не исчезают. Звонок не затрагивается: CallSubs только читает копию звука, ничего не вставляет в аудиотракт.
+Russian version of this README: [docs/README.ru.md](docs/README.ru.md).
 
-Всё работает локально и бесплатно: распознавание — NVIDIA Nemotron 3.5 ASR Streaming (sherpa-onnx, CPU или CUDA), перевод — Tencent Hy-MT2-1.8B через llama.cpp (GPU через Vulkan, если есть, иначе CPU). Claude используется только по явному выбору (`hybrid`, `claude-cli`, `claude-api` или `auto`).
+## How it works
 
-## Установка
+There are two independent lanes, each with its own languages and engines:
 
-Готовые сборки — на странице itch.io: Windows (установщик), macOS (Apple Silicon, .dmg), Linux (один файл `.sh`). Что ставить дополнительно: Windows — [VB-Audio Virtual Cable](https://vb-audio.com/Cable/) только для озвучки; macOS — [BlackHole 2ch](https://existential.audio/blackhole/) для звука компьютера. Сборка самому и выпуск — docs/PACKAGING.md §6. Windows и macOS пока бета.
-
-### Из исходников (Linux)
-
-Нужны Python 3.12, [uv](https://docs.astral.sh/uv/), PipeWire (или PulseAudio).
-
-```bash
-git clone <repo> callsubs && cd callsubs
-scripts/install-system-deps.sh            # печатает команды для вашего дистрибутива (Ubuntu/Fedora/Arch)
-scripts/install-system-deps.sh --yes      # … или выполняет их (sudo)
-uv sync                                   # или: uv tool install .
-uv run callsubs models download           # ~1.8 ГБ: Silero VAD, Nemotron 3.5 int8, Hy-MT2 1.8B (+ llama-server)
-uv run callsubs doctor                    # проверка окружения с конкретными командами исправления
+```
+incoming:  what my speakers play ─► VAD ─► streaming ASR ─► fast MT ─► subtitles for me
+                                                       └─► careful MT (whole sentence, with context) ─► replaces the fast text
+outgoing:  my microphone ────────► VAD ─► streaming ASR ─► MT ─► subtitles for the other side
+                                                                └─► optional TTS into a virtual microphone
 ```
 
-**NVIDIA GPU (рекомендуется, если машина занята другой работой):** `scripts/enable-cuda-asr.sh` ставит CUDA-сборку sherpa-onnx и fp32-модель Nemotron (+3 ГБ рантайма CUDA в venv, +2.5 ГБ модели) — распознавание уходит на видеокарту (RTF двух дорожек 0.33 против 0.93 на загруженном CPU). После `uv sync` скрипт надо запустить снова. Перевод на NVIDIA/AMD GPU включается сам (Vulkan-сборка llama.cpp).
+- **Incoming** captures the system output (or one app, e.g. `--incoming-source app:firefox`), so the other person's speech shows up in my language at the bottom of the screen.
+- **Outgoing** captures my microphone and translates into the other person's language. They see it as subtitles when I share my screen, or hear it as synthesised speech through the virtual microphone "CallSubs Microphone".
+- Text appears in two passes: a fast translation of the phrase while it is still being said (yellow), then the finished sentence is translated again as a whole with context and replaced in place (light green).
+- The core is an asyncio process with no GUI imports. The overlay, the control panel and the conversation window are separate Qt processes that talk to the core over local sockets (127.0.0.1 with a token, or a Unix socket). External tools (`parec`, `pw-record`, `llama-server`, `claude`) are started with `asyncio.create_subprocess_exec` and argument lists, never through a shell.
+- If the machine falls behind, the incoming lane keeps priority: the outgoing lane drops its live partial translations first.
 
-Модели и `llama-server` кладутся в `~/.local/share/callsubs/`, контрольные суммы сверяются с `src/callsubs/models.lock.json`. Для KDE/Sway/Hyprland (Wayland с layer-shell) — `scripts/install-system-deps.sh --layershell` и `uv sync --extra layershell`.
+### Audio routing guard
 
-### Установка в систему (ярлык в меню, закрепление в доке)
+Dubbing has to reroute sound: on Linux it loads temporary PipeWire/pipewire-pulse modules (null sinks, a virtual source, loopbacks) and moves the default output; on Windows and macOS it switches the default devices to a virtual cable. Nothing is written to system config files. Before anything changes, the original state is saved to a file, and a small detached guard process (`src/callsubs/audio/guard.py`) watches the core's PID. If the core exits normally it restores the routing itself; if it crashes or is killed, the guard restores the routing from the state file. Either way your speakers and microphone come back as they were.
 
-```bash
-scripts/install-desktop.sh          # callsubs в ~/.local/bin (uv tool, editable) + ярлык и иконка
-scripts/install-desktop.sh --cuda   # то же + распознавание на NVIDIA GPU (CUDA-сборка sherpa-onnx)
-```
+## Features
 
-После этого CallSubs есть в меню приложений; в GNOME: «Обзор» → найти CallSubs → правый клик → «Закрепить на панели». Ярлык открывает панель управления (повторный клик поднимает уже открытое окно); пункт «Stop CallSubs» в контекстном меню значка останавливает сессию. Установка editable: после `git pull` переустанавливать не нужно (кроме смены зависимостей).
+- Subtitle overlay that stays on top and lets clicks through, with display modes from one live line to the whole session (`--scope line|sentence|utterance|turn|all`), free placement by mouse, and per-element visibility rules for screen sharing.
+- Control panel (`callsubs gui`): on/off switch, first-run model download with progress, languages, session text, every setting, profiles, and presets for a call, a video, or a film watched with a friend.
+- Conversation window: a messenger-style side panel instead of bottom subtitles. Each speaker gets a colour, questions are marked, and my own speech is translated back into my language so I can check what the other side read.
+- Screen-share handling: a share preset (`Ctrl+Alt+S`) and automatic detection of Chrome, Firefox and Zoom share indicators; a "broadcast" window that shows a copy of the screen without CallSubs windows, with subtitles for the viewer in their language.
+- Dubbing: Piper voices (39 voices in 15 languages in the catalogue), an external program, a Python plugin, or any OpenAI-compatible TTS service. Optional zero-shot voice cloning with Qwen3-TTS 0.6B from a 10–20 s sample, installed separately.
+- Speaker clustering per lane (WeSpeaker embeddings via sherpa-onnx), question detection from words, punctuation and pitch, and an echo filter that hides my microphone picking up the other side from the speakers. `callsubs doctor --setup-echo-cancel` can set up PipeWire echo cancellation after asking.
+- Optional reply suggestions from a local Qwen3-4B model (off with `--no-assist`).
+- Claude console: `callsubs ask "bigger subtitles"` or the field in the panel. Claude returns only a JSON plan; the app validates it against the config schema and applies it. Claude gets no tools and never sees speech, keys or files.
+- Any stage can be moved to an external service: OpenAI-compatible LLM and ASR endpoints (OpenAI, OpenRouter, DeepSeek, Ollama, LM Studio), DeepL. Keys are kept in private files, not in the config.
+- Hardware tiers: the panel detects the machine and picks model sizes; custom models are added in `~/.config/callsubs/models.toml`.
+- Interface in 24 languages.
 
-## Первый запуск
+## Models and translation backends
 
-```bash
-callsubs start --their en --mine ru       # собеседник говорит по-английски, я — по-русски
-callsubs start --their en --mine ru --no-outgoing   # только слушаю: микрофон не захватывается
-callsubs gui                              # панель: свитчер вкл/выкл, подготовка, текст сессии, все настройки
-callsubs devices                          # устройства и приложения, которые сейчас играют звук
-```
-
-Источник собеседника можно сузить до одного приложения: `--incoming-source app:firefox` (тогда уведомления и музыка не попадут в субтитры). Все настройки — `~/.config/callsubs/config.toml` (схема — `docs/CONFIG.md`), переменные `CALLSUBS_*` и флаги CLI.
-
-**Наушники.** С колонками микрофон слышит собеседника; фильтр «протечки» скрывает большую часть таких фраз, но надёжнее наушники или `callsubs doctor --setup-echo-cancel` (пишет drop-in PipeWire только после подтверждения).
-
-## Горячие клавиши и управление
-
-| Клавиши | Команда | Действие |
+| Stage | Default | Alternatives |
 |---|---|---|
-| `Ctrl+Alt+1` | `callsubs ctl toggle incoming` | показать/скрыть мои субтитры |
-| `Ctrl+Alt+2` | `callsubs ctl toggle outgoing` | показать/скрыть субтитры для собеседника |
-| `Ctrl+Alt+S` | `callsubs ctl share-mode` | пресет «Демонстрация» |
-| `Ctrl+Alt+P` | `callsubs ctl pause` / `resume` | пауза |
-| `Ctrl+Alt+H` | `callsubs ctl hide-all` | спрятать **всё** (демонстрация, скриншот, запись) и вернуть |
-| `Ctrl+Alt+L` | `callsubs ctl scope next` | режим показа: строка → предложение → фраза → реплика → всё |
-| `Ctrl+Alt+A` | `callsubs ctl assist` | подсказки ответов вкл/выкл |
-| `Ctrl+Alt+C` | `callsubs ctl chat` | чат разговора вместо субтитров внизу и обратно |
-| `Ctrl+Alt+Q` | `callsubs ctl quit` | выход (если сочетание занято другой программой, `doctor` это покажет и предложит замену) |
+| VAD | Silero VAD | |
+| ASR | NVIDIA Nemotron 3.5 ASR Streaming via sherpa-onnx (int8 on CPU, fp32 on CUDA) | NeMo on GPU, chunked Whisper (faster-whisper), OpenAI-compatible ASR API |
+| MT | Tencent Hy-MT2-1.8B (Q4) in llama.cpp `llama-server` (Vulkan GPU if present, else CPU) | Hy-MT2-7B, TranslateGemma 4B, Claude, OpenAI-compatible LLMs, DeepL |
+| TTS | Piper | Qwen3-TTS clone, OpenAI-compatible TTS, external command |
 
-Также: `callsubs ctl status`, `callsubs ctl stats` (задержки по этапам, p50/p95). Горячие клавиши работают через портал GlobalShortcuts (KDE, Hyprland, свежий GNOME) или XGrabKey на X11; иначе привяжите команды `callsubs ctl …` в настройках клавиатуры (их печатает `doctor`). Значок в трее дублирует действия (на GNOME нужно расширение AppIndicator).
+`--translator` picks the MT mode:
 
-## Чат разговора (собеседование, рабочий звонок)
+| Mode | What it does |
+|---|---|
+| `local` | Hy-MT2 for both the live and the final translation |
+| `hybrid` | local translation shown at once, Claude refines the final sentence in the background |
+| `claude-cli` | everything through your installed `claude` CLI (`claude -p`, persistent stream-json process) |
+| `claude-api` | Anthropic API with your own `ANTHROPIC_API_KEY` |
+| `auto` | `hybrid` if the `claude` CLI is logged in and the local model is present, else `local` |
+| `none` | live subtitles in the speaker's language, no translation |
 
-Боковое окно как в мессенджере вместо субтитров внизу экрана: всё, что говорят собеседники, — на моём языке (слева, с цветом и именем говорящего; вопросы выделены), и **моя собственная речь, переведённая обратно на мой язык** (справа, «Я») — сразу видно, сказал ли я то, что хотел. Реплики одного человека собираются в одно сообщение, пока не заговорит другой или не будет долгой паузы. Пока фраза звучит — «набирает…» и жёлтый быстрый перевод, после вдумчивого перевода текст на месте становится светло-зелёным; прокрутка не прыгает, а если я ушёл вверх — кнопка «К последним». У каждого сообщения — «Оригинал», в шапке — «Оригиналы» для всех.
+CallSubs never reads Claude's OAuth tokens. It talks to Claude only through the official CLI or with your API key.
 
-- Включить: кнопка «Чат разговора» в шапке панели, `Ctrl+Alt+C`, `callsubs start --chat-panel` или `callsubs ctl chat`; всё сразу и для этого режима: главная → быстрая настройка **«Собеседование / рабочий звонок»** (рекомендуемые для этого компьютера настройки скорости, вдумчивый перевод, вопросы, голоса; моя речь распознаётся на любом из двух языков; подсказки ответов выключены).
-- **Языки разговора** в шапке окна: мой родной, родной язык собеседника (по умолчанию аргентинский испанский) и язык, на котором мы говорим (по умолчанию английский). Переключатель **«Родные языки»** — каждый говорит на своём и читает всё на своём; меняется со следующей фразы, то, что уже на языке читающего, не переводится.
-- **«Собеседник видит»** в окне (по умолчанию — ничего, на эту сессию):
-  - «Мою речь субтитрами» — «погодите, на родном языке объясню проще»;
-  - «Это окно» — показать само приложение;
-  - **«Это окно на его языке»** — обычная демонстрация экрана, а собеседник видит такое же окно чата, но на своём языке (его речь и моя), я — своё; друг друга окна не видим. Windows/macOS — демонстрируйте экран как обычно. Linux (X11) — в программе звонка выберите окно «CallSubs — трансляция» вместо «Весь экран»: это копия экрана без окон CallSubs, и копия чата собеседника нарисована на месте моего окна.
-- Конвейер (распознавание, перевод, голоса, озвучка, журнал по галочке) работает как обычно; закрытие окна возвращает субтитры. Текст живёт только в окне и пропадает при закрытии — на диск ничего нового не пишется.
-- Демонстрация экрана: на Windows и macOS окно исключено из захвата (на macOS 15+ некоторые программы захвата это игнорируют — проверьте). **На Linux X11 и GNOME так нельзя** — это свойство композитора, а не «Unix»: исключать окна из захвата умеют KDE Plasma 6.6+ (Wayland; окно невидимо), Hyprland и niri (чёрный прямоугольник); GNOME — нет, а в X11 любая программа читает экран целиком. Поэтому на Linux окно скрывается или переезжает на другой монитор вместе с пресетом «Демонстрация» / автоопределением, а для «Это окно на его языке» демонстрируется окно трансляции.
+Model downloads go to `~/.local/share/callsubs/` and are checked against the SHA-256 sums in `src/callsubs/models.lock.json`.
 
-## Субтитры без перевода, объём текста, подсказки
+## Platform support
 
-- «Только субтитры (без перевода)» в панели (`--translator none`) — живые субтитры на языке говорящего, без переводчика.
-- Режим показа (`--scope line|sentence|utterance|turn|all`): одна живая строка, последнее предложение, всё с последней паузы, вся реплика собеседника (по умолчанию) или всё с начала; на лету — `Ctrl+Alt+L` или панель.
-- **Вдумчивый перевод** (`[mt.refine]`): законченные предложения переводятся заново целиком с контекстом и меняют цвет на светло-зелёный. По умолчанию — та же локальная модель (~0.4 с на блок); точнее, но медленнее — модель подсказок Qwen3-4B (`backend = "assist"`).
-- **Свободное размещение**: «Переместить субтитры» (`Ctrl+Alt+M`) — перетащите любые субтитры мышью, положение запоминается; повторное нажатие закрепляет.
-- **Видимость**: для каждого элемента (субтитры собеседника и мои, подсказки, подготовка, окно, значок в трее) — показывать ли вообще и что делать при демонстрации экрана.
-- **Ввод и вывод по дорожкам**: свои языки и свои движки распознавания, быстрого и вдумчивого перевода для речи собеседника и для моей речи (например, он говорит по-английски → я читаю по-русски, я говорю по-английски → он читает по-испански). Любой этап можно отдать стороннему сервису: OpenAI-совместимые LLM (OpenAI, OpenRouter, DeepSeek, Ollama, LM Studio), DeepL, Whisper-API — раздел «Сервисы (API)»; ключи хранятся в закрытых файлах, не в конфиге.
-- **Мне — свои субтитры, зрителю моей демонстрации — свои**: вторая дорожка может слушать тот же звук и переводить на второй язык, а окно «CallSubs — трансляция» показывает копию моего экрана (или одного окна) с субтитрами для зрителя — без окон самого CallSubs; демонстрируйте это окно вместо экрана — мои субтитры в него не попадают. Пример (фильм на английском, мне по-русски, собеседнику по-испански) — docs/UI.md §6b.
-- **Озвучка** (раздел «Озвучка», docs/DUB.md): звук компьютера перехватывается, и я слышу синтезированный перевод (оригинал — тише); моя речь может звучать для собеседника синтезом через виртуальный микрофон «CallSubs-Microphone». Синтезатор меняется в настройках: локальные голоса Piper, внешняя программа, свой Python-плагин или любой OpenAI-совместимый сервис синтеза (в том числе с клоном своего голоса); образцы моего голоса можно собирать для обучения. Всё возвращается как было при выключении — и даже при падении программы. Голос выбирается из 39 голосов на 15 языках (послушать можно прямо в панели).
-- **Калибровка голоса**: вкладка, где из 10–20 секунд записи делается клон голоса (Qwen3-TTS, ставится кнопкой, ~6 ГБ), и им можно озвучивать любую дорожку — например, мою речь для собеседника моим же голосом.
-- **Под мощность компьютера**: «Система → Этот компьютер» определяет уровень железа и применяет подходящие настройки; на более мощной машине — модели крупнее; свои модели подключаются записью в `~/.config/callsubs/models.toml`, тяжёлое можно вынести на другой компьютер через «Сервисы (API)» (docs/SCALING.md).
-- **Профили настроек**: сохранить/применить набор настроек; готовый профиль «Демонстрация возможностей» для показа экрана (видно всё, озвучивается выбранная дорожка).
-- **Журнал сессии** (раздел «Журнал» в панели): текст (распознанный, быстрый и уточнённый перевод, задержки) и звук собеседника — в `~/.local/share/callsubs/sessions/<время>/`, только если включено.
-- **Подсказки ответов**: когда собеседник договорил, локальная модель Qwen3-4B (`callsubs models download qwen3-4b-instruct-q4`, 2.4 ГБ) предлагает 1–2 коротких варианта ответа — мелко сверху экрана, видно только вам (прячутся в «Демонстрации» и по `Ctrl+Alt+H`). Без облака. Выключить: `--no-assist` или `[assist] enabled = false`.
-- **Демонстрация определяется сама**: когда Chrome/Firefox/Zoom показывает «вы демонстрируете экран», CallSubs включает пресет «Демонстрация» (или «скрыть всё» — `[share_mode] auto_action = "hide_all"`) и возвращает всё после. Проверить: `callsubs share-detect`.
-- **Язык собеседника неизвестен?** `--their auto` — язык определяется по речи; моя речь переводится на `session.their_default` (en).
-- **Питание**: от батареи ноутбук урезает CPU/GPU, и всё заметно медленнее (перевод 0.25 → 2.6 с) — `doctor` и старт об этом предупреждают.
-- На NVIDIA для минимальной задержки: `callsubs models download nemotron-3.5-160ms-fp32` (качается 140 МБ, веса общие с 320 мс).
+- **Linux**: the main platform, developed and tested live on Ubuntu 24.04 (GNOME, X11) with PipeWire. Audio is captured with `parec` or `pw-record`. The overlay is a Qt window on X11 and on GNOME Wayland (through XWayland). A GTK4 layer-shell backend for KDE/Sway/Hyprland is written but has not been run. Setup commands for Fedora and Arch are in the scripts but untested on clean systems.
+- **Windows and macOS**: beta. Audio uses PyAudioWPatch (WASAPI loopback) on Windows and sounddevice with BlackHole 2ch on macOS; dubbing needs VB-Audio Virtual Cable on Windows. Subtitle windows are excluded from screen capture (`WDA_EXCLUDEFROMCAPTURE` on Windows 10 2004+, `NSWindow.sharingType = none` on macOS; some capture apps on macOS 15+ ignore it). Both are built and tested in CI, but have not been run on real Windows or Mac hardware yet.
 
-## Демонстрация экрана
+On Linux X11 and GNOME an app cannot hide its window from a full-screen share. CallSubs hides or moves the overlay with the share preset, or you share the broadcast window instead of the whole screen.
 
-На одном мониторе то, что вижу я, видит и собеседник: ОС не умеют прятать окно от захвата всего экрана. Поэтому:
+## Install and run (Linux, from source)
 
-- **Пресет «Демонстрация»** (`Ctrl+Alt+S`): при одном мониторе скрывает мою дорожку и оставляет субтитры для собеседника; при двух — переносит мою дорожку на второй монитор. Повторное нажатие возвращает всё как было. Поведение настраивается в `[share_mode]`.
-- **Демонстрация окна, а не экрана**: если показывать только окно браузера/IDE, субтитры в трансляцию не попадают вообще (ни одна дорожка).
+You need Python 3.12, [uv](https://docs.astral.sh/uv/) and PipeWire (or PulseAudio).
 
-## Режимы перевода
+```bash
+git clone https://github.com/ArgenTimo/re-traductor.git callsubs && cd callsubs
+scripts/install-system-deps.sh          # prints the packages for Ubuntu/Fedora/Arch; --yes runs them with sudo
+uv sync
+uv run callsubs models download         # ~1.8 GB: Silero VAD, Nemotron 3.5 int8, Hy-MT2 1.8B, llama-server
+uv run callsubs doctor                  # checks the setup and prints fix commands
+```
 
-| `--translator` | Что делает | Задержка (RTX 3070 / CPU) |
-|---|---|---|
-| `local` (по умолчанию) | Hy-MT2-1.8B в llama.cpp: и промежуточные, и финалы | первый токен ~0.15 с; фраза 0.1–0.4 с (GPU) / 0.4–2 с (CPU) |
-| `auto` | `hybrid`, если `claude` CLI залогинен и локальная модель есть; иначе `local` | — |
-| `hybrid` | локальные промежуточные + локальный финал сразу; Claude уточняет финал в фоне | как `local`, уточнение +1–2 с |
-| `claude-cli` | всё через ваш `claude` CLI (лимиты подписки) | ~1.0–1.3 с на фразу |
-| `claude-api` | Anthropic API с вашим ключом (`ANTHROPIC_API_KEY`) | ~0.5–1.2 с |
+On an NVIDIA GPU, `scripts/enable-cuda-asr.sh` installs the CUDA build of sherpa-onnx and the fp32 Nemotron model (about 3 GB of CUDA runtime plus 2.5 GB of model); run it again after each `uv sync`. For KDE/Sway/Hyprland: `scripts/install-system-deps.sh --layershell` and `uv sync --extra layershell`.
 
-CallSubs **никогда** не читает OAuth-токены Claude: только вызывает установленный вами `claude` CLI или использует ваш API-ключ. Без Claude всё полностью локально и бесплатно. Если язык один (`--their ru --mine ru`) — показываются живые субтитры без перевода.
+`scripts/install-desktop.sh` (or `--cuda`) installs `callsubs` into `~/.local/bin` with a menu entry and icon.
 
-## Приватность
+```bash
+callsubs start --their en --mine ru                  # they speak English, I speak Russian
+callsubs start --their en --mine ru --no-outgoing    # listen only, the microphone is not opened
+callsubs gui                                         # control panel
+callsubs devices                                     # devices and apps that are playing sound
+callsubs ctl status | stats                          # running session; per-stage latency p50/p95
+```
 
-По умолчанию ничего не уходит в сеть (кроме режимов с Claude) и текст речи не пишется ни в логи (на уровне INFO), ни на диск. Журнал сессии — только при `[session] save_transcript = true` (текст) / `save_audio = true` (звук собеседника), в `~/.local/share/callsubs/sessions/` (каталоги 0700, файлы 0600), старше `keep_days` (14) удаляются. Пока «Моя речь» выключена, микрофон вообще не открывается.
+Hotkeys (GlobalShortcuts portal on KDE, Hyprland and recent GNOME, XGrabKey on X11; `doctor` prints `callsubs ctl …` commands to bind by hand otherwise):
 
-## Известные ограничения v1
+| Keys | Action |
+|---|---|
+| `Ctrl+Alt+1` / `Ctrl+Alt+2` | show or hide my subtitles / the subtitles for the other side |
+| `Ctrl+Alt+S` | screen-share preset |
+| `Ctrl+Alt+H` | hide everything, and back |
+| `Ctrl+Alt+L` | next display mode |
+| `Ctrl+Alt+C` | conversation window instead of subtitles |
+| `Ctrl+Alt+P` | pause |
+| `Ctrl+Alt+Q` | quit |
 
-- Одна языковая пара на сессию; смена языка — перезапуск (1–3 с).
-- GNOME на Wayland: нет layer-shell, оверлей — XWayland-окно, может уходить под полноэкранные окна (v1.1 — расширение GNOME Shell). Бэкенд `layershell` (KDE/wlroots) написан, но на машине разработки не запускался.
-- На одном мониторе при демонстрации всего экрана нельзя показать дорожку «только себе» (см. выше; v1.1 — виртуальная камера с вжитыми субтитрами).
-- Распознавание на CPU: на загруженной машине (браузер + рендер в Blender) две дорожки едва укладываются в реальное время — при отставании исходящая дорожка автоматически переходит на «только финалы», в трее появляется «перегрузка».
-- Русский WER на чтении FLEURS — 12–15 %: ошибки окончаний и имён собственных.
-- Нет диаризации: если собеседников несколько, их речь идёт одной дорожкой.
+Config lives in `~/.config/callsubs/config.toml` (schema in `docs/CONFIG.md`), with `CALLSUBS_*` environment variables and CLI flags on top.
 
-## Разработка
+Prebuilt packages: `.github/workflows/release.yml` builds a Windows installer (Inno Setup), a macOS `.dmg` and a single-file Linux `.sh` installer with PyInstaller on tagged releases. See `docs/PACKAGING.md`.
+
+## Privacy
+
+By default nothing goes to the network, and speech text is not written to logs at INFO level or to disk. A session log (text, and optionally the incoming audio) is saved only with `[session] save_transcript = true` / `save_audio = true`, into directories with mode 0700 and files with 0600, and deleted after `keep_days` (14). The microphone is not opened while the outgoing lane is off.
+
+## Tests and benchmarks
 
 ```bash
 uv sync --extra dev
-uv run pytest                      # без моделей; тяжёлые: -m models | pipewire | gui | claude
-uv run ruff check && uv run mypy src
-uv run python scripts/make_fixtures.py --fleurs <FLEURS dev>   # WAV-фикстуры en/ru
-callsubs bench asr | mt | e2e --realtime                       # → bench-results/<дата>-<хост>.json
+uv run pytest                     # 396 tests, no models, audio or display needed
+uv run pytest -m models           # also: -m pipewire, -m gui, -m claude (calls the real CLI)
+uv run ruff check && uv run mypy src   # mypy in strict mode
 ```
 
-Документация: `docs/` (DESIGN, ARCHITECTURE, TECH_DECISIONS, модули, CONFIG, TESTING), ход работ и цифры — `docs/PROGRESS.md`, отклонения от плана — `docs/DECISIONS_LOG.md`.
+CI runs the test suite on Ubuntu 24.04, Windows 2022 and macOS 14.
+
+Benchmarks use WAV fixtures built from the FLEURS dev set (CC-BY-4.0) by `scripts/make_fixtures.py`; reference transcripts and pause marks are in `tests/fixtures/`. `callsubs bench asr | mt | e2e --realtime` writes results to `bench-results/`, and `scripts/soak.py --minutes 60` runs a long soak test. Results recorded in `docs/PROGRESS.md` (development laptop, under heavy background load from other apps):
+
+| Setup | Command | Result |
+|---|---|---|
+| GPU: RTX 3070, ASR on CUDA, MT on Vulkan | `callsubs bench e2e --realtime` | incoming: first text p50 0.84 s / p95 1.33 s, final after a pause p50 0.76 s / p95 1.29 s; ASR RTF 0.22 / 0.20 |
+| CPU only, ASR without MT, two lanes at once | `callsubs bench asr` | RTF 0.28 at load average 1, 0.38 at load average 17 |
+| CPU only, full pipeline, load average 16–18 | `callsubs bench e2e --realtime` | first text p50 3.95 s, final p50 4.35 s (misses the 1.5 s / 1.0 s target) |
+| ASR accuracy, Nemotron int8 on CPU | `callsubs bench asr` | WER en 9.5–10.0 %, ru 11.8–13.8 % |
+| GPU ASR, 60 min soak | `scripts/soak.py --minutes 60` | RSS +75 MB over 55 min, RTF 0.14–0.21 with no upward trend |
+
+## Status and limitations
+
+- Version 0.1.0, a personal project. Linux is the only platform it has been run on live; Windows and macOS are beta.
+- CPU-only machines: the 1.8B translation model is too slow on a busy CPU to meet the latency target above. A GPU (NVIDIA, or AMD/Intel through Vulkan) is recommended.
+- On a single monitor with full-screen sharing on Linux, there is no way to keep a lane visible only to me; use the share preset, a second monitor, or share a single window.
+- GNOME Wayland has no layer-shell, so the overlay can fall behind full-screen windows. The layer-shell backend for other compositors has not been run.
+- Russian WER on read FLEURS speech is 12–15 %, mostly word endings and proper names.
+- Speaker clustering is per lane and works on voice embeddings only; it is a first step, not full diarization.
+- Profanity bleeping (`docs/BLEEP.md`) is planned and not implemented.
+
+## Stack
+
+Python 3.12, asyncio, uv, sherpa-onnx and onnxruntime, llama.cpp (`llama-server`), PySide6 (Qt), PipeWire/PulseAudio tools, PyAudioWPatch and pycaw on Windows, sounddevice on macOS, python-xlib and dbus-fast on Linux, pydantic, Typer, structlog, httpx, Anthropic SDK, PyInstaller, GitHub Actions. Lint and types: ruff, mypy (strict).
+
+## Documentation
+
+Design and module specs are in `docs/` (in Russian): `DESIGN.md`, `ARCHITECTURE.md`, `TECH_DECISIONS.md`, `AUDIO.md`, `ASR.md`, `TRANSLATION.md`, `OVERLAY.md`, `DUB.md`, `UI.md`, `CONFIG.md`, `SCALING.md`, `TESTING.md`. Progress and measurements are in `docs/PROGRESS.md`, design decisions in `docs/DECISIONS_LOG.md`.
+
+Built with Claude Code as the coding agent, working from the author's specifications in `docs/`.
+
+## License
+
+MIT (see `pyproject.toml`).
